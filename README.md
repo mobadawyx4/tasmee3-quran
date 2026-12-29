@@ -38,6 +38,14 @@
 | :---: | :---: |
 | ![صفحة أخطائي](docs/screenshots/mistakes-light.png) | ![تنبيه تشابه الآيات](docs/screenshots/similar-slip-dark.png) |
 
+| فئات الأذكار — حصن المسلم (Adhkar — Light) | شاشة قراءة وعدّ الأذكار (Adhkar Counter) |
+| :---: | :---: |
+| ![فئات الأذكار](docs/screenshots/adhkar-categories-light.png) | ![عدّاد الأذكار](docs/screenshots/adhkar-reader-light.png) |
+
+| إتمام أذكار الصباح (Adhkar Complete — Light) | إتمام أذكار الصباح (Adhkar Complete — Dark) |
+| :---: | :---: |
+| ![إتمام أذكار الصباح - نهاري](docs/screenshots/adhkar-complete-light.png) | ![إتمام أذكار الصباح - ليلي](docs/screenshots/adhkar-complete-dark.png) |
+
 ---
 
 ## المميزات الرئيسية (العربية)
@@ -49,6 +57,7 @@
   - **الطبقة الثانية (التشكيل):** مقارنة حركات كل حرف للكلمات المطابقة، وعرض الفروق دائماً كـ **«احتمال خطأ في التشكيل» (أصفر متقطع)** وليس كخطأ مؤكد، عبر ثلاثة مستويات للصرامة (**خفيف** / **عادي** / **صارم**).
 - **الصدق في درجة الثقة:** الكلمات التي تقل ثقة النموذج فيها تظهر باللون الأصفر «غير متأكد — استمع مجدداً» بدلاً من تظليلها كخطأ مؤكد.
 - **أدوات مراجعة الحفظ:** اضغط على أي كلمة خاطئة للاستماع للآية الصحيحة عند الطلب، وراجع أخطاءك المتكررة في صفحة **«أخطائي»** مع وضع **«تدرّب على أخطائي»** الذي يبدأ قبل كل خطأ ببضع كلمات، مع كشف ذكي عند الانتقال إلى آية متشابهة.
+- **قسم الأذكار والورد اليومي («الأذكار»):** 12 فئة من كتاب **حصن المسلم** (أذكار الصباح، المساء، النوم، الاستيقاظ، بعد الصلاة، المسجد والبيت والخلاء، السفر، الطعام، الوضوء، أدعية الكرب والهم، الرقية الشرعية، وأذكار متنوعة) بنصوصها ومصادرها وعدد تكراراتها دون أي تعديل؛ مع شاشة قراءة هادئة وزر عدّ دائري بحلقة تقدّم وحفظ محلي لاستئناف القراءة، ومؤشر للورد اليومي وسلسلة الأيام المتتالية (صباح + مساء)، وخيار تذكير محلي عبر إشعارات المتصفح (معطّل افتراضياً).
 - **خصوصية كاملة وعمل محلي دون إنترنت:** لا حسابات، لا سحابة، ولا تتبّع. يُحذف التسجيل الصوتي فور انتهاء الفحص تلقائياً. بعد تحميل النموذج لمرة واحدة فقط (~78 ميجابايت، بدون أي رمز أو حساب)، يعمل البرنامج بالكامل دون إنترنت (باستثناء الاستماع الاختياري لآية عند الضغط).
 
 ---
@@ -63,6 +72,7 @@
 - **Confidence Honesty:** Extracts per-token probabilities directly from `whisper.cpp` (`_pywhispercpp`). Low-confidence words are marked **amber ("uncertain — listen again")** rather than red mistakes.
 - **Memorization Tools:** Tap any mistake to compare expected vs. heard and play the correct single ayah on demand (`/api/listen`), gold next-word hints (**«لمّح لي»** with transparent `-0.35` deduction), local **«أخطائي»** recurring-mistakes log with **«تدرّب على أخطائي»** lead-in drill mode, and high-precision **similar-verse slip detection** across all 6,236 ayat.
 - **Verified Full Quran Text:** Bundles official Tanzil Uthmani XML v1.1 (`114` surahs, `6,236` ayat) + Juz/Page metadata and verifies integrity on every startup, failing loudly if anything is missing.
+- **Offline Adhkar & Daily Wird («الأذكار»):** 12 curated categories from *Hisn al-Muslim* (Morning, Evening, Sleep, Waking, After Prayer, Mosque/Home/Restroom, Travel, Food, Wudu, Distress & Anxiety, Ruqyah, and Miscellaneous — 154 verbatim adhkar with repeat counts and hadith/virtue references). Includes a calm single-card reading screen with a circular tap-to-count progress ring, swipe/keyboard navigation, vibration-free completion state, local daily resume, a Home Daily Wird card with consecutive Morning+Evening streak tracking, and optional local-only browser notification reminders (OFF by default).
 - **Privacy First & Offline:** Audio is processed locally and deleted immediately after checking unless explicitly enabled in settings. Zero external CDNs, trackers, or accounts. Starts in clean Light Mode (cream paper + warm brown) with Dark Mode remembered on toggle.
 
 ---
@@ -130,7 +140,7 @@ Tested across **12 passages** (Surahs 1, 2:1–5, 2:255 Ayat al-Kursi, 93, 103, 
 
 ## Project Architecture & Size Discipline
 
-- **Repository size:** ~4.8 MB (code, Tanzil XML text, local Amiri Quran font, brand SVGs, screenshots — no model weights or audio bundled).
+- **Repository size:** ~5.7 MB (code, Tanzil XML text, Hisn al-Muslim JSON, local Amiri Quran font, brand SVGs, screenshots — no model weights or audio bundled).
 - **Installed size (including ~78 MiB GGML model):** ~120–145 MB.
 - See [DECISIONS.md](DECISIONS.md) for stack, model, chunking, logo, palette, and comparison design notes, [REVIEW.md](REVIEW.md) for the full end-to-end self code review audit, and [PROGRESS.md](PROGRESS.md) for gate-by-gate verification logs.
 
@@ -140,6 +150,7 @@ Tested across **12 passages** (Surahs 1, 2:1–5, 2:255 Ayat al-Kursi, 93, 103, 
 
 - **Tasmee3 Source Code:** [MIT License](LICENSE).
 - **Quranic Text:** [Tanzil Quran Text (Uthmani, Version 1.1)](https://tanzil.net) and Tanzil Metadata (Version 1.0), Copyright (C) 2007–2026 Tanzil Project, distributed verbatim under **Creative Commons Attribution 3.0 (CC BY 3.0)**.
+- **Adhkar Text:** [*Hisn al-Muslim* (`حصن المسلم`) JSON dataset](https://github.com/asellam/HisnElMuslim) (`asellam/HisnElMuslim`, commit `872764c`, **MIT License**), distributed verbatim without modification.
 - **Speech Recognition Model:** [`tarteel-ai/whisper-base-ar-quran`](https://huggingface.co/tarteel-ai/whisper-base-ar-quran) by **Tarteel AI** (**Apache License 2.0**), GGML `q8_0` conversion hosted publicly on Hugging Face and executed via [`whisper.cpp`](https://github.com/ggml-org/whisper.cpp) / [`pywhispercpp`](https://github.com/absadiki/pywhispercpp) (MIT).
 - **Quranic Font:** [Amiri Quran](https://github.com/aliftype/amiri) by Khaled Hosny / The Amiri Project Authors (**SIL Open Font License 1.1**).
 - Full attribution details are in [data/ATTRIBUTION.md](data/ATTRIBUTION.md).

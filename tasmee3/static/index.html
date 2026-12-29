@@ -55,6 +55,10 @@
   <section id="view-home" class="app-view">
     <header class="home-topbar">
       <div class="home-topbar-nav">
+        <button id="btn-home-adhkar" class="nav-pill-btn" type="button" title="الأذكار">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M12 7v4"/><path d="M10 9h4"/></svg>
+          <span>الأذكار</span>
+        </button>
         <button id="btn-home-mistakes" class="nav-pill-btn" type="button" title="أخطائي">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
           <span>أخطائي</span>
@@ -115,7 +119,7 @@
         </div>
       </div>
 
-      <!-- Home Action Cards (Continue + Today's Review) -->
+      <!-- Home Action Cards (Continue + Daily Adhkar Wird + Today's Review) -->
       <div class="home-cards">
         <!-- Continue Where You Left Off -->
         <article id="home-continue-card" class="home-card">
@@ -125,6 +129,39 @@
             <p id="home-continue-meta" class="home-card-meta">الآيات ١ – ٧ • الجزء ١ • صفحة ١</p>
           </div>
           <button id="btn-home-continue" class="btn btn-primary" type="button">متابعة التسميع</button>
+        </article>
+
+        <!-- Daily Adhkar Wird & Streak Card -->
+        <article id="home-wird-card" class="home-card home-card-wird">
+          <div class="wird-card-top">
+            <div>
+              <span class="home-card-eyebrow eyebrow-gold">الورد اليومي • الأذكار</span>
+              <h2 id="home-wird-title" class="home-card-title">أذكار اليوم</h2>
+            </div>
+            <span id="home-wird-streak" class="streak-pill" title="أيام متتالية لإتمام أذكار الصباح والمساء">
+              <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span id="home-wird-streak-text">سلسلة: ٠ أيام</span>
+            </span>
+          </div>
+          <div class="wird-slots">
+            <button id="btn-wird-morning" class="wird-slot-btn" type="button" data-cat="morning">
+              <span class="wird-slot-head">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                <strong>أذكار الصباح</strong>
+              </span>
+              <span id="wird-morning-badge" class="wird-slot-status">لم تبدأ بعد</span>
+            </button>
+            <button id="btn-wird-evening" class="wird-slot-btn" type="button" data-cat="evening">
+              <span class="wird-slot-head">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <strong>أذكار المساء</strong>
+              </span>
+              <span id="wird-evening-badge" class="wird-slot-status">لم تبدأ بعد</span>
+            </button>
+          </div>
+          <div class="wird-card-foot">
+            <button id="btn-home-all-adhkar" class="btn btn-ghost btn-sm" type="button">تصفّح كل الأذكار (١٢ فئة)</button>
+          </div>
         </article>
 
         <!-- Today's Review (shown only when user has mistakes to review) -->
@@ -394,6 +431,122 @@
   </section>
 
   <!-- ===================================================================
+       VIEW 2B: ADHKAR («الأذكار») — Categories, Calm Counter & Completion
+       =================================================================== -->
+  <section id="view-adhkar" class="app-view hidden" aria-label="الأذكار">
+    <header class="subpage-topbar">
+      <div class="subpage-topbar-inner">
+        <button id="btn-adhkar-back" class="back-link-btn" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <span id="adhkar-back-label">العودة</span>
+        </button>
+        <h2 id="adhkar-topbar-title" class="subpage-title">الأذكار</h2>
+        <div class="subpage-topbar-tools">
+          <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
+            <span class="theme-icon-slot" aria-hidden="true"></span>
+          </button>
+          <button id="btn-adhkar-settings" class="icon-btn" type="button" aria-label="إعدادات التذكير" title="إعدادات التذكير">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="subpage-column adhkar-column">
+      <!-- Sub-view A: Categories Grid -->
+      <div id="adhkar-categories-panel">
+        <div class="adhkar-hero-strip">
+          <div class="adhkar-hero-copy">
+            <span class="home-card-eyebrow eyebrow-gold">حصن المسلم — يعمل دون إنترنت</span>
+            <p class="subpage-desc">اختر فئة للبدء، ويُحفظ تقدّمك اليومي تلقائياً على جهازك لتكمل من حيث توقفت.</p>
+          </div>
+          <div class="adhkar-wird-summary">
+            <span id="adhkar-streak-badge" class="streak-pill">
+              <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span id="adhkar-streak-text">سلسلة الالتزام: ٠ أيام</span>
+            </span>
+            <span id="adhkar-today-done-text" class="adhkar-meta-pill">الورد اليومي: الصباح والمساء</span>
+          </div>
+        </div>
+
+        <div id="adhkar-grid" class="adhkar-grid" role="list" aria-label="فئات الأذكار"></div>
+
+        <footer class="quiet-footer">
+          <p>النصوص مأخوذة بنصّها من كتاب «حصن المسلم» (الشيخ سعيد بن علي بن وهف القحطاني) عبر مصدر مفتوح (MIT) دون تعديل أو إضافة.</p>
+        </footer>
+      </div>
+
+      <!-- Sub-view B: Calm Single-Dhikr Reading & Counting Screen -->
+      <div id="adhkar-reader-panel" class="hidden">
+        <div class="dhikr-progress-head">
+          <div class="dhikr-progress-meta">
+            <span id="dhikr-step-label" class="dhikr-step-num">١ / ٢٤</span>
+            <span id="dhikr-chapter-tag" class="dhikr-chapter-tag hidden"></span>
+          </div>
+          <div class="thin-bar-track">
+            <div id="dhikr-cat-progress-bar" class="thin-bar-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <article id="dhikr-card" class="dhikr-card" aria-live="polite">
+          <div class="dhikr-card-badge-row">
+            <span id="dhikr-repeat-pill" class="dhikr-repeat-pill">التكرار: ٣ مرات</span>
+            <span id="dhikr-done-pill" class="dhikr-done-pill hidden">أُكمل ✓</span>
+          </div>
+
+          <div id="dhikr-text" class="dhikr-text quran-text"></div>
+
+          <div id="dhikr-reference-box" class="dhikr-reference hidden">
+            <span class="dhikr-ref-label">الفضل / المصدر:</span>
+            <p id="dhikr-reference-text"></p>
+          </div>
+
+          <!-- Large Tap-to-Count Button with SVG Progress Ring -->
+          <div class="dhikr-counter-wrap">
+            <button id="btn-dhikr-count" class="dhikr-counter-btn" type="button" aria-label="اضغط للعد">
+              <svg class="dhikr-ring-svg" viewBox="0 0 128 128" aria-hidden="true">
+                <circle class="dhikr-ring-track" cx="64" cy="64" r="56" />
+                <circle id="dhikr-ring-fill" class="dhikr-ring-fill" cx="64" cy="64" r="56" stroke-dasharray="351.86" stroke-dashoffset="351.86" />
+              </svg>
+              <span class="dhikr-counter-inner">
+                <span id="dhikr-remaining-num" class="dhikr-remaining-num">١</span>
+                <span id="dhikr-remaining-caption" class="dhikr-remaining-caption">اضغط للعد</span>
+              </span>
+            </button>
+            <span id="dhikr-tap-hint" class="dhikr-tap-hint">اسحب يميناً أو يساراً للتنقل بين الأذكار</span>
+          </div>
+        </article>
+
+        <div class="dhikr-nav-bar">
+          <button id="btn-dhikr-prev" class="btn btn-ghost" type="button">السابق</button>
+          <button id="btn-dhikr-reset-cat" class="btn btn-ghost btn-sm dhikr-reset-btn" type="button" title="إعادة البدء من الأول">إعادة الفئة</button>
+          <button id="btn-dhikr-next" class="btn btn-primary" type="button">التالي</button>
+        </div>
+      </div>
+
+      <!-- Sub-view C: Gentle Vibration-Free Completion State -->
+      <div id="adhkar-complete-panel" class="hidden" aria-live="polite">
+        <article class="dhikr-complete-card">
+          <div class="dhikr-complete-emblem" aria-hidden="true">
+            <svg viewBox="0 0 72 72" width="68" height="68" fill="none">
+              <polygon points="36,4 45,14.5 58.6,13.4 57.5,27 68,36 57.5,45 58.6,58.6 45,57.5 36,68 27,57.5 13.4,58.6 14.5,45 4,36 14.5,27 13.4,13.4 27,14.5" stroke="currentColor" stroke-width="2" fill="var(--accent-soft)" stroke-linejoin="round"/>
+              <polyline points="24,37 33,45 49,27" stroke="var(--gold)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h2 id="adhkar-complete-title" class="dhikr-complete-title">أكملت أذكار الصباح ✓</h2>
+          <p id="adhkar-complete-subtitle" class="dhikr-complete-sub">تقبّل الله منك وجعلها في ميزان حسناتك.</p>
+          <div id="adhkar-complete-streak" class="dhikr-complete-streak"></div>
+          <div class="dhikr-complete-actions">
+            <button id="btn-complete-to-cats" class="btn btn-primary" type="button">العودة إلى الأذكار</button>
+            <button id="btn-complete-repeat" class="btn btn-ghost" type="button">إعادة القراءة</button>
+            <button id="btn-complete-home" class="btn btn-ghost" type="button">الرئيسية</button>
+          </div>
+        </article>
+      </div>
+    </main>
+  </section>
+
+  <!-- ===================================================================
        VIEW 3: MISTAKES («أخطائي»)
        =================================================================== -->
   <section id="view-mistakes" class="app-view hidden" aria-label="أخطائي">
@@ -529,6 +682,27 @@
             <p class="setting-note">معطّل افتراضياً لحماية خصوصيتك؛ يُحذف صوتك فور انتهاء الفحص.</p>
           </div>
           <input id="setting-save-audio" type="checkbox" />
+        </div>
+
+        <div class="setting-block setting-block-adhkar">
+          <div class="setting-row setting-row-plain">
+            <div class="setting-copy">
+              <label for="setting-adhkar-reminders" class="setting-title">تذكير محلي بأذكار الصباح والمساء</label>
+              <p class="setting-note">إشعار متصفح محلي فقط أثناء فتح التطبيق — بدون خادم خارجي، ومعطّل افتراضياً.</p>
+            </div>
+            <input id="setting-adhkar-reminders" type="checkbox" />
+          </div>
+          <div id="adhkar-reminder-times" class="reminder-times-row">
+            <label class="time-field">
+              <span>وقت أذكار الصباح</span>
+              <input id="setting-adhkar-morning-time" type="time" value="06:00" />
+            </label>
+            <label class="time-field">
+              <span>وقت أذكار المساء</span>
+              <input id="setting-adhkar-evening-time" type="time" value="17:00" />
+            </label>
+          </div>
+          <p id="adhkar-notif-status" class="setting-note hidden"></p>
         </div>
 
         <div class="settings-footer">

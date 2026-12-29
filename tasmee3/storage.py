@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from tasmee3.config import DEFAULT_UNCERTAIN_THRESHOLD, get_db_path
+
+_HHMM_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "mode": "normal",  # "light" | "normal" | "strict"
@@ -17,6 +20,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "hide_text_default": True,
     "save_recordings": False,
     "live_alert_sound": True,
+    "adhkar_reminders_enabled": False,
+    "adhkar_morning_time": "06:00",
+    "adhkar_evening_time": "17:00",
 }
 
 
@@ -85,6 +91,20 @@ class LocalStorage:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS adhkar_daily_progress (
+                    day_date TEXT NOT NULL,
+                    category_id TEXT NOT NULL,
+                    current_index INTEGER NOT NULL DEFAULT 0,
+                    counts_json TEXT NOT NULL DEFAULT '{}',
+                    completed INTEGER NOT NULL DEFAULT 0,
+                    completed_at TEXT,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (day_date, category_id)
+                )
+                """
+            )
             conn.commit()
 
     def get_settings(self) -> dict[str, Any]:
@@ -118,6 +138,18 @@ class LocalStorage:
             cleaned["save_recordings"] = bool(updates["save_recordings"])
         if "live_alert_sound" in updates:
             cleaned["live_alert_sound"] = bool(updates["live_alert_sound"])
+        if "adhkar_reminders_enabled" in updates:
+            cleaned["adhkar_reminders_enabled"] = bool(updates["adhkar_reminders_enabled"])
+        if "adhkar_morning_time" in updates:
+            t_val = str(updates["adhkar_morning_time"]).strip()
+            if not _HHMM_RE.match(t_val):
+                raise ValueError("adhkar_morning_time must be in HH:MM 24-hour format.")
+            cleaned["adhkar_morning_time"] = t_val
+        if "adhkar_evening_time" in updates:
+            t_val = str(updates["adhkar_evening_time"]).strip()
+            if not _HHMM_RE.match(t_val):
+                raise ValueError("adhkar_evening_time must be in HH:MM 24-hour format.")
+            cleaned["adhkar_evening_time"] = t_val
 
         if cleaned:
             with self._lock, self._connect() as conn:
@@ -342,3 +374,213 @@ class LocalStorage:
             cur = conn.execute("DELETE FROM mistakes")
             conn.commit()
             return int(cur.rowcount)
+
+    # ---------- Adhkar Daily Progress & Daily Wird Streak ----------
+    @staticmethod
+    def _validate_day(day_date: Optional[str]) -> str:
+        if not day_date:
+            return date.today().isoformat()
+        parsed = date.fromisoformat(str(day_date).strip())
+        return parsed.isoformat()
+
+    def get_adhkar_day_progress(self, day_date: Optional[str] = None) -> dict[str, dict[str, Any]]:
+        """Return saved progress per category for a given local YYYY-MM-DD date."""
+        day_str = self._validate_day(day_date)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT category_id, current_index, counts_json, completed, completed_at, updated_at
+                FROM adhkar_daily_progress
+                WHERE day_date = ?
+                """,
+                (day_str,),
+            ).fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            try:
+                counts = json.loads(r["counts_json"]) if r["counts_json"] else {}
+                if not isinstance(counts, dict):
+                    counts = {}
+            except json.JSONDecodeError:
+                counts = {}
+            out[r["category_id"]] = {
+                "day_date": day_str,
+                "category_id": r["category_id"],
+                "current_index": int(r["current_index"]),
+                "counts": {str(k): int(v) for k, v in counts.items()},
+                "completed": bool(r["completed"]),
+                "completed_at": r["completed_at"],
+                "updated_at": r["updated_at"],
+            }
+        return out
+
+    def get_adhkar_category_progress(
+        self, category_id: str, day_date: Optional[str] = None
+    ) -> dict[str, Any]:
+        day_str = self._validate_day(day_date)
+        all_day = self.get_adhkar_day_progress(day_str)
+        return all_day.get(
+            category_id,
+            {
+                "day_date": day_str,
+                "category_id": category_id,
+                "current_index": 0,
+                "counts": {},
+                "completed": False,
+                "completed_at": None,
+                "updated_at": None,
+            },
+        )
+
+    def save_adhkar_progress(
+        self,
+        *,
+        day_date: Optional[str],
+        category_id: str,
+        current_index: int,
+        counts: dict[str, int],
+        completed: bool,
+    ) -> dict[str, Any]:
+        day_str = self._validate_day(day_date)
+        now = datetime.now(timezone.utc).isoformat()
+        clean_counts = {str(k): max(0, int(v)) for k, v in counts.items()}
+        with self._lock, self._connect() as conn:
+            existing = conn.execute(
+                """
+                SELECT completed, completed_at
+                FROM adhkar_daily_progress
+                WHERE day_date = ? AND category_id = ?
+                """,
+                (day_str, category_id),
+            ).fetchone()
+            completed_at: Optional[str] = None
+            if completed:
+                completed_at = (
+                    existing["completed_at"]
+                    if existing is not None and existing["completed"] and existing["completed_at"]
+                    else now
+                )
+            conn.execute(
+                """
+                INSERT INTO adhkar_daily_progress (
+                    day_date, category_id, current_index, counts_json, completed, completed_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(day_date, category_id) DO UPDATE SET
+                    current_index = excluded.current_index,
+                    counts_json = excluded.counts_json,
+                    completed = excluded.completed,
+                    completed_at = excluded.completed_at,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    day_str,
+                    category_id,
+                    max(0, int(current_index)),
+                    json.dumps(clean_counts, ensure_ascii=False),
+                    1 if completed else 0,
+                    completed_at,
+                    now,
+                ),
+            )
+            conn.commit()
+        return {
+            "day_date": day_str,
+            "category_id": category_id,
+            "current_index": max(0, int(current_index)),
+            "counts": clean_counts,
+            "completed": bool(completed),
+            "completed_at": completed_at,
+            "updated_at": now,
+        }
+
+    def reset_adhkar_progress(
+        self, category_id: str, day_date: Optional[str] = None
+    ) -> dict[str, Any]:
+        day_str = self._validate_day(day_date)
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "DELETE FROM adhkar_daily_progress WHERE day_date = ? AND category_id = ?",
+                (day_str, category_id),
+            )
+            conn.commit()
+        return {
+            "day_date": day_str,
+            "category_id": category_id,
+            "current_index": 0,
+            "counts": {},
+            "completed": False,
+            "completed_at": None,
+            "updated_at": None,
+        }
+
+    def get_adhkar_wird_status(self, day_date: Optional[str] = None) -> dict[str, Any]:
+        """Return today's morning/evening completion state and consecutive full-wird day streak."""
+        day_str = self._validate_day(day_date)
+        today_obj = date.fromisoformat(day_str)
+
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT day_date, category_id
+                FROM adhkar_daily_progress
+                WHERE completed = 1 AND category_id IN ('morning', 'evening')
+                """
+            ).fetchall()
+            today_completed_rows = conn.execute(
+                """
+                SELECT category_id
+                FROM adhkar_daily_progress
+                WHERE day_date = ? AND completed = 1
+                """,
+                (day_str,),
+            ).fetchall()
+
+        morning_days: set[date] = set()
+        evening_days: set[date] = set()
+        for r in rows:
+            try:
+                d_obj = date.fromisoformat(r["day_date"])
+            except ValueError:
+                continue
+            if r["category_id"] == "morning":
+                morning_days.add(d_obj)
+            elif r["category_id"] == "evening":
+                evening_days.add(d_obj)
+
+        both_days = morning_days & evening_days
+        morning_done = today_obj in morning_days
+        evening_done = today_obj in evening_days
+        today_both_done = today_obj in both_days
+
+        # Consecutive days completing BOTH morning & evening.
+        # If today is not yet complete, keep counting from yesterday so the user's active
+        # streak stays visible while they are still completing today's morning/evening wird.
+        streak_days = 0
+        cursor = today_obj if today_both_done else (today_obj - timedelta(days=1))
+        while cursor in both_days:
+            streak_days += 1
+            cursor -= timedelta(days=1)
+
+        # Best historical consecutive streak
+        best_streak = 0
+        if both_days:
+            sorted_days = sorted(both_days)
+            run = 1
+            best_streak = 1
+            for i in range(1, len(sorted_days)):
+                if (sorted_days[i] - sorted_days[i - 1]).days == 1:
+                    run += 1
+                else:
+                    run = 1
+                if run > best_streak:
+                    best_streak = run
+
+        return {
+            "day_date": day_str,
+            "morning_done": morning_done,
+            "evening_done": evening_done,
+            "today_both_done": today_both_done,
+            "streak_days": streak_days,
+            "best_streak_days": best_streak,
+            "completed_categories_today": sorted(r["category_id"] for r in today_completed_rows),
+        }

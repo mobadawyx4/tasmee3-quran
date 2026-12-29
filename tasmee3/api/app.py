@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from tasmee3 import __version__
+from tasmee3.adhkar import AdhkarCorpus, get_adhkar_corpus
 from tasmee3.asr import QuranTranscriber
 from tasmee3.audio import AudioProcessingError, is_ffmpeg_available, load_audio_bytes_float32
 from tasmee3.config import PACKAGE_DIR, get_recitation_cache_dir, get_saved_recordings_dir
@@ -36,6 +37,19 @@ class SettingsPatch(BaseModel):
     hide_text_default: Optional[bool] = None
     save_recordings: Optional[bool] = None
     live_alert_sound: Optional[bool] = None
+    adhkar_reminders_enabled: Optional[bool] = None
+    adhkar_morning_time: Optional[str] = None
+    adhkar_evening_time: Optional[str] = None
+
+
+class AdhkarProgressPatch(BaseModel):
+    day: Optional[str] = None
+    current_index: int = Field(0, ge=0)
+    counts: dict[str, int] = Field(default_factory=dict)
+
+
+class AdhkarResetRequest(BaseModel):
+    day: Optional[str] = None
 
 
 class LiveStartRequest(BaseModel):
@@ -49,18 +63,48 @@ class LiveStartRequest(BaseModel):
 def create_app(
     *,
     corpus: Optional[QuranCorpus] = None,
+    adhkar_corpus: Optional[AdhkarCorpus] = None,
     model_manager: Optional[ModelManager] = None,
     transcriber: Optional[QuranTranscriber] = None,
     storage: Optional[LocalStorage] = None,
 ) -> FastAPI:
     """Create and configure the Tasmee3 FastAPI application."""
-    # Strict startup verification: fails loudly if Quran text is not 114 surahs / 6236 ayat
+    # Strict startup verification: fails loudly if Quran text or bundled Adhkar data is invalid
     quran = corpus or get_quran_corpus()
+    adhkar = adhkar_corpus or get_adhkar_corpus()
     mm = model_manager or ModelManager()
     asr = transcriber or QuranTranscriber(model_path=mm.model_path)
     db = storage or LocalStorage()
     live_manager = LiveSessionManager()
     similar_index = get_similar_verse_index(quran)
+
+    def _build_adhkar_categories_payload(day_date: Optional[str] = None) -> dict[str, Any]:
+        day_progress = db.get_adhkar_day_progress(day_date)
+        wird = db.get_adhkar_wird_status(day_date)
+        categories_out: list[dict[str, Any]] = []
+        for cat_summary in adhkar.list_categories():
+            cat_id = cat_summary["id"]
+            cat_obj = adhkar.get_category(cat_id)
+            prog = day_progress.get(cat_id)
+            done_items = 0
+            if prog:
+                for it in cat_obj.items:
+                    if prog["counts"].get(str(it.index), 0) >= it.count:
+                        done_items += 1
+            categories_out.append(
+                {
+                    **cat_summary,
+                    "done_items": done_items,
+                    "current_index": prog["current_index"] if prog else 0,
+                    "completed": bool(prog["completed"]) if prog else False,
+                    "in_progress": bool(prog and not prog["completed"] and (done_items > 0 or any(v > 0 for v in prog["counts"].values()))),
+                }
+            )
+        return {
+            "day_date": wird["day_date"],
+            "categories": categories_out,
+            "wird": wird,
+        }
 
     def _enrich_mistakes(data: dict[str, Any]) -> dict[str, Any]:
         for g in data.get("groups", []):
@@ -143,6 +187,8 @@ def create_app(
         live_session: Optional[str] = Query(None),
         tab: Optional[str] = Query(None),
         view: Optional[str] = Query(None),
+        adhkar_cat: Optional[str] = Query(None),
+        day: Optional[str] = Query(None),
         surah: Optional[int] = Query(None, ge=1, le=114),
         start_ayah: Optional[int] = Query(None, ge=1),
         end_ayah: Optional[int] = Query(None, ge=1),
@@ -154,9 +200,11 @@ def create_app(
 
         # Determine initial view: home by default unless direct link targets reader/session/live/tab
         resolved_view = "home"
-        if view in ("home", "reader", "mistakes", "history", "settings"):
+        if view in ("home", "reader", "adhkar", "mistakes", "history", "settings"):
             resolved_view = view
-        elif tab in ("mistakes", "history", "settings"):
+        elif adhkar_cat:
+            resolved_view = "adhkar"
+        elif tab in ("adhkar", "mistakes", "history", "settings"):
             resolved_view = tab
         elif tab == "recite" or session is not None or live_session is not None or surah is not None:
             resolved_view = "reader"
@@ -167,6 +215,23 @@ def create_app(
         default_end = min(s_obj_init.ayah_count, init_start + 6) if surah and end_ayah is None else (end_ayah or s_obj_init.ayah_count)
         init_end = min(max(init_start, default_end), s_obj_init.ayah_count)
 
+        try:
+            adhkar_boot = _build_adhkar_categories_payload(day)
+        except ValueError:
+            adhkar_boot = _build_adhkar_categories_payload(None)
+
+        initial_adhkar_detail = None
+        if adhkar_cat:
+            try:
+                c_obj = adhkar.get_category(adhkar_cat)
+                initial_adhkar_detail = {
+                    "category": c_obj.detail_dict(),
+                    "progress": db.get_adhkar_category_progress(adhkar_cat, adhkar_boot["day_date"]),
+                    "wird": adhkar_boot["wird"],
+                }
+            except ValueError:
+                initial_adhkar_detail = None
+
         boot: dict[str, Any] = {
             "surahs": quran.list_surahs(),
             "settings": db.get_settings(),
@@ -175,6 +240,8 @@ def create_app(
             "initial_tab": resolved_view,
             "mistakes": _enrich_mistakes(db.list_mistakes_grouped()),
             "history": db.list_sessions(limit=50),
+            "adhkar": adhkar_boot,
+            "initial_adhkar_detail": initial_adhkar_detail,
             "initial_ayat": _build_ayat_payload(init_s, init_start, init_end),
             "session": db.get_session(session) if session is not None else None,
             "live_session": None,
@@ -213,6 +280,8 @@ def create_app(
             "version": __version__,
             "surah_count": quran.surah_count,
             "total_ayah_count": quran.total_ayah_count,
+            "adhkar_category_count": adhkar.category_count,
+            "adhkar_item_count": adhkar.total_items,
             "ffmpeg_available": is_ffmpeg_available(),
             "model_status": mm.get_status()["status"],
         }
@@ -681,6 +750,90 @@ def create_app(
     def clear_history() -> dict[str, Any]:
         removed = db.clear_sessions()
         return {"deleted_count": removed}
+
+    # ---------- Adhkar («الأذكار») & Daily Wird Endpoints ----------
+    @app.get("/api/adhkar/categories")
+    def adhkar_list_categories(day: Optional[str] = Query(None)) -> dict[str, Any]:
+        try:
+            return _build_adhkar_categories_payload(day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="تنسيق التاريخ غير صالح (YYYY-MM-DD).") from exc
+
+    @app.get("/api/adhkar/wird")
+    def adhkar_wird_status(day: Optional[str] = Query(None)) -> dict[str, Any]:
+        try:
+            return db.get_adhkar_wird_status(day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="تنسيق التاريخ غير صالح (YYYY-MM-DD).") from exc
+
+    @app.get("/api/adhkar/category/{category_id}")
+    def adhkar_get_category(
+        category_id: str,
+        day: Optional[str] = Query(None),
+    ) -> dict[str, Any]:
+        try:
+            cat = adhkar.get_category(category_id)
+            prog = db.get_adhkar_category_progress(category_id, day)
+            wird = db.get_adhkar_wird_status(day)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="فئة الأذكار غير موجودة أو التاريخ غير صالح.") from exc
+        return {
+            "category": cat.detail_dict(),
+            "progress": prog,
+            "wird": wird,
+        }
+
+    @app.put("/api/adhkar/progress/{category_id}")
+    def adhkar_save_progress(
+        category_id: str,
+        payload: AdhkarProgressPatch,
+    ) -> dict[str, Any]:
+        try:
+            cat = adhkar.get_category(category_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="فئة الأذكار غير موجودة.") from exc
+
+        clamped_counts: dict[str, int] = {}
+        for it in cat.items:
+            raw_v = payload.counts.get(str(it.index), 0)
+            clamped_counts[str(it.index)] = max(0, min(it.count, int(raw_v)))
+
+        completed = all(clamped_counts[str(it.index)] >= it.count for it in cat.items)
+        safe_idx = max(0, min(cat.item_count - 1, int(payload.current_index)))
+
+        try:
+            saved = db.save_adhkar_progress(
+                day_date=payload.day,
+                category_id=category_id,
+                current_index=safe_idx,
+                counts=clamped_counts,
+                completed=completed,
+            )
+            wird = db.get_adhkar_wird_status(saved["day_date"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="تنسيق التاريخ غير صالح (YYYY-MM-DD).") from exc
+
+        return {
+            "progress": saved,
+            "wird": wird,
+        }
+
+    @app.post("/api/adhkar/progress/{category_id}/reset")
+    def adhkar_reset_progress(
+        category_id: str,
+        payload: Optional[AdhkarResetRequest] = None,
+    ) -> dict[str, Any]:
+        try:
+            adhkar.get_category(category_id)
+            day_val = payload.day if payload else None
+            reset_state = db.reset_adhkar_progress(category_id, day_val)
+            wird = db.get_adhkar_wird_status(reset_state["day_date"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="فئة الأذكار أو التاريخ غير صالح.") from exc
+        return {
+            "progress": reset_state,
+            "wird": wird,
+        }
 
     @app.get("/api/listen")
     def listen_ayah(

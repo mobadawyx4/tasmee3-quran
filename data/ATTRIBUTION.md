@@ -25,3 +25,9 @@
 
 ## 4. Reference & Evaluation Audio (On-Demand / Local Eval Only, Never Bundled)
 - On-demand single-ayah playback ("اسمع الآية صح") and local Gate 4 evaluation samples use [EveryAyah.com](https://everyayah.com) (Mahmoud Khalil Al-Husary and Mishary Rashid Alafasy). No recitation audio is committed or bundled in the repository.
+
+## 5. Adhkar Text — Hisn al-Muslim («حصن المسلم», Bundled Verbatim)
+- **Source:** [`asellam/HisnElMuslim`](https://github.com/asellam/HisnElMuslim) (`hisn.json`, commit `872764ca013116c905f7fc9c3dc972c27cd37d4a`, 2021-08-03), containing all 133 chapters (302 adhkar with diacritics, repeat counts, and hadith references) of the book *حصن المسلم* (Hisn al-Muslim) by Sheikh Sa'id bin Ali bin Wahf al-Qahtani.
+- **Bundled File:** `data/hisn-al-muslim.json` (193,750 bytes, distributed verbatim without altering any dhikr text).
+- **Copyright:** Copyright (c) 2021 Abdellah SELLAM
+- **License:** MIT License (`https://github.com/asellam/HisnElMuslim/blob/main/LICENSE.md`).

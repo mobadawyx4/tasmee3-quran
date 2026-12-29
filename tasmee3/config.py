@@ -13,6 +13,7 @@ BUNDLED_DATA_DIR = PROJECT_ROOT / "data"
 
 QURAN_UTHMANI_XML = BUNDLED_DATA_DIR / "quran-uthmani.xml"
 QURAN_METADATA_XML = BUNDLED_DATA_DIR / "quran-data.xml"
+ADHKAR_JSON = BUNDLED_DATA_DIR / "hisn-al-muslim.json"
 
 # Model metadata: GGML q8_0 conversion of tarteel-ai/whisper-base-ar-quran (Apache-2.0)
 MODEL_NAME = "tarteel-ai/whisper-base-ar-quran (GGML q8_0)"

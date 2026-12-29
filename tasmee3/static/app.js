@@ -44,7 +44,27 @@
       hide_text_default: true,
       save_recordings: false,
       live_alert_sound: true,
+      adhkar_reminders_enabled: false,
+      adhkar_morning_time: "06:00",
+      adhkar_evening_time: "17:00",
     },
+    adhkarCategories: [],
+    adhkarWird: {
+      day_date: "",
+      morning_done: false,
+      evening_done: false,
+      today_both_done: false,
+      streak_days: 0,
+      best_streak_days: 0,
+      completed_categories_today: [],
+    },
+    adhkarSubView: "categories", // "categories" | "reader" | "complete"
+    adhkarActiveCategory: null,
+    adhkarActiveProgress: null,
+    adhkarAutoAdvanceTimer: null,
+    adhkarReminderTimer: null,
+    adhkarTouchStartX: null,
+    adhkarTouchStartY: null,
     audioCtx: null,
     mediaStream: null,
     sourceNode: null,
@@ -81,6 +101,7 @@
     // Views
     viewHome: $("view-home"),
     viewReader: $("view-reader"),
+    viewAdhkar: $("view-adhkar"),
     viewMistakes: $("view-mistakes"),
     viewHistory: $("view-history"),
     viewSettings: $("view-settings"),
@@ -96,6 +117,7 @@
     modelProgressPct: $("model-progress-pct"),
     modelErrorMsg: $("model-error-msg"),
     // Home
+    btnHomeAdhkar: $("btn-home-adhkar"),
     btnHomeMistakes: $("btn-home-mistakes"),
     homeMistakesBadge: $("home-mistakes-badge"),
     btnHomeHistory: $("btn-home-history"),
@@ -106,11 +128,52 @@
     homeContinueTitle: $("home-continue-title"),
     homeContinueMeta: $("home-continue-meta"),
     btnHomeContinue: $("btn-home-continue"),
+    homeWirdCard: $("home-wird-card"),
+    homeWirdTitle: $("home-wird-title"),
+    homeWirdStreakText: $("home-wird-streak-text"),
+    btnWirdMorning: $("btn-wird-morning"),
+    wirdMorningBadge: $("wird-morning-badge"),
+    btnWirdEvening: $("btn-wird-evening"),
+    wirdEveningBadge: $("wird-evening-badge"),
+    btnHomeAllAdhkar: $("btn-home-all-adhkar"),
     homeReviewCard: $("home-review-card"),
     homeReviewTitle: $("home-review-title"),
     homeReviewMeta: $("home-review-meta"),
     btnHomeDrill: $("btn-home-drill"),
     btnHomeViewMistakes: $("btn-home-view-mistakes"),
+    // Adhkar view
+    btnAdhkarBack: $("btn-adhkar-back"),
+    adhkarBackLabel: $("adhkar-back-label"),
+    adhkarTopbarTitle: $("adhkar-topbar-title"),
+    btnAdhkarSettings: $("btn-adhkar-settings"),
+    adhkarCategoriesPanel: $("adhkar-categories-panel"),
+    adhkarStreakText: $("adhkar-streak-text"),
+    adhkarTodayDoneText: $("adhkar-today-done-text"),
+    adhkarGrid: $("adhkar-grid"),
+    adhkarReaderPanel: $("adhkar-reader-panel"),
+    dhikrStepLabel: $("dhikr-step-label"),
+    dhikrChapterTag: $("dhikr-chapter-tag"),
+    dhikrCatProgressBar: $("dhikr-cat-progress-bar"),
+    dhikrCard: $("dhikr-card"),
+    dhikrRepeatPill: $("dhikr-repeat-pill"),
+    dhikrDonePill: $("dhikr-done-pill"),
+    dhikrText: $("dhikr-text"),
+    dhikrReferenceBox: $("dhikr-reference-box"),
+    dhikrReferenceText: $("dhikr-reference-text"),
+    btnDhikrCount: $("btn-dhikr-count"),
+    dhikrRingFill: $("dhikr-ring-fill"),
+    dhikrRemainingNum: $("dhikr-remaining-num"),
+    dhikrRemainingCaption: $("dhikr-remaining-caption"),
+    btnDhikrPrev: $("btn-dhikr-prev"),
+    btnDhikrNext: $("btn-dhikr-next"),
+    btnDhikrResetCat: $("btn-dhikr-reset-cat"),
+    adhkarCompletePanel: $("adhkar-complete-panel"),
+    adhkarCompleteTitle: $("adhkar-complete-title"),
+    adhkarCompleteSubtitle: $("adhkar-complete-subtitle"),
+    adhkarCompleteStreak: $("adhkar-complete-streak"),
+    btnCompleteToCats: $("btn-complete-to-cats"),
+    btnCompleteRepeat: $("btn-complete-repeat"),
+    btnCompleteHome: $("btn-complete-home"),
     // Reader topbar
     btnReaderHome: $("btn-reader-home"),
     btnSurahTrigger: $("btn-surah-trigger"),
@@ -198,6 +261,11 @@
     settingLiveSound: $("setting-live-sound"),
     btnTestSound: $("btn-test-sound"),
     settingSaveAudio: $("setting-save-audio"),
+    settingAdhkarReminders: $("setting-adhkar-reminders"),
+    adhkarReminderTimes: $("adhkar-reminder-times"),
+    settingAdhkarMorningTime: $("setting-adhkar-morning-time"),
+    settingAdhkarEveningTime: $("setting-adhkar-evening-time"),
+    adhkarNotifStatus: $("adhkar-notif-status"),
     btnSaveSettings: $("btn-save-settings"),
     settingsSavedMsg: $("settings-saved-msg"),
   };
@@ -242,14 +310,19 @@
 
   // ---------- View Routing ----------
   function showView(viewName, { pushPrev = true } = {}) {
-    const valid = ["home", "reader", "mistakes", "history", "settings"];
+    const valid = ["home", "reader", "adhkar", "mistakes", "history", "settings"];
     const target = valid.includes(viewName) ? viewName : "home";
-    if (pushPrev && state.currentView !== target && (state.currentView === "home" || state.currentView === "reader")) {
+    if (
+      pushPrev &&
+      state.currentView !== target &&
+      (state.currentView === "home" || state.currentView === "reader" || state.currentView === "adhkar")
+    ) {
       state.prevView = state.currentView;
     }
     state.currentView = target;
     els.viewHome.classList.toggle("hidden", target !== "home");
     els.viewReader.classList.toggle("hidden", target !== "reader");
+    els.viewAdhkar.classList.toggle("hidden", target !== "adhkar");
     els.viewMistakes.classList.toggle("hidden", target !== "mistakes");
     els.viewHistory.classList.toggle("hidden", target !== "history");
     els.viewSettings.classList.toggle("hidden", target !== "settings");
@@ -257,6 +330,10 @@
 
     if (target === "home") {
       refreshHomeCards();
+    } else if (target === "adhkar") {
+      if (state.adhkarSubView === "categories") {
+        loadAdhkarCategories();
+      }
     } else if (target === "mistakes") {
       loadMistakes();
     } else if (target === "history") {
@@ -265,9 +342,14 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  els.btnHomeAdhkar.addEventListener("click", () => {
+    setAdhkarSubView("categories");
+    showView("adhkar");
+  });
   els.btnHomeMistakes.addEventListener("click", () => showView("mistakes"));
   els.btnHomeHistory.addEventListener("click", () => showView("history"));
   els.btnHomeSettings.addEventListener("click", () => showView("settings"));
+  els.btnAdhkarSettings.addEventListener("click", () => showView("settings"));
   els.btnReaderHome.addEventListener("click", () => {
     if (state.isRecording) return;
     setResultsViewActive(false);
@@ -462,6 +544,8 @@
       els.homeMistakesBadge.classList.add("hidden");
       els.homeReviewCard.classList.add("hidden");
     }
+
+    refreshHomeWirdCard();
   }
 
   els.btnHomeContinue.addEventListener("click", () => {
@@ -1716,7 +1800,46 @@
     els.settingHideText.checked = Boolean(s.hide_text_default);
     els.settingSaveAudio.checked = Boolean(s.save_recordings);
     els.settingLiveSound.checked = s.live_alert_sound !== false;
+    els.settingAdhkarReminders.checked = Boolean(s.adhkar_reminders_enabled);
+    els.settingAdhkarMorningTime.value = s.adhkar_morning_time || "06:00";
+    els.settingAdhkarEveningTime.value = s.adhkar_evening_time || "17:00";
+    syncAdhkarReminderInputs();
     syncLiveSoundButton();
+    syncAdhkarReminderScheduler();
+  }
+
+  function syncAdhkarReminderInputs() {
+    const enabled = Boolean(els.settingAdhkarReminders.checked);
+    els.adhkarReminderTimes.classList.toggle("is-disabled", !enabled);
+    els.settingAdhkarMorningTime.disabled = !enabled;
+    els.settingAdhkarEveningTime.disabled = !enabled;
+  }
+
+  els.settingAdhkarReminders.addEventListener("change", () => {
+    syncAdhkarReminderInputs();
+    if (els.settingAdhkarReminders.checked) {
+      updateAdhkarNotifStatusNote();
+    } else {
+      els.adhkarNotifStatus.classList.add("hidden");
+    }
+  });
+
+  function updateAdhkarNotifStatusNote() {
+    if (!("Notification" in window)) {
+      els.adhkarNotifStatus.textContent = "هذا المتصفح لا يدعم الإشعارات المحلية.";
+      els.adhkarNotifStatus.classList.remove("hidden");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      els.adhkarNotifStatus.textContent = "إذن الإشعارات محجوب في المتصفح؛ فعّله من إعدادات الموقع ليصلك التذكير.";
+      els.adhkarNotifStatus.classList.remove("hidden");
+    } else if (Notification.permission === "granted") {
+      els.adhkarNotifStatus.textContent = "الإشعارات المحلية مفعّلة على هذا المتصفح (تعمل أثناء فتح التطبيق فقط).";
+      els.adhkarNotifStatus.classList.remove("hidden");
+    } else {
+      els.adhkarNotifStatus.textContent = "عند الحفظ سيطلب المتصفح إذن الإشعارات المحلي.";
+      els.adhkarNotifStatus.classList.remove("hidden");
+    }
   }
 
   els.settingThreshold.addEventListener("input", () => {
@@ -1726,12 +1849,22 @@
   els.btnTestSound.addEventListener("click", () => playLiveAlertSound(true));
 
   els.btnSaveSettings.addEventListener("click", async () => {
+    const remindersOn = Boolean(els.settingAdhkarReminders.checked);
+    if (remindersOn && "Notification" in window && Notification.permission === "default") {
+      try {
+        await Notification.requestPermission();
+      } catch (_) {}
+      updateAdhkarNotifStatusNote();
+    }
     const payload = {
       mode: getModeRadio(),
       confidence_threshold: parseFloat(els.settingThreshold.value),
       hide_text_default: els.settingHideText.checked,
       save_recordings: els.settingSaveAudio.checked,
       live_alert_sound: els.settingLiveSound.checked,
+      adhkar_reminders_enabled: remindersOn,
+      adhkar_morning_time: els.settingAdhkarMorningTime.value || "06:00",
+      adhkar_evening_time: els.settingAdhkarEveningTime.value || "17:00",
     };
     const res = await fetch("/api/settings", {
       method: "PATCH",
@@ -1740,10 +1873,585 @@
     });
     if (res.ok) {
       applySettingsToUI(await res.json());
+      if (remindersOn) updateAdhkarNotifStatusNote();
       els.settingsSavedMsg.classList.remove("hidden");
       setTimeout(() => els.settingsSavedMsg.classList.add("hidden"), 2500);
     }
   });
+
+  // =========================================================================
+  // ADHKAR («الأذكار») — Categories, Calm Counter, Local Resume, Wird & Streak
+  // =========================================================================
+  const DHIKR_RING_CIRCUMFERENCE = 2 * Math.PI * 56; // 351.858...
+
+  const ADHKAR_ICONS = {
+    sun: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+    moon: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+    stars: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/><path d="M19 3v4M17 5h4"/></svg>',
+    sunrise: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 18a5 5 0 0 0-10 0"/><line x1="12" y1="9" x2="12" y2="2"/><line x1="4.22" y1="10.22" x2="5.64" y2="11.64"/><line x1="1" y1="18" x2="3" y2="18"/><line x1="21" y1="18" x2="23" y2="18"/><line x1="18.36" y1="11.64" x2="19.78" y2="10.22"/><line x1="23" y1="22" x2="1" y2="22"/></svg>',
+    prayer: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2.5 2.5 5 5.2 5 9a5 5 0 0 1-10 0c0-3.8 2.5-6.5 5-9z"/><path d="M5 21h14"/></svg>',
+    door: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>',
+    compass: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+    cup: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>',
+    droplet: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+    heart: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+    shield: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>',
+    sparkles: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 14.8 9.2 22 12 14.8 14.8 12 22 9.2 14.8 2 12 9.2 9.2 12 2"/></svg>',
+  };
+
+  function localDayStr(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatStreakAr(days) {
+    const n = Number(days) || 0;
+    if (n === 0) return "٠ أيام";
+    if (n === 1) return "يوم واحد";
+    if (n === 2) return "يومان";
+    if (n >= 3 && n <= 10) return `${toArabicDigits(n)} أيام`;
+    return `${toArabicDigits(n)} يوماً`;
+  }
+
+  function formatRepeatAr(count) {
+    const n = Number(count) || 1;
+    if (n === 1) return "مرة واحدة";
+    if (n === 2) return "مرتان";
+    if (n >= 3 && n <= 10) return `${toArabicDigits(n)} مرات`;
+    return `${toArabicDigits(n)} مرة`;
+  }
+
+  function formatDhikrCountAr(count) {
+    const n = Number(count) || 0;
+    if (n === 1) return "ذكر واحد";
+    if (n === 2) return "ذكران";
+    if (n >= 3 && n <= 10) return `${toArabicDigits(n)} أذكار`;
+    return `${toArabicDigits(n)} ذكراً`;
+  }
+
+  function setAdhkarSubView(sub) {
+    if (state.adhkarAutoAdvanceTimer) {
+      clearTimeout(state.adhkarAutoAdvanceTimer);
+      state.adhkarAutoAdvanceTimer = null;
+    }
+    state.adhkarSubView = sub;
+    els.adhkarCategoriesPanel.classList.toggle("hidden", sub !== "categories");
+    els.adhkarReaderPanel.classList.toggle("hidden", sub !== "reader");
+    els.adhkarCompletePanel.classList.toggle("hidden", sub !== "complete");
+
+    if (sub === "categories") {
+      els.adhkarTopbarTitle.textContent = "الأذكار";
+      els.adhkarBackLabel.textContent = "الرئيسية";
+    } else if (state.adhkarActiveCategory) {
+      els.adhkarTopbarTitle.textContent = state.adhkarActiveCategory.title_ar;
+      els.adhkarBackLabel.textContent = "الفئات";
+    }
+  }
+
+  els.btnAdhkarBack.addEventListener("click", () => {
+    if (state.adhkarSubView !== "categories") {
+      setAdhkarSubView("categories");
+      loadAdhkarCategories();
+    } else {
+      showView("home", { pushPrev: false });
+    }
+  });
+
+  function refreshHomeWirdCard() {
+    const wird = state.adhkarWird || {};
+    const cats = state.adhkarCategories || [];
+    const morningCat = cats.find((c) => c.id === "morning");
+    const eveningCat = cats.find((c) => c.id === "evening");
+    const hour = new Date().getHours();
+    const isMorningTime = hour >= 3 && hour < 15;
+
+    const streak = Number(wird.streak_days) || 0;
+    els.homeWirdStreakText.textContent = `سلسلة الالتزام: ${formatStreakAr(streak)}`;
+
+    const morningDone = Boolean(wird.morning_done);
+    const eveningDone = Boolean(wird.evening_done);
+
+    if (morningDone && eveningDone) {
+      els.homeWirdTitle.textContent = "أتممت ورد الصباح والمساء اليوم ✓";
+    } else if (isMorningTime && !morningDone) {
+      els.homeWirdTitle.textContent = "حان وقت أذكار الصباح";
+    } else if (!isMorningTime && !eveningDone) {
+      els.homeWirdTitle.textContent = "حان وقت أذكار المساء";
+    } else {
+      els.homeWirdTitle.textContent = "أذكار اليوم";
+    }
+
+    const updateSlot = (btnEl, badgeEl, done, catInfo, activeWindow) => {
+      btnEl.classList.toggle("is-done", done);
+      btnEl.classList.toggle("is-active-window", !done && activeWindow);
+      if (done) {
+        badgeEl.textContent = "مكتملة ✓";
+      } else if (catInfo && catInfo.in_progress) {
+        badgeEl.textContent = `قيد القراءة • ${toArabicDigits(catInfo.done_items)} / ${toArabicDigits(catInfo.item_count)}`;
+      } else if (activeWindow) {
+        badgeEl.textContent = "وقتها الآن — ابدأ";
+      } else {
+        badgeEl.textContent = "لم تبدأ بعد";
+      }
+    };
+
+    updateSlot(els.btnWirdMorning, els.wirdMorningBadge, morningDone, morningCat, isMorningTime);
+    updateSlot(els.btnWirdEvening, els.wirdEveningBadge, eveningDone, eveningCat, !isMorningTime);
+  }
+
+  function renderAdhkarCategories(payload) {
+    if (!payload) return;
+    state.adhkarCategories = payload.categories || [];
+    state.adhkarWird = payload.wird || state.adhkarWird;
+
+    const wird = state.adhkarWird;
+    const streak = Number(wird.streak_days) || 0;
+    els.adhkarStreakText.textContent = `سلسلة الالتزام: ${formatStreakAr(streak)}`;
+
+    const mState = wird.morning_done ? "الصباح ✓" : "الصباح";
+    const eState = wird.evening_done ? "المساء ✓" : "المساء";
+    els.adhkarTodayDoneText.textContent = `ورد اليوم: ${mState} • ${eState}`;
+
+    els.adhkarGrid.innerHTML = "";
+    state.adhkarCategories.forEach((cat) => {
+      const pct = cat.item_count > 0 ? Math.round((cat.done_items / cat.item_count) * 100) : 0;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `adhkar-cat-card${cat.completed ? " is-completed" : ""}${cat.is_daily_wird ? " is-daily" : ""}`;
+      btn.setAttribute("role", "listitem");
+      btn.dataset.catId = cat.id;
+
+      let badgeHtml = `<span class="adhkar-cat-badge">${formatDhikrCountAr(cat.item_count)}</span>`;
+      if (cat.completed) {
+        badgeHtml = `<span class="adhkar-cat-badge is-done">مكتملة ✓</span>`;
+      } else if (cat.in_progress) {
+        badgeHtml = `<span class="adhkar-cat-badge is-progress">${toArabicDigits(cat.done_items)} / ${toArabicDigits(cat.item_count)}</span>`;
+      }
+
+      btn.innerHTML = `
+        <div class="adhkar-cat-head">
+          <span class="adhkar-cat-icon" aria-hidden="true">${ADHKAR_ICONS[cat.icon] || ADHKAR_ICONS.sparkles}</span>
+          ${badgeHtml}
+        </div>
+        <h3 class="adhkar-cat-title">${escapeHtml(cat.title_ar)}</h3>
+        <p class="adhkar-cat-sub">${escapeHtml(cat.subtitle_ar)}</p>
+        <div class="adhkar-cat-foot">
+          <span>${formatDhikrCountAr(cat.item_count)}</span>
+          <span>${cat.completed ? "إعادة أو مراجعة" : cat.in_progress ? "تابع من حيث توقفت" : "ابدأ الآن"}</span>
+        </div>
+        <div class="adhkar-cat-bar"><div class="adhkar-cat-bar-fill" style="width:${cat.completed ? 100 : pct}%"></div></div>
+      `;
+      btn.addEventListener("click", () => openAdhkarCategory(cat.id));
+      els.adhkarGrid.appendChild(btn);
+    });
+
+    refreshHomeWirdCard();
+  }
+
+  async function loadAdhkarCategories() {
+    const day = localDayStr();
+    const res = await fetch(`/api/adhkar/categories?day=${encodeURIComponent(day)}`);
+    if (res.ok) {
+      renderAdhkarCategories(await res.json());
+    }
+  }
+
+  function applyAdhkarDetailPayload(data, { overrideIndex = null } = {}) {
+    state.adhkarActiveCategory = data.category;
+    state.adhkarActiveProgress = {
+      day_date: data.progress.day_date || localDayStr(),
+      category_id: data.category.id,
+      current_index: Number(data.progress.current_index) || 0,
+      counts: { ...(data.progress.counts || {}) },
+      completed: Boolean(data.progress.completed),
+    };
+    if (overrideIndex != null && Number.isFinite(overrideIndex)) {
+      const clamped = Math.max(0, Math.min(data.category.items.length - 1, Math.floor(overrideIndex)));
+      state.adhkarActiveProgress.current_index = clamped;
+    }
+    if (data.wird) {
+      state.adhkarWird = data.wird;
+      refreshHomeWirdCard();
+    }
+
+    if (state.adhkarActiveProgress.completed && overrideIndex == null) {
+      renderAdhkarCompletion();
+    } else {
+      setAdhkarSubView("reader");
+      renderCurrentDhikrCard();
+    }
+  }
+
+  async function openAdhkarCategory(categoryId, { overrideIndex = null } = {}) {
+    const day = localDayStr();
+    showView("adhkar");
+    const res = await fetch(`/api/adhkar/category/${encodeURIComponent(categoryId)}?day=${encodeURIComponent(day)}`);
+    if (!res.ok) return;
+    applyAdhkarDetailPayload(await res.json(), { overrideIndex });
+  }
+
+  function countCompletedItemsInActive() {
+    const cat = state.adhkarActiveCategory;
+    const prog = state.adhkarActiveProgress;
+    if (!cat || !prog) return 0;
+    let done = 0;
+    for (const it of cat.items) {
+      if ((Number(prog.counts[String(it.index)]) || 0) >= it.count) done += 1;
+    }
+    return done;
+  }
+
+  function renderCurrentDhikrCard() {
+    const cat = state.adhkarActiveCategory;
+    const prog = state.adhkarActiveProgress;
+    if (!cat || !prog || !cat.items.length) return;
+
+    const idx = Math.max(0, Math.min(cat.items.length - 1, prog.current_index));
+    prog.current_index = idx;
+    const item = cat.items[idx];
+    const doneTaps = Math.max(0, Math.min(item.count, Number(prog.counts[String(item.index)]) || 0));
+    const remaining = Math.max(0, item.count - doneTaps);
+    const isItemDone = remaining === 0;
+
+    // Header progress
+    const totalDoneItems = countCompletedItemsInActive();
+    const catPct = Math.round((totalDoneItems / cat.items.length) * 100);
+    els.dhikrStepLabel.textContent = `${toArabicDigits(idx + 1)} / ${toArabicDigits(cat.items.length)}`;
+    els.dhikrCatProgressBar.style.width = `${catPct}%`;
+
+    // Show chapter tag when category spans multiple chapters
+    if ((cat.chapters || []).length > 1 && item.chapter) {
+      els.dhikrChapterTag.textContent = item.chapter;
+      els.dhikrChapterTag.classList.remove("hidden");
+    } else {
+      els.dhikrChapterTag.classList.add("hidden");
+    }
+
+    // Card content
+    els.dhikrCard.classList.toggle("is-item-done", isItemDone);
+    els.dhikrRepeatPill.textContent = `التكرار: ${formatRepeatAr(item.count)}`;
+    els.dhikrDonePill.classList.toggle("hidden", !isItemDone);
+    els.dhikrText.textContent = item.text;
+
+    if (item.reference) {
+      els.dhikrReferenceText.textContent = item.reference;
+      els.dhikrReferenceBox.classList.remove("hidden");
+    } else {
+      els.dhikrReferenceBox.classList.add("hidden");
+    }
+
+    // Circular ring progress (fills up from 0 -> 100% as taps progress)
+    const ratio = item.count > 0 ? doneTaps / item.count : 1;
+    const offset = DHIKR_RING_CIRCUMFERENCE * (1 - ratio);
+    els.dhikrRingFill.setAttribute("stroke-dasharray", DHIKR_RING_CIRCUMFERENCE.toFixed(2));
+    els.dhikrRingFill.setAttribute("stroke-dashoffset", offset.toFixed(2));
+
+    els.btnDhikrCount.classList.toggle("is-complete", isItemDone);
+    if (isItemDone) {
+      els.dhikrRemainingNum.textContent = "✓";
+      els.dhikrRemainingCaption.textContent = "أُكمل";
+      els.btnDhikrCount.setAttribute("aria-label", "أُكمل هذا الذكر");
+    } else {
+      els.dhikrRemainingNum.textContent = toArabicDigits(remaining);
+      els.dhikrRemainingCaption.textContent = item.count > 1 ? `متبقي من ${toArabicDigits(item.count)}` : "اضغط للإتمام";
+      els.btnDhikrCount.setAttribute("aria-label", `اضغط للعد، المتبقي ${toArabicDigits(remaining)}`);
+    }
+
+    els.btnDhikrPrev.disabled = idx <= 0;
+    els.btnDhikrNext.textContent = idx >= cat.items.length - 1 ? "إنهاء" : "التالي";
+  }
+
+  async function persistActiveAdhkarProgress() {
+    const cat = state.adhkarActiveCategory;
+    const prog = state.adhkarActiveProgress;
+    if (!cat || !prog) return null;
+    const res = await fetch(`/api/adhkar/progress/${encodeURIComponent(cat.id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        day: prog.day_date || localDayStr(),
+        current_index: prog.current_index,
+        counts: prog.counts,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    state.adhkarActiveProgress = data.progress;
+    if (data.wird) {
+      state.adhkarWird = data.wird;
+      refreshHomeWirdCard();
+    }
+    // Keep cached category summary synchronized
+    const summary = state.adhkarCategories.find((c) => c.id === cat.id);
+    if (summary) {
+      const doneItems = countCompletedItemsInActive();
+      summary.done_items = doneItems;
+      summary.completed = Boolean(data.progress.completed);
+      summary.in_progress = !summary.completed && (doneItems > 0 || Object.values(data.progress.counts || {}).some((v) => v > 0));
+      summary.current_index = data.progress.current_index;
+      refreshHomeWirdCard();
+    }
+    return data;
+  }
+
+  function renderAdhkarCompletion() {
+    const cat = state.adhkarActiveCategory;
+    const wird = state.adhkarWird || {};
+    setAdhkarSubView("complete");
+    els.adhkarCompleteTitle.textContent = cat ? cat.completion_ar : "أكملت الأذكار ✓";
+
+    const streak = Number(wird.streak_days) || 0;
+    if (wird.today_both_done) {
+      els.adhkarCompleteSubtitle.textContent = "أتممت ورد الصباح والمساء اليوم بحمد الله.";
+      els.adhkarCompleteStreak.textContent = `سلسلة الالتزام: ${formatStreakAr(streak)}`;
+      els.adhkarCompleteStreak.classList.remove("hidden");
+    } else if (cat && cat.is_daily_wird) {
+      const otherLabel = cat.id === "morning" ? "أذكار المساء" : "أذكار الصباح";
+      els.adhkarCompleteSubtitle.textContent = `تقبّل الله منك — تبقى ${otherLabel} لإتمام ورد اليوم.`;
+      els.adhkarCompleteStreak.textContent = `سلسلة الالتزام الحالية: ${formatStreakAr(streak)}`;
+      els.adhkarCompleteStreak.classList.remove("hidden");
+    } else {
+      els.adhkarCompleteSubtitle.textContent = "تقبّل الله منك وجعلها في ميزان حسناتك.";
+      if (streak > 0) {
+        els.adhkarCompleteStreak.textContent = `سلسلة ورد اليوم: ${formatStreakAr(streak)}`;
+        els.adhkarCompleteStreak.classList.remove("hidden");
+      } else {
+        els.adhkarCompleteStreak.classList.add("hidden");
+      }
+    }
+  }
+
+  function findNextUnfinishedIndex(cat, prog, fromIdx) {
+    for (let i = fromIdx + 1; i < cat.items.length; i++) {
+      const it = cat.items[i];
+      if ((Number(prog.counts[String(it.index)]) || 0) < it.count) return i;
+    }
+    for (let i = 0; i < fromIdx; i++) {
+      const it = cat.items[i];
+      if ((Number(prog.counts[String(it.index)]) || 0) < it.count) return i;
+    }
+    return -1;
+  }
+
+  async function handleDhikrCountTap() {
+    const cat = state.adhkarActiveCategory;
+    const prog = state.adhkarActiveProgress;
+    if (!cat || !prog) return;
+    if (state.adhkarAutoAdvanceTimer) {
+      clearTimeout(state.adhkarAutoAdvanceTimer);
+      state.adhkarAutoAdvanceTimer = null;
+    }
+
+    const idx = prog.current_index;
+    const item = cat.items[idx];
+    const key = String(item.index);
+    const currentTaps = Number(prog.counts[key]) || 0;
+
+    // Gentle visual pulse (strictly vibration-free)
+    els.btnDhikrCount.classList.add("is-tapped");
+    setTimeout(() => els.btnDhikrCount.classList.remove("is-tapped"), 130);
+
+    if (currentTaps < item.count) {
+      prog.counts[key] = currentTaps + 1;
+      const justFinishedItem = prog.counts[key] >= item.count;
+      const nextUnfinished = justFinishedItem ? findNextUnfinishedIndex(cat, prog, idx) : idx;
+      const allDone = justFinishedItem && nextUnfinished === -1;
+
+      if (justFinishedItem && !allDone) {
+        // Save the upcoming index so closing right after finishing resumes on the next dhikr
+        const savedIdx = nextUnfinished;
+        prog.current_index = idx;
+        renderCurrentDhikrCard();
+        prog.current_index = savedIdx;
+        await persistActiveAdhkarProgress();
+        state.adhkarAutoAdvanceTimer = setTimeout(() => {
+          state.adhkarAutoAdvanceTimer = null;
+          if (state.currentView === "adhkar" && state.adhkarSubView === "reader") {
+            renderCurrentDhikrCard();
+          }
+        }, 550);
+      } else {
+        renderCurrentDhikrCard();
+        await persistActiveAdhkarProgress();
+        if (allDone) {
+          state.adhkarAutoAdvanceTimer = setTimeout(() => {
+            state.adhkarAutoAdvanceTimer = null;
+            if (state.currentView === "adhkar" && state.adhkarSubView === "reader") {
+              renderAdhkarCompletion();
+            }
+          }, 550);
+        }
+      }
+    } else {
+      // Already completed this dhikr: move gently to next unfinished or completion
+      const nextUnfinished = findNextUnfinishedIndex(cat, prog, idx);
+      if (nextUnfinished === -1) {
+        renderAdhkarCompletion();
+      } else {
+        prog.current_index = nextUnfinished;
+        renderCurrentDhikrCard();
+        await persistActiveAdhkarProgress();
+      }
+    }
+  }
+
+  async function navigateDhikr(delta) {
+    const cat = state.adhkarActiveCategory;
+    const prog = state.adhkarActiveProgress;
+    if (!cat || !prog) return;
+    if (state.adhkarAutoAdvanceTimer) {
+      clearTimeout(state.adhkarAutoAdvanceTimer);
+      state.adhkarAutoAdvanceTimer = null;
+    }
+    const nextIdx = prog.current_index + delta;
+    if (nextIdx >= cat.items.length) {
+      if (countCompletedItemsInActive() >= cat.items.length) {
+        renderAdhkarCompletion();
+      }
+      return;
+    }
+    if (nextIdx < 0) return;
+    prog.current_index = nextIdx;
+    renderCurrentDhikrCard();
+    await persistActiveAdhkarProgress();
+  }
+
+  async function resetActiveAdhkarCategory() {
+    const cat = state.adhkarActiveCategory;
+    if (!cat) return;
+    const day = localDayStr();
+    const res = await fetch(`/api/adhkar/progress/${encodeURIComponent(cat.id)}/reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ day }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    state.adhkarActiveProgress = data.progress;
+    if (data.wird) state.adhkarWird = data.wird;
+    setAdhkarSubView("reader");
+    renderCurrentDhikrCard();
+    loadAdhkarCategories();
+  }
+
+  els.btnDhikrCount.addEventListener("click", handleDhikrCountTap);
+  els.btnDhikrPrev.addEventListener("click", () => navigateDhikr(-1));
+  els.btnDhikrNext.addEventListener("click", () => navigateDhikr(1));
+  els.btnDhikrResetCat.addEventListener("click", resetActiveAdhkarCategory);
+
+  els.btnWirdMorning.addEventListener("click", () => openAdhkarCategory("morning"));
+  els.btnWirdEvening.addEventListener("click", () => openAdhkarCategory("evening"));
+  els.btnHomeAllAdhkar.addEventListener("click", () => {
+    setAdhkarSubView("categories");
+    showView("adhkar");
+  });
+
+  els.btnCompleteToCats.addEventListener("click", () => {
+    setAdhkarSubView("categories");
+    loadAdhkarCategories();
+  });
+  els.btnCompleteRepeat.addEventListener("click", resetActiveAdhkarCategory);
+  els.btnCompleteHome.addEventListener("click", () => {
+    setAdhkarSubView("categories");
+    showView("home", { pushPrev: false });
+  });
+
+  // Touch swipe navigation on the calm Dhikr card (RTL: swipe left = previous, swipe right = next; allow intuitive both)
+  els.dhikrCard.addEventListener("touchstart", (ev) => {
+    if (!ev.touches || ev.touches.length !== 1) return;
+    state.adhkarTouchStartX = ev.touches[0].clientX;
+    state.adhkarTouchStartY = ev.touches[0].clientY;
+  }, { passive: true });
+
+  els.dhikrCard.addEventListener("touchend", (ev) => {
+    if (state.adhkarTouchStartX == null || !ev.changedTouches || !ev.changedTouches.length) return;
+    const dx = ev.changedTouches[0].clientX - state.adhkarTouchStartX;
+    const dy = ev.changedTouches[0].clientY - state.adhkarTouchStartY;
+    state.adhkarTouchStartX = null;
+    state.adhkarTouchStartY = null;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    // In RTL reading flow, swiping right advances to next dhikr, swiping left returns to previous
+    if (dx > 0) navigateDhikr(1);
+    else navigateDhikr(-1);
+  }, { passive: true });
+
+  // Keyboard shortcuts when reading adhkar (RTL arrows + Space to count)
+  document.addEventListener("keydown", (ev) => {
+    if (state.currentView !== "adhkar" || state.adhkarSubView !== "reader") return;
+    if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "SELECT")) return;
+    if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      navigateDhikr(1);
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      navigateDhikr(-1);
+    } else if (ev.key === " " && ev.target !== els.btnDhikrCount) {
+      ev.preventDefault();
+      handleDhikrCountTap();
+    }
+  });
+
+  // ---------- Optional Local Browser Notification Reminders (OFF by default) ----------
+  function checkAdhkarLocalReminders() {
+    if (!state.settings.adhkar_reminders_enabled) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+
+    const now = new Date();
+    const today = localDayStr(now);
+    const nowHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const wird = state.adhkarWird || {};
+
+    const slots = [
+      {
+        key: "morning",
+        time: state.settings.adhkar_morning_time || "06:00",
+        done: Boolean(wird.morning_done),
+        title: "سمّع — أذكار الصباح",
+        body: "حان وقت أذكار الصباح.",
+      },
+      {
+        key: "evening",
+        time: state.settings.adhkar_evening_time || "17:00",
+        done: Boolean(wird.evening_done),
+        title: "سمّع — أذكار المساء",
+        body: "حان وقت أذكار المساء.",
+      },
+    ];
+
+    for (const slot of slots) {
+      if (slot.done || nowHHMM !== slot.time) continue;
+      const lsKey = `tasmee3_adhkar_reminded_${today}_${slot.key}`;
+      try {
+        if (localStorage.getItem(lsKey) === "1") continue;
+        localStorage.setItem(lsKey, "1");
+      } catch (_) {}
+      try {
+        const n = new Notification(slot.title, {
+          body: slot.body,
+          icon: "/static/brand/favicon-192.png",
+          dir: "rtl",
+          lang: "ar",
+        });
+        n.onclick = () => {
+          window.focus();
+          openAdhkarCategory(slot.key);
+          n.close();
+        };
+      } catch (_) {}
+    }
+  }
+
+  function syncAdhkarReminderScheduler() {
+    if (state.adhkarReminderTimer) {
+      clearInterval(state.adhkarReminderTimer);
+      state.adhkarReminderTimer = null;
+    }
+    if (!state.settings.adhkar_reminders_enabled) return;
+    checkAdhkarLocalReminders();
+    state.adhkarReminderTimer = setInterval(checkAdhkarLocalReminders, 30000);
+  }
 
   // ---------- Mistakes («أخطائي») & Drill Mode ----------
   function renderMistakesData(data) {
@@ -1963,6 +2671,7 @@
       if (bootData.model_status) applyModelStatus(bootData.model_status);
       if (bootData.history) renderHistoryList(bootData.history);
       if (bootData.mistakes) renderMistakesData(bootData.mistakes);
+      if (bootData.adhkar) renderAdhkarCategories(bootData.adhkar);
 
       if (bootData.initial_ayat) {
         const sObj = state.surahs.find((s) => s.number === bootData.initial_ayat.surah);
@@ -1980,6 +2689,14 @@
       else if (hiddenParam === "1") setHiddenMode(true);
       else setHiddenMode(Boolean(state.settings.hide_text_default));
 
+      const adhkarIdxParam = params.get("adhkar_index");
+      const parsedAdhkarIdx = adhkarIdxParam != null && adhkarIdxParam !== "" ? Number(adhkarIdxParam) : null;
+      if (bootData.initial_adhkar_detail) {
+        applyAdhkarDetailPayload(bootData.initial_adhkar_detail, { overrideIndex: parsedAdhkarIdx });
+      } else {
+        setAdhkarSubView("categories");
+      }
+
       showView(bootData.initial_view || "home", { pushPrev: false });
 
       if (bootData.session && bootData.session.result) {
@@ -1992,16 +2709,21 @@
         els.recordTimer.textContent = "00:14";
       }
       refreshHomeCards();
+      // Sync with browser local date if different from server boot date
+      if (!bootData.adhkar || bootData.adhkar.day_date !== localDayStr()) {
+        loadAdhkarCategories();
+      }
       return;
     }
 
     // Fallback fetch path
-    const [sRes, setRes, mRes, hRes, mistRes] = await Promise.all([
+    const [sRes, setRes, mRes, hRes, mistRes, adhRes] = await Promise.all([
       fetch("/api/surahs"),
       fetch("/api/settings"),
       fetch("/api/model/status"),
       fetch("/api/history"),
       fetch("/api/mistakes"),
+      fetch(`/api/adhkar/categories?day=${encodeURIComponent(localDayStr())}`),
     ]);
     if (sRes.ok) {
       state.surahs = (await sRes.json()).surahs || [];
@@ -2011,6 +2733,7 @@
     if (mRes.ok) applyModelStatus(await mRes.json());
     if (hRes.ok) renderHistoryList((await hRes.json()).sessions || []);
     if (mistRes.ok) renderMistakesData(await mistRes.json());
+    if (adhRes.ok) renderAdhkarCategories(await adhRes.json());
     const fatiha = state.surahs[0];
     if (fatiha) {
       populateAyahSelect(els.startAyah, fatiha.ayah_count, 1);

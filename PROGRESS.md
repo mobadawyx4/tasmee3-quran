@@ -161,3 +161,16 @@
 - **Clean-Clone Quick-Start Verification:** Cloned from GitHub into a fresh `/tmp` directory, created `.venv`, installed pinned `requirements.txt` & `requirements-dev.txt`, ran `pytest -v` (**46/46 passed**), and verified `python -m tasmee3 --no-browser` health endpoint (`status=ok`, `114` surahs, `6236` ayat, Light default theme).
 - **Live GitHub Page Verification:** Confirmed HTTP 200 rendering of all 9 embedded README images (logo header + 8 brown/white screenshots), green CI badge (`passing`), MIT license detection, description, and all 9 topics.
 - **Final Repository Size:** `4.8 MB` tracked working tree (`2.56 MiB` compressed Git push; zero model weights, recordings, caches, or secrets).
+
+## Adhkar («الأذكار») & Daily Wird Integration
+- **Status:** Completed & Verified (`pytest`: **50/50 passed**; `node --check`: clean; all 11 Light/Dark screenshots captured & visually inspected)
+- **Authentic Open-Source Content (`data/hisn-al-muslim.json`, 189 KB):**
+  - Bundled verbatim from [`asellam/HisnElMuslim`](https://github.com/asellam/HisnElMuslim) (`commit 872764c`, **MIT License**), recorded in `data/ATTRIBUTION.md` and `README.md`. Zero invented or altered text.
+  - `tasmee3/adhkar.py` strictly validates all **12 curated Hisn al-Muslim categories** (**154 adhkar** from 133 source chapters): أذكار الصباح (24), أذكار المساء (22), أذكار النوم (15), أذكار الاستيقاظ (4), أذكار بعد الصلاة (8), المسجد والبيت والخلاء (12), أذكار السفر (10), أذكار الطعام (8), أذكار الوضوء (4), أدعية الكرب والهم (10), الرقية الشرعية (8), وأذكار متنوعة (29).
+- **Experience & Persistence:**
+  - Clean 12-category grid (`docs/screenshots/adhkar-categories-{light,dark}.png`) in the warm brown/gold/cream identity.
+  - Calm single-card reading screen (`docs/screenshots/adhkar-reader-{light,dark}.png`) with large `Amiri Quran` typography, virtue/source references, circular SVG tap-to-count progress ring (`٣٣ → ٠`), swipe/keyboard navigation, vibration-free completion state (`docs/screenshots/adhkar-complete-{light,dark}.png`: «أكملت أذكار الصباح ✓»), and local daily SQLite persistence (`adhkar_daily_progress`) resuming where the user stopped.
+- **Daily Wird, Streak & Local Reminders:**
+  - Home screen Daily Wird card (`docs/screenshots/home-{light,dark}.png`) showing Morning/Evening completion based on local time + consecutive full-wird day streak counter.
+  - Optional local browser notification reminders in Settings (`docs/screenshots/settings-{light,dark}.png`, OFF by default, morning/evening `HH:MM` times, zero external server).
+- **Tests:** `tests/test_adhkar.py` (4 comprehensive test suites covering verbatim corpus integrity, counting/clamping/resume/reset, multi-day streak calculation + gap reset, reminder settings validation, and zero vibration calls) — full suite **50/50 passed**.
