@@ -22,7 +22,7 @@
 
 ## التثبيت السريع — One-Command Quick Start
 
-Choose your system, paste **one command**, and Tasmee3 installs itself, downloads the ~78 MiB speech model once (with progress + SHA-256 verification), and adds a desktop shortcut named **«سمّع»**. No account, no cloud, no manual setup.
+Choose your system, paste **one command**, and Tasmee3 installs itself, downloads the ~78 MiB speech model once (with progress + SHA-256 verification), and adds a **«سمّع»** shortcut on your desktop. No account, no cloud, no manual setup.
 
 ### Linux & macOS — Terminal
 ```bash
@@ -35,56 +35,18 @@ powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.c
 ```
 *(Or download `install.bat` from the repository and double-click it.)*
 
-### Windows — Portable Standalone (no Python needed)
-Download **`Tasmee3-Windows-x64.zip`** from the [latest GitHub release](https://github.com/mobadawyx4/tasmee3-quran/releases/latest/download/Tasmee3-Windows-x64.zip), unzip it, and double-click `Tasmee3.exe`. On first launch, click **«تحميل النموذج»** in the browser banner if the model is not downloaded yet.
-
-### Linux Mint / Ubuntu — Native Desktop App
-The one-command installer above sets up a full desktop app on Linux Mint / Ubuntu / Cinnamon:
-- **Menu entry:** «سمّع (Tasmee3)» under Education (`~/.local/share/applications/tasmee3.desktop`, category `Education;`), with the brown/gold logo installed in `~/.local/share/icons/hicolor/` at 512/192/128/64/48/32/16 px.
-- **Desktop shortcut:** trusted/executable `~/Desktop/سمّع.desktop` (pin it to the panel or keep it on the desktop).
-- **App window:** clicking the icon checks `http://127.0.0.1:8765`, starts the local server if needed (otherwise reuses it — never starts duplicates), waits until it is healthy, then opens the app in its own window using Chrome/Chromium `--app` mode with a dedicated profile. If Chrome/Chromium is not installed, it falls back to your default browser.
-- **Closing the window does not stop the server or delete data.** Stop it cleanly with right-click on the menu/desktop entry → **«إيقاف Tasmee3 (Stop)»**, or run:
-  ```bash
-  tasmee3-desktop --stop    # stop server + close app windows
-  tasmee3-desktop --status  # check server/model status
-  ```
-  If you have the repo cloned, `./install.sh` does the same installer. Re-running it is safe and updates in place.
-- **First launch:** if the speech model is not cached yet, the app shows a **«تحميل النموذج»** banner and downloads it once with progress. When you first click record/recite, allow the microphone prompt once; the dedicated app profile remembers the permission.
-
-### Windows — Desktop & Start Menu Shortcut
-The PowerShell installer above creates trusted **Desktop** and **Start Menu** shortcuts named **«سمّع»** (`سمّع.lnk`) that launch Tasmee3 and its local server, plus `%LOCALAPPDATA%\Tasmee3\tasmee3.cmd` for terminal use. Right-click the shortcut to pin it to Start or the taskbar. Portable `Tasmee3.exe` users can right-click the exe → **Send to → Desktop (create shortcut)** and rename it **سمّع**. First launch shows the same **«تحميل النموذج»** prompt if the model is missing.
-
 ### Advanced: pip / pipx (Python 3.11+ already installed)
 ```bash
 pipx install git+https://github.com/mobadawyx4/tasmee3-quran.git
 tasmee3
 # or: pip install git+https://github.com/mobadawyx4/tasmee3-quran.git && tasmee3
 ```
-`tasmee3 --download-model` downloads/verifies the model from the terminal (the installers above run this automatically). Open **http://127.0.0.1:8765** — the app runs entirely on your device. Re-running an installer is safe; it updates in place and skips an already-verified model.
-
-<p align="center">
-  <img src="docs/screenshots/first-run-model-download.png" alt="First-run installer downloading and verifying the offline Tasmee3 speech model (~78 MiB) with progress bar" width="820" />
-</p>
-<p align="center"><em>First run: the installer downloads the offline speech model once with a live progress bar, then verifies its SHA-256 checksum.</em></p>
+`tasmee3 --download-model` downloads and verifies the model from the terminal; open **http://127.0.0.1:8765** — everything runs on your device.
 
 ### Troubleshooting
-
-- **“Python 3.11 or newer was not found”**
-  - **Ubuntu/Debian:** `sudo apt update && sudo apt install python3 python3-venv python3-pip`
-  - **Fedora:** `sudo dnf install python3 python3-pip`
-  - **macOS:** `brew install python@3.12` (or download from [python.org](https://www.python.org/downloads/))
-  - **Windows:** install from [python.org/downloads](https://www.python.org/downloads/windows/) (tick **“Add python.exe to PATH”**) or run `winget install Python.Python.3.12`, then re-run the one-line installer. Alternatively use the portable `Tasmee3.exe` above, which needs no Python.
-- **Microphone does not work / permission denied**
-  - In the desktop app window (or Chrome/Edge/Firefox), click the lock/site-settings icon next to `127.0.0.1:8765` and set **Microphone → Allow**, then reload the page. The browser only asks after you click the record/recite button; the app window's dedicated profile remembers Allow.
-  - On Linux you can also open `chrome://settings/content/microphone` in another Chrome tab and allow `http://127.0.0.1:8765`.
-  - **macOS:** System Settings → Privacy & Security → Microphone → enable your browser.
-  - **Windows:** Settings → Privacy & security → Microphone → allow desktop apps to access your microphone. Close other apps that may be holding the microphone (calls, meeting apps).
-  - Make sure you opened `http://127.0.0.1:8765` over `localhost`/`127.0.0.1`; browsers block microphones on insecure non-local addresses.
-- **Port 8765 is already in use / “address already in use”**
-  - If another Tasmee3 desktop instance already owns the port, the launcher simply reuses it. If an unrelated app owns it, close that app or choose another port: `TASMEE3_PORT=8766 tasmee3-desktop` (or `tasmee3 --port 8766`; then open `http://127.0.0.1:8766`). Stop a stale Tasmee3 server with `tasmee3-desktop --stop`.
-  - Windows standalone: `Tasmee3.exe --port 8766`.
-- **Model download failed / offline computer**
-  - Re-run the installer or `tasmee3 --download-model`; partial downloads are discarded and retried from a mirror. The model is cached at `~/.cache/tasmee3/models/` (Linux/macOS) or `%LOCALAPPDATA%\tasmee3\models\` (Windows) and verified by SHA-256.
+- **No Python 3.11+?** Install it from [python.org](https://www.python.org/downloads/) (Windows: tick “Add python.exe to PATH”) or your package manager, then re-run the installer.
+- **Microphone blocked?** Allow microphone access for `http://127.0.0.1:8765` in your browser, then reload the page.
+- **Port 8765 busy?** Close the other app or use another port: `tasmee3 --port 8766` (then open `http://127.0.0.1:8766`).
 
 ---
 
