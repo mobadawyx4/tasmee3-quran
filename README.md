@@ -51,16 +51,6 @@ The one-command installer above sets up a full desktop app on Linux Mint / Ubunt
   If you have the repo cloned, `./install.sh` does the same installer. Re-running it is safe and updates in place.
 - **First launch:** if the speech model is not cached yet, the app shows a **«تحميل النموذج»** banner and downloads it once with progress. When you first click record/recite, allow the microphone prompt once; the dedicated app profile remembers the permission.
 
-<p align="center">
-  <img src="docs/screenshots/launcher-menu.png" alt="Tasmee3 (سمّع) entry in the Linux Mint application menu with the brown/gold app icon" width="360" />
-  <img src="docs/screenshots/linux-desktop-app.png" alt="Tasmee3 running in its own desktop app window" width="620" />
-</p>
-<p align="center"><em>Left: «سمّع (Tasmee3)» in the Cinnamon/Mint menu. Right: the native app window opened by the launcher.</em></p>
-<p align="center">
-  <img src="docs/screenshots/linux-first-run-model-prompt.png" alt="First launch from the desktop icon prompts to download the offline speech model once" width="700" />
-</p>
-<p align="center"><em>First launch from the desktop icon with no cached model: the «تحميل النموذج» prompt appears once, then the app works fully offline.</em></p>
-
 ### Windows — Desktop & Start Menu Shortcut
 The PowerShell installer above creates trusted **Desktop** and **Start Menu** shortcuts named **«سمّع»** (`سمّع.lnk`) that launch Tasmee3 and its local server, plus `%LOCALAPPDATA%\Tasmee3\tasmee3.cmd` for terminal use. Right-click the shortcut to pin it to Start or the taskbar. Portable `Tasmee3.exe` users can right-click the exe → **Send to → Desktop (create shortcut)** and rename it **سمّع**. First launch shows the same **«تحميل النموذج»** prompt if the model is missing.
 
