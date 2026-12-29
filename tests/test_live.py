@@ -1,0 +1,328 @@
+"""Unit, API, and regression tests for Live Recitation Mode (الوضع المباشر)."""
+
+from __future__ import annotations
+
+import io
+import wave
+from pathlib import Path
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+from tasmee3.api.app import create_app
+from tasmee3.asr import TranscribedWord, TranscriptionResult
+from tasmee3.engine.diacritics import compare_word_diacritics
+from tasmee3.engine.live import LiveRecitationSession
+from tasmee3.model_manager import ModelManager
+from tasmee3.quran_text import load_quran_corpus
+from tasmee3.storage import LocalStorage
+
+CORPUS = load_quran_corpus()
+
+
+def _tw(text: str, conf: float = 0.99) -> list[TranscribedWord]:
+    return [
+        TranscribedWord(text=tok, confidence=conf, min_token_prob=conf, token_count=2)
+        for tok in text.split()
+    ]
+
+
+def _make_wav(duration_s: float = 0.4, sr: int = 16000) -> bytes:
+    buf = io.BytesIO()
+    samples = np.zeros(int(duration_s * sr), dtype=np.int16)
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(samples.tobytes())
+    return buf.getvalue()
+
+
+def test_progressive_green_reveal_keeps_unreached_words_hidden():
+    sess = LiveRecitationSession(
+        session_id="t1",
+        ayat=CORPUS.get_ayat(112, 1, 2),
+        surah_name_ar="الإخلاص",
+    )
+    snap0 = sess.snapshot()
+    assert snap0.pointer == 0
+    assert snap0.total_words == 6
+    assert all(not w["revealed"] and w["expected"] is None for w in snap0.words)
+
+    out1 = sess.process_chunk_words(_tw("قُلْ هُوَ"))
+    assert out1.pointer == 2
+    assert out1.should_alert is False
+    assert out1.words[0]["status"] == "correct" and out1.words[0]["revealed"] is True
+    assert out1.words[1]["status"] == "correct" and out1.words[1]["revealed"] is True
+    assert all(not w["revealed"] and w["expected"] is None for w in out1.words[2:])
+
+
+def test_normal_mode_keeps_going_after_mistake_and_reveals_green_words():
+    """Requirement A.3: In normal mode, a mistake underlines red + alerts ONCE, and KEEPS GOING."""
+    sess = LiveRecitationSession(
+        session_id="reg-baqarah",
+        ayat=CORPUS.get_ayat(2, 1, 5),
+        surah_name_ar="البقرة",
+        mode="normal",
+    )
+    # Chunk 1: correct through وَيُقِيمُونَ (words 0..11)
+    o1 = sess.process_chunk_words(
+        _tw("الم ذَلِكَ الْكِتَابُ لَا رَيْبَ فِيهِ هُدًى لِلْمُتَّقِينَ الَّذِينَ يُؤْمِنُونَ بِالْغَيْبِ وَيُقِيمُونَ")
+    )
+    assert o1.pointer == 12
+    assert o1.should_alert is False
+
+    # Chunk 2: mistake on الصَّلَاةَ (says الصَّلَاوَاتِ), then immediately says وَمِمَّا رَزَقْنَاهُمْ يُنْفِقُونَ correctly!
+    o2 = sess.process_chunk_words(_tw("الصَّلَاوَاتِ وَمِمَّا رَزَقْنَاهُمْ يُنْفِقُونَ"))
+    assert o2.should_alert is True
+    assert o2.words[12]["status"] == "error" and o2.words[12]["red_underline"] is True
+    # MUST NOT stop pointer — words 13, 14, 15 MUST reveal GREEN!
+    assert o2.words[13]["status"] == "correct"
+    assert o2.words[14]["status"] == "correct"
+    assert o2.words[15]["status"] == "correct"
+    assert o2.pointer == 16
+
+
+def test_normal_mode_self_correction_and_overlap_deduplication_score_100():
+    """Overlapping chunk boundaries & immediate self-correction must score 100 with 0 red words."""
+    sess = LiveRecitationSession(
+        session_id="reg-overlap",
+        ayat=CORPUS.get_ayat(2, 1, 5),
+        surah_name_ar="البقرة",
+        mode="normal",
+    )
+    # Simulate 4 overlapping chunks where phrases cross boundaries (overlapping 2 words each time!)
+    chunks = [
+        "الم ذَلِكَ الْكِتَابُ لَا رَيْبَ فِيهِ هُدًى لِلْمُتَّقِينَ",
+        "هُدًى لِلْمُتَّقِينَ الَّذِينَ يُؤْمِنُونَ بِالْغَيْبِ وَيُقِيمُونَ الصَّلَاةَ",
+        "وَيُقِيمُونَ الصَّلَاةَ وَمِمَّا رَزَقْنَاهُمْ يُنْفِقُونَ وَالَّذِينَ يُؤْمِنُونَ بِمَا أُنْزِلَ إِلَيْكَ",
+        "بِمَا أُنْزِلَ إِلَيْكَ وَمَا أُنْزِلَ مِنْ قَبْلِكَ وَبِالْآخِرَةِ هُمْ يُوقِنُونَ أُولَئِكَ عَلَى هُدًى مِنْ رَبِّهِمْ وَأُولَئِكَ هُمُ الْمُفْلِحُونَ",
+    ]
+    for ch in chunks:
+        out = sess.process_chunk_words(_tw(ch))
+        assert out.should_alert is False
+
+    rep = sess.finalize_report()
+    assert rep.score == 100.0
+    assert rep.counts["missing"] == 0
+    assert rep.counts["substituted"] == 0
+    assert rep.counts["extra"] == 0
+    assert rep.counts["diacritic_possible"] == 0
+
+
+def test_self_correction_heals_recent_mistake_unpenalized_in_normal_mode():
+    sess = LiveRecitationSession(
+        session_id="self-corr",
+        ayat=CORPUS.get_ayat(108, 1, 3),
+        surah_name_ar="الكوثر",
+        mode="normal",
+    )
+    o1 = sess.process_chunk_words(_tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَلِّ لِرَبِّكَ وَالْحَرْثَ"))
+    assert o1.should_alert is True
+    assert o1.words[5]["status"] == "error"
+
+    # Next chunk: user immediately self-corrects وَانْحَرْ and continues!
+    o2 = sess.process_chunk_words(_tw("وَانْحَرْ إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ"))
+    assert o2.should_alert is False
+    assert o2.words[5]["status"] == "correct"
+    assert o2.completed is True
+    rep = sess.finalize_report()
+    assert rep.score == 100.0
+
+
+def test_full_audio_reconciliation_heals_phrase_lost_at_chunk_boundary():
+    """A phrase actually recited (confirmed by full unbroken audio) must never be reported missing."""
+    sess = LiveRecitationSession(
+        session_id="reconcile-1",
+        ayat=CORPUS.get_ayat(2, 1, 5),
+        surah_name_ar="البقرة",
+        mode="normal",
+    )
+    # Simulate noisy chunk cuts dropping رَزَقْنَاهُمْ يُنْفِقُونَ and slicing بِمَا
+    sess.process_chunk_words(
+        _tw("الم ذَلِكَ الْكِتَابُ لَا رَيْبَ فِيهِ هُدًى لِلْمُتَّقِينَ الَّذِينَ يُؤْمِنُونَ بِالْغَيْبِ وَيُقِيمُونَ الصَّلَاوَاتِ وَمِمَّا رَزَقْنَا")
+    )
+    sess.process_chunk_words(
+        _tw("وَالَّذِينَ يُؤْمِنُونَ بِمَاءٍ مَا أُنْزِلَ إِلَيْكَ وَمَا أُنْزِلَ مِنْ قَبْلِكَ وَبِالْآخِرَةِ هُمْ يُوقِنُونَ أُولَئِكَ عَلَى هُدًى مِنْ رَبِّهِمْ وَأُولَئِكَ هُمُ الْمُفْلِحُونَ")
+    )
+    assert sess.has_suspicious_errors_for_reconciliation() is True
+
+    # Full unbroken blind transcription heard the entire passage cleanly!
+    full_clean = _tw(
+        "الم ذَلِكَ الْكِتَابُ لَا رَيْبَ فِيهِ هُدًى لِلْمُتَّقِينَ "
+        "الَّذِينَ يُؤْمِنُونَ بِالْغَيْبِ وَيُقِيمُونَ الصَّلَاةَ وَمِمَّا رَزَقْنَاهُمْ يُنْفِقُونَ "
+        "وَالَّذِينَ يُؤْمِنُونَ بِمَا أُنْزِلَ إِلَيْكَ وَمَا أُنْزِلَ مِنْ قَبْلِكَ وَبِالْآخِرَةِ هُمْ يُوقِنُونَ "
+        "أُولَئِكَ عَلَى هُدًى مِنْ رَبِّهِمْ وَأُولَئِكَ هُمُ الْمُفْلِحُونَ"
+    )
+    sess.reconcile_with_full_transcription(full_clean)
+    rep = sess.finalize_report()
+    assert rep.score == 100.0
+    assert rep.counts["missing"] == 0
+    assert rep.counts["substituted"] == 0
+    assert rep.counts["extra"] == 0
+
+
+def test_diacritic_regression_on_wabil_akhirati():
+    assert compare_word_diacritics("وَبِٱلْـَٔاخِرَةِ", "وَبِالْآخِرَةِ", mode="normal") == []
+    assert compare_word_diacritics("وَلَلْـَٔاخِرَةُ", "وَلَلْآخِرَةُ", mode="normal") == []
+
+
+def test_strict_mode_holds_pointer_alerts_once_and_allows_self_correction():
+    sess = LiveRecitationSession(
+        session_id="t2",
+        ayat=CORPUS.get_ayat(108, 1, 3),
+        surah_name_ar="الكوثر",
+        mode="strict",
+    )
+    out1 = sess.process_chunk_words(_tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَلِّ لِرَبِّكَ وَالْحَرْثَ"))
+    assert out1.pointer == 5
+    assert out1.should_alert is True
+    assert out1.alert_reason == "substituted"
+    assert out1.words[5]["status"] == "error"
+    assert out1.words[5]["red_underline"] is True
+
+    out2 = sess.process_chunk_words(_tw("وَالْبَحْرَ"))
+    assert out2.pointer == 5
+    assert out2.should_alert is False  # Never alert twice for same wrong word!
+
+    out3 = sess.process_chunk_words(_tw("وَانْحَرْ إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ"))
+    assert out3.pointer == 10
+    assert out3.completed is True
+    assert out3.should_alert is False
+    assert out3.words[5]["status"] == "correct"
+    assert sess.finalize_report().score == 100.0
+
+
+def test_skipped_word_detected_with_red_underline_and_single_alert():
+    sess = LiveRecitationSession(
+        session_id="t3",
+        ayat=CORPUS.get_ayat(1, 2, 2),
+        surah_name_ar="الفاتحة",
+    )
+    out = sess.process_chunk_words(_tw("الْحَمْدُ لِلَّهِ الْعَالَمِينَ"))
+    assert out.should_alert is True
+    assert out.alert_reason == "missing"
+    assert out.pointer == 4
+    assert out.completed is True
+    assert out.words[2]["status"] == "missing"
+    assert out.words[2]["red_underline"] is True
+    rep = sess.finalize_report()
+    assert rep.counts["missing"] == 1
+    assert rep.counts["correct"] == 3
+
+
+def test_low_confidence_and_diacritics_are_yellow_and_silent():
+    sess = LiveRecitationSession(
+        session_id="t5",
+        ayat=CORPUS.get_ayat(1, 2, 2),
+        surah_name_ar="الفاتحة",
+        confidence_threshold=0.55,
+    )
+    chunk = [
+        TranscribedWord("الْحِمْدُ", 0.99, 0.99, 2),
+        TranscribedWord("كَذَا", 0.32, 0.20, 2),
+    ]
+    out = sess.process_chunk_words(chunk)
+    assert out.should_alert is False
+    assert out.words[0]["status"] == "diacritic_possible"
+    assert out.words[0]["red_underline"] is False
+    assert out.words[1]["status"] == "uncertain"
+    assert out.words[1]["red_underline"] is False
+
+
+class _ReadyMM(ModelManager):
+    def __init__(self, tmp_path: Path):
+        p = tmp_path / "m.bin"
+        p.write_bytes(b"ok")
+        super().__init__(model_path=p)
+
+    def is_ready(self, verify_checksum: bool = False) -> bool:
+        return True
+
+    def get_status(self) -> dict:
+        return {"status": "ready", "percent": 100.0, "downloaded_bytes": 100, "total_bytes": 100, "sha256_verified": True, "error": None}
+
+
+class _SequenceTranscriber:
+    def __init__(self, chunks: list[list[TranscribedWord]]):
+        self._chunks = list(chunks)
+        self._idx = 0
+
+    def transcribe_array(self, audio: np.ndarray) -> TranscriptionResult:
+        words = self._chunks[self._idx] if self._idx < len(self._chunks) else []
+        self._idx += 1
+        return TranscriptionResult(
+            raw_text=" ".join(w.text for w in words),
+            words=tuple(words),
+            mean_confidence=0.99 if words else 0.0,
+            duration_seconds=round(len(audio) / 16000.0, 2),
+        )
+
+
+def test_live_api_full_lifecycle_strict_skip_and_error_resilience(tmp_path: Path):
+    transcriber = _SequenceTranscriber(
+        [
+            _tw("قُلْ هُوَ"),
+            _tw("الصَّمَدُ"),
+            _tw("أَحَدٌ"),
+            # Full-audio reconciliation on finish confirms الصَّمَدُ was indeed substituted
+            _tw("قُلْ هُوَ الصَّمَدُ أَحَدٌ"),
+        ]
+    )
+    app = create_app(
+        model_manager=_ReadyMM(tmp_path),
+        transcriber=transcriber,
+        storage=LocalStorage(tmp_path / "live.db"),
+    )
+    client = TestClient(app)
+
+    r_start = client.post(
+        "/api/live/start",
+        json={"surah": 112, "start_ayah": 1, "end_ayah": 1, "mode": "strict"},
+    )
+    assert r_start.status_code == 200
+    lid = r_start.json()["live_session_id"]
+
+    r1 = client.post(
+        f"/api/live/{lid}/chunk",
+        files={"audio": ("c1.wav", _make_wav(), "audio/wav")},
+        data={"overlap_seconds": "0.0"},
+    )
+    assert r1.status_code == 200 and r1.json()["state"]["pointer"] == 2
+
+    # Bad chunk returns 400 cleanly without crashing session
+    r_bad = client.post(
+        f"/api/live/{lid}/chunk",
+        files={"audio": ("corrupt.wav", b"not-audio", "audio/wav")},
+    )
+    assert r_bad.status_code == 400
+
+    # Wrong word in strict mode holds pointer at 2 and alerts once
+    r2 = client.post(
+        f"/api/live/{lid}/chunk",
+        files={"audio": ("c2.wav", _make_wav(), "audio/wav")},
+        data={"overlap_seconds": "0.1"},
+    )
+    assert r2.status_code == 200
+    assert r2.json()["state"]["pointer"] == 2
+    assert r2.json()["state"]["should_alert"] is True
+
+    # Skip advances to 3
+    r_skip = client.post(f"/api/live/{lid}/skip")
+    assert r_skip.status_code == 200 and r_skip.json()["state"]["pointer"] == 3
+
+    # Final chunk completes
+    r3 = client.post(
+        f"/api/live/{lid}/chunk",
+        files={"audio": ("c3.wav", _make_wav(), "audio/wav")},
+        data={"overlap_seconds": "0.1"},
+    )
+    assert r3.status_code == 200 and r3.json()["state"]["completed"] is True
+
+    r_fin = client.post(f"/api/live/{lid}/finish")
+    assert r_fin.status_code == 200
+    fin = r_fin.json()
+    assert fin["audio_deleted"] is True
+    assert fin["report"]["counts"]["correct"] == 3
+    assert fin["report"]["counts"]["substituted"] == 1
+    assert fin["report"]["score"] == 75.0

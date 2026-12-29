@@ -1,0 +1,717 @@
+"""FastAPI local backend serving the Tasmee3 Arabic RTL UI and offline recitation API."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+import anyio
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from tasmee3 import __version__
+from tasmee3.asr import QuranTranscriber
+from tasmee3.audio import AudioProcessingError, is_ffmpeg_available, load_audio_bytes_float32
+from tasmee3.config import PACKAGE_DIR, get_recitation_cache_dir, get_saved_recordings_dir
+from tasmee3.engine.compare import compare_recitation
+from tasmee3.engine.live import LiveSessionManager
+from tasmee3.engine.normalize import tokenize_reference_ayat
+from tasmee3.engine.similar_verse import get_similar_verse_index
+from tasmee3.model_manager import ModelManager
+from tasmee3.quran_text import QuranCorpus, get_quran_corpus
+from tasmee3.storage import LocalStorage
+
+STATIC_DIR = PACKAGE_DIR / "static"
+
+
+class SettingsPatch(BaseModel):
+    mode: Optional[str] = None
+    confidence_threshold: Optional[float] = None
+    hide_text_default: Optional[bool] = None
+    save_recordings: Optional[bool] = None
+    live_alert_sound: Optional[bool] = None
+
+
+class LiveStartRequest(BaseModel):
+    surah: int = Field(..., ge=1, le=114)
+    start_ayah: int = Field(..., ge=1)
+    end_ayah: int = Field(..., ge=1)
+    mode: Optional[str] = None
+    start_word_offset: int = Field(0, ge=0)
+
+
+def create_app(
+    *,
+    corpus: Optional[QuranCorpus] = None,
+    model_manager: Optional[ModelManager] = None,
+    transcriber: Optional[QuranTranscriber] = None,
+    storage: Optional[LocalStorage] = None,
+) -> FastAPI:
+    """Create and configure the Tasmee3 FastAPI application."""
+    # Strict startup verification: fails loudly if Quran text is not 114 surahs / 6236 ayat
+    quran = corpus or get_quran_corpus()
+    mm = model_manager or ModelManager()
+    asr = transcriber or QuranTranscriber(model_path=mm.model_path)
+    db = storage or LocalStorage()
+    live_manager = LiveSessionManager()
+    similar_index = get_similar_verse_index(quran)
+
+    def _enrich_mistakes(data: dict[str, Any]) -> dict[str, Any]:
+        for g in data.get("groups", []):
+            try:
+                ayat_obj = quran.get_ayat(g["surah"], g["ayah"], g["ayah"])
+                g["ayah_text"] = ayat_obj[0].text
+            except ValueError:
+                g["ayah_text"] = ""
+        return data
+
+    app = FastAPI(
+        title="Tasmee3 (سمّع)",
+        description="Offline Quran recitation checker (words & possible diacritics only).",
+        version=__version__,
+    )
+
+    if STATIC_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def serve_favicon():
+        ico = STATIC_DIR / "brand" / "favicon.ico"
+        if not ico.exists():
+            raise HTTPException(status_code=404, detail="Favicon not found.")
+        return FileResponse(ico, media_type="image/x-icon")
+
+    def _serialize_ayat_words(ayat_list: list, start_word_offset: int = 0) -> list[dict[str, Any]]:
+        refs = tokenize_reference_ayat(ayat_list)
+        if start_word_offset > 0 and start_word_offset < len(refs):
+            refs = refs[start_word_offset:]
+        return [
+            {
+                "index": idx,
+                "text": rw.text,
+                "surah": rw.surah,
+                "ayah": rw.ayah,
+                "word_index_in_ayah": rw.word_index_in_ayah,
+                "is_ayah_end": rw.is_ayah_end,
+            }
+            for idx, rw in enumerate(refs)
+        ]
+
+    def _build_ayat_payload(
+        surah_num: int,
+        start_ayah: int,
+        end_ayah: int,
+        start_word_offset: int = 0,
+    ) -> dict[str, Any]:
+        surah_obj = quran.get_surah(surah_num)
+        ayat = quran.get_ayat(surah_num, start_ayah, end_ayah)
+        juz, page = quran.get_juz_and_page(surah_num, start_ayah)
+        end_juz, end_page = quran.get_juz_and_page(surah_num, end_ayah)
+        return {
+            "surah": surah_obj.number,
+            "name_ar": surah_obj.name_ar,
+            "tname": surah_obj.tname,
+            "ename": surah_obj.ename,
+            "revelation_type": surah_obj.revelation_type,
+            "ayah_count": surah_obj.ayah_count,
+            "start_ayah": start_ayah,
+            "end_ayah": end_ayah,
+            "juz": juz,
+            "end_juz": end_juz,
+            "page": page,
+            "end_page": end_page,
+            "has_optional_basmala": bool(
+                start_ayah == 1 and surah_num != 1 and surah_num != 9 and ayat[0].bismillah
+            ),
+            "bismillah": ayat[0].bismillah if start_ayah == 1 else None,
+            "ayat": [
+                {"surah": a.surah, "ayah": a.ayah, "text": a.text}
+                for a in ayat
+            ],
+            "words": _serialize_ayat_words(ayat, start_word_offset),
+        }
+
+    @app.get("/", include_in_schema=False)
+    def serve_index(
+        session: Optional[int] = Query(None, ge=1),
+        live_session: Optional[str] = Query(None),
+        tab: Optional[str] = Query(None),
+        view: Optional[str] = Query(None),
+        surah: Optional[int] = Query(None, ge=1, le=114),
+        start_ayah: Optional[int] = Query(None, ge=1),
+        end_ayah: Optional[int] = Query(None, ge=1),
+    ):
+        index_file = STATIC_DIR / "index.html"
+        if not index_file.exists():
+            raise HTTPException(status_code=404, detail="Frontend assets not found.")
+        html = index_file.read_text(encoding="utf-8")
+
+        # Determine initial view: home by default unless direct link targets reader/session/live/tab
+        resolved_view = "home"
+        if view in ("home", "reader", "mistakes", "history", "settings"):
+            resolved_view = view
+        elif tab in ("mistakes", "history", "settings"):
+            resolved_view = tab
+        elif tab == "recite" or session is not None or live_session is not None or surah is not None:
+            resolved_view = "reader"
+
+        init_s = surah or 1
+        s_obj_init = quran.get_surah(init_s)
+        init_start = min(max(1, start_ayah or 1), s_obj_init.ayah_count)
+        default_end = min(s_obj_init.ayah_count, init_start + 6) if surah and end_ayah is None else (end_ayah or s_obj_init.ayah_count)
+        init_end = min(max(init_start, default_end), s_obj_init.ayah_count)
+
+        boot: dict[str, Any] = {
+            "surahs": quran.list_surahs(),
+            "settings": db.get_settings(),
+            "model_status": mm.get_status(),
+            "initial_view": resolved_view,
+            "initial_tab": resolved_view,
+            "mistakes": _enrich_mistakes(db.list_mistakes_grouped()),
+            "history": db.list_sessions(limit=50),
+            "initial_ayat": _build_ayat_payload(init_s, init_start, init_end),
+            "session": db.get_session(session) if session is not None else None,
+            "live_session": None,
+        }
+        if boot["session"] is not None:
+            s_num = int(boot["session"]["surah"])
+            s_start = int(boot["session"]["start_ayah"])
+            s_end = int(boot["session"]["end_ayah"])
+            boot["initial_ayat"] = _build_ayat_payload(s_num, s_start, s_end)
+            boot["initial_view"] = "reader"
+        elif live_session:
+            ls = live_manager.get(live_session)
+            if ls is not None:
+                boot["live_session"] = {
+                    "live_session_id": ls.session_id,
+                    "surah": ls.surah,
+                    "surah_name_ar": ls.surah_name_ar,
+                    "start_ayah": ls.start_ayah,
+                    "end_ayah": ls.end_ayah,
+                    "mode": ls.mode,
+                    "state": ls.snapshot().to_dict(),
+                }
+                boot["initial_ayat"] = _build_ayat_payload(
+                    ls.surah, ls.start_ayah, ls.end_ayah, ls.start_word_offset
+                )
+                boot["initial_view"] = "reader"
+        safe_json = json.dumps(boot, ensure_ascii=False).replace("</", "<\\/")
+        boot_tag = f"<script>window.__TASMEE3_BOOT__ = {safe_json};</script>"
+        html = html.replace("<!-- __BOOT_DATA__ -->", boot_tag, 1)
+        return HTMLResponse(content=html)
+
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "version": __version__,
+            "surah_count": quran.surah_count,
+            "total_ayah_count": quran.total_ayah_count,
+            "ffmpeg_available": is_ffmpeg_available(),
+            "model_status": mm.get_status()["status"],
+        }
+
+    @app.get("/api/surahs")
+    def list_surahs() -> dict[str, Any]:
+        return {"surahs": quran.list_surahs()}
+
+    @app.get("/api/ayat")
+    def get_ayat(
+        surah: int = Query(..., ge=1, le=114),
+        start: int = Query(..., ge=1),
+        end: int = Query(..., ge=1),
+        start_word_offset: int = Query(0, ge=0),
+    ) -> dict[str, Any]:
+        try:
+            return _build_ayat_payload(surah, start, end, start_word_offset)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="نطاق السورة أو الآيات غير صالح. يرجى التأكد من رقم السورة وبداية ونهاية الآيات.",
+            ) from exc
+
+    @app.get("/api/model/status")
+    def model_status() -> dict[str, Any]:
+        return mm.get_status()
+
+    @app.post("/api/model/download")
+    def start_model_download() -> dict[str, Any]:
+        return mm.start_background_download()
+
+    @app.get("/api/settings")
+    def get_settings() -> dict[str, Any]:
+        return db.get_settings()
+
+    @app.patch("/api/settings")
+    def patch_settings(patch: SettingsPatch) -> dict[str, Any]:
+        updates = patch.model_dump(exclude_none=True)
+        try:
+            return db.update_settings(updates)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="قيمة الإعداد غير صالحة.") from exc
+
+    @app.post("/api/check")
+    async def check_recitation(
+        audio: UploadFile = File(...),
+        surah: int = Form(..., ge=1, le=114),
+        start_ayah: int = Form(..., ge=1),
+        end_ayah: int = Form(..., ge=1),
+        mode: Optional[str] = Form(None),
+        save_recording: Optional[bool] = Form(None),
+        start_word_offset: int = Form(0),
+    ) -> dict[str, Any]:
+        if not mm.is_ready():
+            raise HTTPException(
+                status_code=503,
+                detail="نموذج التعرف على الصوت غير محمّل بعد. يرجى تحميل النموذج أولاً.",
+            )
+
+        try:
+            surah_obj = quran.get_surah(surah)
+            ayat = quran.get_ayat(surah, start_ayah, end_ayah)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="نطاق السورة أو الآيات غير صالح.",
+            ) from exc
+
+        settings = db.get_settings()
+        effective_mode = mode if mode in ("light", "normal", "strict") else settings["mode"]
+        effective_threshold = float(settings["confidence_threshold"])
+        should_save = (
+            bool(save_recording)
+            if save_recording is not None
+            else bool(settings["save_recordings"])
+        )
+
+        raw_bytes = await audio.read()
+        if not raw_bytes:
+            raise HTTPException(status_code=400, detail="الملف الصوتي فارغ.")
+        if len(raw_bytes) > 50 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="حجم التسجيل الصوتي كبير جداً (الحد الأقصى 50 ميجابايت).")
+
+        suffix = Path(audio.filename or "recording.wav").suffix or ".wav"
+        try:
+            audio_samples = await anyio.to_thread.run_sync(
+                lambda: load_audio_bytes_float32(raw_bytes, suffix=suffix)
+            )
+        except AudioProcessingError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="تعذر قراءة الملف الصوتي. تأكد من أن الملف بصيغة صوتية صالحة (WAV/MP3/OGG/M4A).",
+            ) from exc
+
+        # Strictly blind transcription on worker thread (never blocks event loop!)
+        transcription = await anyio.to_thread.run_sync(asr.transcribe_array, audio_samples)
+
+        report = compare_recitation(
+            ayat,
+            list(transcription.words),
+            mode=effective_mode,
+            confidence_threshold=effective_threshold,
+            start_word_offset=max(0, int(start_word_offset)),
+        )
+        report_dict = report.to_dict()
+
+        # Feature 5: Similar-verse slip detection (only when clearly confident)
+        err_cnt = (
+            report.counts["missing"]
+            + report.counts["substituted"]
+            + report.counts["extra"]
+        )
+        slip = similar_index.detect_slip(
+            expected_ayat=ayat,
+            transcribed_text=report.transcribed_text,
+            report_score=report.score,
+            word_error_count=err_cnt,
+        )
+        report_dict["similar_verse_slip"] = slip
+
+        saved_audio_path: Optional[str] = None
+        if should_save:
+            ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            out_dir = get_saved_recordings_dir()
+            dest = out_dir / f"s{surah:03d}_a{start_ayah:03d}-{end_ayah:03d}_{ts}{suffix}"
+            dest.write_bytes(raw_bytes)
+            saved_audio_path = str(dest)
+
+        payload = {
+            "report": report_dict,
+            "surah_name_ar": surah_obj.name_ar,
+            "transcription": transcription.to_dict(),
+            "audio_deleted": not should_save,
+        }
+
+        session_id = db.save_session(
+            surah=surah,
+            surah_name_ar=surah_obj.name_ar,
+            start_ayah=start_ayah,
+            end_ayah=end_ayah,
+            mode=effective_mode,
+            score=report.score,
+            counts=report.counts,
+            duration_seconds=transcription.duration_seconds,
+            raw_transcription=transcription.raw_text,
+            result_payload=payload,
+            saved_audio_path=saved_audio_path,
+        )
+        db.record_mistakes(
+            surah=surah,
+            surah_name_ar=surah_obj.name_ar,
+            word_diffs=report_dict["words"],
+        )
+        payload["session_id"] = session_id
+        return payload
+
+    # ---------- Live Recitation Mode Endpoints (الوضع المباشر) ----------
+    @app.post("/api/live/start")
+    def live_start(req: LiveStartRequest) -> dict[str, Any]:
+        if not mm.is_ready():
+            raise HTTPException(
+                status_code=503,
+                detail="نموذج التعرف على الصوت غير محمّل بعد. يرجى تحميل النموذج أولاً.",
+            )
+        try:
+            surah_obj = quran.get_surah(req.surah)
+            ayat = quran.get_ayat(req.surah, req.start_ayah, req.end_ayah)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="نطاق السورة أو الآيات غير صالح.",
+            ) from exc
+
+        settings = db.get_settings()
+        effective_mode = req.mode if req.mode in ("light", "normal", "strict") else settings["mode"]
+        effective_threshold = float(settings["confidence_threshold"])
+
+        sess = live_manager.create(
+            ayat=ayat,
+            surah_name_ar=surah_obj.name_ar,
+            mode=effective_mode,
+            confidence_threshold=effective_threshold,
+            start_word_offset=req.start_word_offset,
+        )
+        return {
+            "live_session_id": sess.session_id,
+            "surah": sess.surah,
+            "surah_name_ar": sess.surah_name_ar,
+            "start_ayah": sess.start_ayah,
+            "end_ayah": sess.end_ayah,
+            "mode": sess.mode,
+            "state": sess.snapshot().to_dict(),
+        }
+
+    @app.get("/api/live/{live_session_id}")
+    def live_get_state(live_session_id: str) -> dict[str, Any]:
+        sess = live_manager.get(live_session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
+        return {
+            "live_session_id": sess.session_id,
+            "surah": sess.surah,
+            "surah_name_ar": sess.surah_name_ar,
+            "start_ayah": sess.start_ayah,
+            "end_ayah": sess.end_ayah,
+            "mode": sess.mode,
+            "state": sess.snapshot().to_dict(),
+        }
+
+    @app.post("/api/live/{live_session_id}/chunk")
+    async def live_process_chunk(
+        live_session_id: str,
+        audio: UploadFile = File(...),
+        overlap_seconds: float = Form(0.0),
+    ) -> dict[str, Any]:
+        sess = live_manager.get(live_session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
+        if sess.finished:
+            raise HTTPException(status_code=409, detail="انتهت جلسة الوضع المباشر بالفعل.")
+
+        raw_bytes = await audio.read()
+        if not raw_bytes:
+            return {
+                "live_session_id": live_session_id,
+                "state": sess.snapshot().to_dict(),
+                "chunk_duration_seconds": 0.0,
+            }
+        if len(raw_bytes) > 15 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="المقطع الصوتي أكبر من الحد المسموح.")
+
+        suffix = Path(audio.filename or "chunk.wav").suffix or ".wav"
+        t0 = time.perf_counter()
+        try:
+            audio_samples = await anyio.to_thread.run_sync(
+                lambda: load_audio_bytes_float32(raw_bytes, suffix=suffix)
+            )
+        except AudioProcessingError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="تعذر قراءة المقطع الصوتي. سيستمر التسجيل بشكل طبيعي.",
+            ) from exc
+
+        # Keep non-overlapping samples in RAM only for final reconciliation (wiped on finish/cancel)
+        safe_overlap = max(0.0, min(2.0, float(overlap_seconds)))
+        sess.append_audio_samples(audio_samples, overlap_seconds=safe_overlap)
+
+        # Strictly blind transcription on worker thread (never blocks event loop or recording!)
+        transcription = await anyio.to_thread.run_sync(asr.transcribe_array, audio_samples)
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+
+        outcome = sess.process_chunk_words(
+            list(transcription.words),
+            duration_seconds=max(0.0, transcription.duration_seconds - safe_overlap),
+            latency_ms=latency_ms,
+        )
+        return {
+            "live_session_id": live_session_id,
+            "state": outcome.to_dict(),
+            "chunk_duration_seconds": transcription.duration_seconds,
+        }
+
+    @app.post("/api/live/{live_session_id}/hint")
+    def live_hint_word(live_session_id: str) -> dict[str, Any]:
+        sess = live_manager.get(live_session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
+        if sess.finished:
+            raise HTTPException(status_code=409, detail="انتهت جلسة الوضع المباشر بالفعل.")
+        outcome, hinted_word = sess.hint_current_word()
+        return {
+            "live_session_id": live_session_id,
+            "state": outcome.to_dict(),
+            "hinted_word": hinted_word,
+        }
+
+    @app.post("/api/live/{live_session_id}/skip")
+    def live_skip_word(live_session_id: str) -> dict[str, Any]:
+        sess = live_manager.get(live_session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
+        if sess.finished:
+            raise HTTPException(status_code=409, detail="انتهت جلسة الوضع المباشر بالفعل.")
+        outcome = sess.skip_current_word()
+        return {
+            "live_session_id": live_session_id,
+            "state": outcome.to_dict(),
+        }
+
+    @app.patch("/api/live/{live_session_id}/mode")
+    def live_update_mode(live_session_id: str, patch: SettingsPatch) -> dict[str, Any]:
+        sess = live_manager.get(live_session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
+        if patch.mode not in ("light", "normal", "strict"):
+            raise HTTPException(status_code=400, detail="مستوى الصرامة غير صالح.")
+        outcome = sess.set_mode(patch.mode)
+        return {"live_session_id": live_session_id, "state": outcome.to_dict()}
+
+    @app.delete("/api/live/{live_session_id}")
+    def live_cancel(live_session_id: str) -> dict[str, Any]:
+        sess = live_manager.pop(live_session_id)
+        if sess is not None:
+            sess.clear_audio_buffer()
+        return {"cancelled": True}
+
+    @app.post("/api/live/{live_session_id}/finish")
+    async def live_finish(live_session_id: str) -> dict[str, Any]:
+        sess = live_manager.pop(live_session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
+
+        try:
+            # Reconcile any suspicious missing/substituted words against the unbroken full
+            # recording's blind transcription before finalizing, then wipe audio immediately.
+            full_audio = sess.get_full_audio_and_clear()
+            if full_audio is not None and len(full_audio) > 3200 and sess.has_suspicious_errors_for_reconciliation():
+                full_tr = await anyio.to_thread.run_sync(asr.transcribe_array, full_audio)
+                sess.reconcile_with_full_transcription(list(full_tr.words))
+        finally:
+            sess.clear_audio_buffer()
+
+        report = sess.finalize_report()
+        report_dict = report.to_dict()
+        err_cnt = (
+            report.counts["missing"]
+            + report.counts["substituted"]
+            + report.counts["extra"]
+        )
+        report_dict["similar_verse_slip"] = similar_index.detect_slip(
+            expected_ayat=sess.ayat,
+            transcribed_text=report.transcribed_text,
+            report_score=report.score,
+            word_error_count=err_cnt,
+        )
+
+        mean_lat = (
+            round(sum(sess.chunk_latencies_ms) / len(sess.chunk_latencies_ms), 1)
+            if sess.chunk_latencies_ms
+            else 0.0
+        )
+        payload: dict[str, Any] = {
+            "report": report_dict,
+            "surah_name_ar": sess.surah_name_ar,
+            "transcription": {
+                "raw_text": report.transcribed_text,
+                "words": [],
+                "mean_confidence": 0.0,
+                "duration_seconds": round(sess.total_duration_seconds, 2),
+                "chunk_count": len(sess.chunk_latencies_ms),
+                "mean_chunk_latency_ms": mean_lat,
+                "language": "ar",
+            },
+            "audio_deleted": True,
+            "live_mode": True,
+        }
+        session_id = db.save_session(
+            surah=sess.surah,
+            surah_name_ar=sess.surah_name_ar,
+            start_ayah=sess.start_ayah,
+            end_ayah=sess.end_ayah,
+            mode=sess.mode,
+            score=report.score,
+            counts=report.counts,
+            duration_seconds=round(sess.total_duration_seconds, 2),
+            raw_transcription=report.transcribed_text,
+            result_payload=payload,
+            saved_audio_path=None,
+        )
+        db.record_mistakes(
+            surah=sess.surah,
+            surah_name_ar=sess.surah_name_ar,
+            word_diffs=report_dict["words"],
+        )
+        payload["session_id"] = session_id
+        return payload
+
+    # ---------- Mistakes Log & Drill Mode («أخطائي» & «تدرّب على أخطائي») ----------
+    @app.get("/api/mistakes")
+    def get_mistakes() -> dict[str, Any]:
+        return _enrich_mistakes(db.list_mistakes_grouped())
+
+    @app.get("/api/mistakes/drill")
+    def get_mistakes_drill() -> dict[str, Any]:
+        """Build a drill queue starting 3 words before each recurring mistake with text hidden."""
+        grouped = db.list_mistakes_grouped()
+        items: list[dict[str, Any]] = []
+        lead_in = 3
+
+        for g in grouped["groups"]:
+            surah_num = g["surah"]
+            ayah_num = g["ayah"]
+            target_word = g["words"][0]
+            w_idx = int(target_word["word_index_in_ayah"])
+
+            if w_idx >= lead_in:
+                start_a = ayah_num
+                end_a = ayah_num
+                offset = w_idx - lead_in
+            elif ayah_num > 1:
+                start_a = ayah_num - 1
+                end_a = ayah_num
+                prev_words = tokenize_reference_ayat(quran.get_ayat(surah_num, ayah_num - 1, ayah_num - 1))
+                need_from_prev = lead_in - w_idx
+                offset = max(0, len(prev_words) - need_from_prev)
+            else:
+                start_a = 1
+                end_a = ayah_num
+                offset = 0
+
+            span_ayat = quran.get_ayat(surah_num, start_a, end_a)
+            all_words = tokenize_reference_ayat(span_ayat)
+            sliced = all_words[offset:] if offset < len(all_words) else all_words
+            # Show up to 2 short lead-in cue words before the mistake so the user knows where to begin
+            cue_len = min(2, max(0, (len(sliced) - 1)))
+            if offset == 0 and w_idx == 0:
+                cue_len = 0
+            cue_text = " ".join(w.text for w in sliced[:cue_len]) if cue_len > 0 else ""
+
+            items.append(
+                {
+                    "surah": surah_num,
+                    "surah_name_ar": g["surah_name_ar"],
+                    "target_ayah": ayah_num,
+                    "start_ayah": start_a,
+                    "end_ayah": end_a,
+                    "start_word_offset": offset,
+                    "mistake_count": g["total_count"],
+                    "target_words": [w["expected_word"] for w in g["words"]],
+                    "lead_in_cue": cue_text,
+                }
+            )
+
+        return {"total": len(items), "items": items}
+
+    @app.delete("/api/mistakes/{mistake_id}")
+    def delete_mistake_item(mistake_id: int) -> dict[str, Any]:
+        if not db.delete_mistake(mistake_id):
+            raise HTTPException(status_code=404, detail="الخطأ غير موجود.")
+        return {"deleted": True, "id": mistake_id}
+
+    @app.delete("/api/mistakes")
+    def clear_mistakes_all() -> dict[str, Any]:
+        removed = db.clear_mistakes()
+        return {"deleted_count": removed}
+
+    @app.get("/api/history")
+    def list_history(limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+        return {"sessions": db.list_sessions(limit=limit)}
+
+    @app.get("/api/history/{session_id}")
+    def get_history_item(session_id: int) -> dict[str, Any]:
+        item = db.get_session(session_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="الجلسة غير موجودة.")
+        return item
+
+    @app.delete("/api/history/{session_id}")
+    def delete_history_item(session_id: int) -> dict[str, Any]:
+        deleted = db.delete_session(session_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="الجلسة غير موجودة.")
+        return {"deleted": True, "id": session_id}
+
+    @app.delete("/api/history")
+    def clear_history() -> dict[str, Any]:
+        removed = db.clear_sessions()
+        return {"deleted_count": removed}
+
+    @app.get("/api/listen")
+    def listen_ayah(
+        surah: int = Query(..., ge=1, le=114),
+        ayah: int = Query(..., ge=1),
+    ):
+        """Stream or cache a single reference ayah MP3 on demand (never bundled in repo)."""
+        try:
+            quran.get_ayat(surah, ayah, ayah)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="رقم السورة أو الآية غير صالح.") from exc
+
+        cache_dir = get_recitation_cache_dir()
+        filename = f"{surah:03d}{ayah:03d}.mp3"
+        cached_path = cache_dir / filename
+
+        if not cached_path.exists() or cached_path.stat().st_size < 512:
+            url = f"https://everyayah.com/data/Husary_128kbps/{filename}"
+            try:
+                with httpx.Client(follow_redirects=True, timeout=12.0) as client:
+                    resp = client.get(url)
+                    resp.raise_for_status()
+                tmp_path = cached_path.with_suffix(".mp3.part")
+                tmp_path.write_bytes(resp.content)
+                tmp_path.replace(cached_path)
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(
+                    status_code=503,
+                    detail="تعذر تشغيل التلاوة الصحيحة: يتطلب الاستماع للآية اتصالاً بالإنترنت في المرة الأولى فقط (الملفات الصوتية غير مضمّنة في البرنامج).",
+                ) from exc
+
+        return FileResponse(str(cached_path), media_type="audio/mpeg", filename=filename)
+
+    return app

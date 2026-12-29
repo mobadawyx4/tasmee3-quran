@@ -1,0 +1,2025 @@
+/* Tasmee3 (سمّع) — Clean Modern Mushaf Reader Client (100% Offline, Arabic RTL) */
+
+(() => {
+  "use strict";
+
+  const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+  function toArabicDigits(num) {
+    return String(num).replace(/\d/g, (d) => ARABIC_DIGITS[Number(d)]);
+  }
+
+  function ayahMedallionSvg(ayahNumber) {
+    const label = toArabicDigits(ayahNumber);
+    return `<span class="ayah-medallion" title="الآية ${label}" aria-label="نهاية الآية ${label}"><svg viewBox="0 0 36 36" aria-hidden="true"><polygon points="18,2 22.5,7.2 29.3,6.7 28.8,13.5 34,18 28.8,22.5 29.3,29.3 22.5,28.8 18,34 13.5,28.8 6.7,29.3 7.2,22.5 2,18 7.2,13.5 6.7,6.7 13.5,7.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="18" cy="18" r="10.8" fill="none" stroke="currentColor" stroke-width="0.85" opacity="0.55"/></svg><span class="ayah-medallion-num">${label}</span></span>`;
+  }
+
+  const ICON_SUN = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const ICON_MOON = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  const ICON_EYE = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const ICON_EYE_OFF = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  const ICON_VOL_ON = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
+  const ICON_VOL_OFF = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+
+  const state = {
+    currentView: "home",
+    prevView: "home",
+    surahs: [],
+    currentSurah: 1,
+    startAyah: 1,
+    endAyah: 7,
+    currentJuz: 1,
+    currentPage: 1,
+    currentEndPage: 1,
+    currentWords: [],
+    studyRevealedIndices: new Set(),
+    studyHintedIndices: new Set(),
+    modelReady: false,
+    isHiddenMode: true,
+    liveMode: true,
+    isRecording: false,
+    isChecking: false,
+    settings: {
+      mode: "normal",
+      confidence_threshold: 0.55,
+      hide_text_default: true,
+      save_recordings: false,
+      live_alert_sound: true,
+    },
+    audioCtx: null,
+    mediaStream: null,
+    sourceNode: null,
+    processorNode: null,
+    recordedChunks: [],
+    inputSampleRate: 48000,
+    recordStartTs: 0,
+    recordTimerHandle: null,
+    modelPollHandle: null,
+    lastResultRange: { surah: 1, start: 1, end: 7 },
+    listenQueue: [],
+    listenIndex: 0,
+    liveSessionId: null,
+    livePendingChunks: [],
+    livePendingSamples: 0,
+    liveOverlapTail: null,
+    liveSilenceSamples: 0,
+    liveChunkPeakRms: 0,
+    liveUploadQueue: [],
+    liveUploading: false,
+    liveLastState: null,
+    alertAudioCtx: null,
+    drillActive: false,
+    drillItems: [],
+    drillIndex: 0,
+    drillWordOffset: 0,
+    recentHistory: [],
+    mistakesData: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  const els = {
+    // Views
+    viewHome: $("view-home"),
+    viewReader: $("view-reader"),
+    viewMistakes: $("view-mistakes"),
+    viewHistory: $("view-history"),
+    viewSettings: $("view-settings"),
+    themeBtns: document.querySelectorAll(".btn-theme-toggle"),
+    themeSlots: document.querySelectorAll(".theme-icon-slot"),
+    backBtns: document.querySelectorAll(".btn-back-prev"),
+    // Model strip
+    modelBanner: $("model-banner"),
+    btnDownloadModel: $("btn-download-model"),
+    modelProgressWrap: $("model-progress-wrap"),
+    modelProgressBar: $("model-progress-bar"),
+    modelProgressLabel: $("model-progress-label"),
+    modelProgressPct: $("model-progress-pct"),
+    modelErrorMsg: $("model-error-msg"),
+    // Home
+    btnHomeMistakes: $("btn-home-mistakes"),
+    homeMistakesBadge: $("home-mistakes-badge"),
+    btnHomeHistory: $("btn-home-history"),
+    btnHomeSettings: $("btn-home-settings"),
+    homeSurahSearch: $("home-surah-search"),
+    homeSurahDropdown: $("home-surah-dropdown"),
+    quickChips: document.querySelectorAll(".quick-chip"),
+    homeContinueTitle: $("home-continue-title"),
+    homeContinueMeta: $("home-continue-meta"),
+    btnHomeContinue: $("btn-home-continue"),
+    homeReviewCard: $("home-review-card"),
+    homeReviewTitle: $("home-review-title"),
+    homeReviewMeta: $("home-review-meta"),
+    btnHomeDrill: $("btn-home-drill"),
+    btnHomeViewMistakes: $("btn-home-view-mistakes"),
+    // Reader topbar
+    btnReaderHome: $("btn-reader-home"),
+    btnSurahTrigger: $("btn-surah-trigger"),
+    topbarSurahName: $("topbar-surah-name"),
+    topbarAyahRange: $("topbar-ayah-range"),
+    topbarJuzPage: $("topbar-juz-page"),
+    btnToggleHide: $("btn-toggle-hide"),
+    hideIconSlot: $("hide-icon-slot"),
+    btnReaderSettings: $("btn-reader-settings"),
+    rangePopover: $("range-popover"),
+    surahSelect: $("surah-select"),
+    startAyah: $("start-ayah"),
+    endAyah: $("end-ayah"),
+    liveModeToggle: $("live-mode-toggle"),
+    btnClosePopover: $("btn-close-popover"),
+    basmalaHint: $("basmala-hint"),
+    // Reader body
+    drillBanner: $("drill-banner"),
+    drillTitle: $("drill-title"),
+    drillSubtitle: $("drill-subtitle"),
+    drillCue: $("drill-cue"),
+    btnDrillNext: $("btn-drill-next"),
+    btnDrillExit: $("btn-drill-exit"),
+    readerSurface: $("reader-surface"),
+    selectedRangeTitle: $("selected-range-title"),
+    mushafBasmala: $("mushaf-basmala"),
+    mushafTextFlow: $("mushaf-text-flow"),
+    liveWordDetailBox: $("live-word-detail-box"),
+    liveHintLine: $("live-hint-line"),
+    liveChunkWarning: $("live-chunk-warning"),
+    micErrorBanner: $("mic-error-banner"),
+    // Slim bottom bar
+    readerBottomDock: $("reader-bottom-dock"),
+    dockIdleRow: $("dock-idle-row"),
+    dockLiveRow: $("dock-live-row"),
+    btnDockHint: $("btn-dock-hint"),
+    btnRecord: $("btn-record"),
+    recordBtnLabel: $("record-btn-label"),
+    audioFileInput: $("audio-file-input"),
+    liveSaidWord: $("live-said-word"),
+    liveNextWord: $("live-next-word"),
+    recordTimer: $("record-timer"),
+    btnLiveHint: $("btn-live-hint"),
+    btnLiveSkip: $("btn-live-skip"),
+    btnLiveStop: $("btn-live-stop"),
+    btnLiveSoundToggle: $("btn-live-sound-toggle"),
+    btnLiveClose: $("btn-live-close"),
+    // Results
+    resultsSection: $("results-section"),
+    resultsTitle: $("results-title"),
+    resultsSubtitle: $("results-subtitle"),
+    scoreValue: $("score-value"),
+    scoreBarAria: $("score-bar-aria"),
+    scoreBarFill: $("score-bar-fill"),
+    statsGrid: $("stats-grid"),
+    similarSlipCard: $("similar-slip-card"),
+    slipNoticeText: $("slip-notice-text"),
+    slipExpectedTitle: $("slip-expected-title"),
+    slipExpectedWords: $("slip-expected-words"),
+    slipMatchedTitle: $("slip-matched-title"),
+    slipMatchedWords: $("slip-matched-words"),
+    wordDiffFlow: $("word-diff-flow"),
+    wordDetailBox: $("word-detail-box"),
+    notesPanel: $("notes-panel"),
+    notesList: $("notes-list"),
+    btnRetry: $("btn-retry"),
+    btnListen: $("btn-listen"),
+    listenBox: $("listen-box"),
+    listenStatus: $("listen-status"),
+    btnStopListen: $("btn-stop-listen"),
+    ayahAudioPlayer: $("ayah-audio-player"),
+    listenError: $("listen-error"),
+    rawTranscriptionText: $("raw-transcription-text"),
+    privacyConfirmation: $("privacy-confirmation"),
+    // Subpages
+    mistakesSummary: $("mistakes-summary"),
+    mistakesList: $("mistakes-list"),
+    btnDrillMistakes: $("btn-drill-mistakes"),
+    btnClearMistakes: $("btn-clear-mistakes"),
+    historyList: $("history-list"),
+    btnClearHistory: $("btn-clear-history"),
+    settingThreshold: $("setting-threshold"),
+    thresholdDisplay: $("threshold-display"),
+    settingHideText: $("setting-hide-text"),
+    settingLiveSound: $("setting-live-sound"),
+    btnTestSound: $("btn-test-sound"),
+    settingSaveAudio: $("setting-save-audio"),
+    btnSaveSettings: $("btn-save-settings"),
+    settingsSavedMsg: $("settings-saved-msg"),
+  };
+
+  function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text ?? "";
+    return div.innerHTML;
+  }
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  // ---------- Theme ----------
+  function applyTheme(theme) {
+    const clean = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", clean);
+    try { localStorage.setItem("tasmee3_theme", clean); } catch (_) {}
+    els.themeSlots.forEach((slot) => {
+      slot.innerHTML = clean === "dark" ? ICON_SUN : ICON_MOON;
+    });
+  }
+
+  function initTheme() {
+    const paramTheme = new URLSearchParams(window.location.search).get("theme");
+    if (paramTheme === "light" || paramTheme === "dark") {
+      applyTheme(paramTheme);
+      return;
+    }
+    let saved = "light";
+    try { saved = localStorage.getItem("tasmee3_theme") || "light"; } catch (_) {}
+    applyTheme(saved);
+  }
+
+  els.themeBtns.forEach((btn) =>
+    btn.addEventListener("click", () => {
+      applyTheme((document.documentElement.getAttribute("data-theme") || "light") === "dark" ? "light" : "dark");
+    })
+  );
+
+  // ---------- View Routing ----------
+  function showView(viewName, { pushPrev = true } = {}) {
+    const valid = ["home", "reader", "mistakes", "history", "settings"];
+    const target = valid.includes(viewName) ? viewName : "home";
+    if (pushPrev && state.currentView !== target && (state.currentView === "home" || state.currentView === "reader")) {
+      state.prevView = state.currentView;
+    }
+    state.currentView = target;
+    els.viewHome.classList.toggle("hidden", target !== "home");
+    els.viewReader.classList.toggle("hidden", target !== "reader");
+    els.viewMistakes.classList.toggle("hidden", target !== "mistakes");
+    els.viewHistory.classList.toggle("hidden", target !== "history");
+    els.viewSettings.classList.toggle("hidden", target !== "settings");
+    closeRangePopover();
+
+    if (target === "home") {
+      refreshHomeCards();
+    } else if (target === "mistakes") {
+      loadMistakes();
+    } else if (target === "history") {
+      loadHistory();
+    }
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  els.btnHomeMistakes.addEventListener("click", () => showView("mistakes"));
+  els.btnHomeHistory.addEventListener("click", () => showView("history"));
+  els.btnHomeSettings.addEventListener("click", () => showView("settings"));
+  els.btnReaderHome.addEventListener("click", () => {
+    if (state.isRecording) return;
+    setResultsViewActive(false);
+    showView("home");
+  });
+  els.btnReaderSettings.addEventListener("click", () => showView("settings"));
+  els.backBtns.forEach((btn) => btn.addEventListener("click", () => showView(state.prevView || "home", { pushPrev: false })));
+
+  // ---------- Home Screen: Search, Quick Picks, Continue & Today's Review ----------
+  function normalizeSearchAr(s) {
+    return String(s || "")
+      .toLowerCase()
+      .replace(/[\u064B-\u065F\u0670]/g, "")
+      .replace(/[أإآٱ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
+      .trim();
+  }
+
+  function renderSurahDropdown(query) {
+    const q = normalizeSearchAr(query);
+    const matches = state.surahs
+      .filter((s) => {
+        if (!q) return true;
+        return (
+          String(s.number) === q ||
+          normalizeSearchAr(s.name_ar).includes(q) ||
+          s.tname.toLowerCase().includes(q) ||
+          s.ename.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 14);
+
+    if (matches.length === 0) {
+      els.homeSurahDropdown.innerHTML = `<div style="padding:12px;text-align:center;color:var(--text-muted);font-size:0.86rem;">لم يُعثر على سورة مطابقة</div>`;
+      els.homeSurahDropdown.classList.remove("hidden");
+      return;
+    }
+
+    els.homeSurahDropdown.innerHTML = matches
+      .map(
+        (s) => `
+          <button type="button" class="surah-dd-item" data-surah="${s.number}">
+            <span class="surah-dd-right">
+              <span class="surah-dd-num">${toArabicDigits(s.number)}</span>
+              <span class="surah-dd-name">سورة ${escapeHtml(s.name_ar)}</span>
+            </span>
+            <span class="surah-dd-meta">${toArabicDigits(s.ayah_count)} آية • ${s.revelation_type === "Meccan" ? "مكية" : "مدنية"}</span>
+          </button>
+        `
+      )
+      .join("");
+    els.homeSurahDropdown.classList.remove("hidden");
+
+    els.homeSurahDropdown.querySelectorAll(".surah-dd-item").forEach((item) => {
+      item.addEventListener("click", () => {
+        const sNum = Number(item.dataset.surah);
+        const sObj = state.surahs.find((x) => x.number === sNum);
+        const end = sObj ? Math.min(sObj.ayah_count, sObj.ayah_count <= 20 ? sObj.ayah_count : 10) : 7;
+        els.homeSurahDropdown.classList.add("hidden");
+        els.homeSurahSearch.value = "";
+        openReaderWithRange(sNum, 1, end);
+      });
+    });
+  }
+
+  els.homeSurahSearch.addEventListener("focus", () => renderSurahDropdown(els.homeSurahSearch.value));
+  els.homeSurahSearch.addEventListener("input", () => renderSurahDropdown(els.homeSurahSearch.value));
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest(".home-search-wrap")) {
+      els.homeSurahDropdown.classList.add("hidden");
+    }
+    if (!ev.target.closest("#range-popover") && !ev.target.closest("#btn-surah-trigger")) {
+      closeRangePopover();
+    }
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      els.homeSurahDropdown.classList.add("hidden");
+      closeRangePopover();
+    }
+  });
+
+  function bindWordActivation(el, handler) {
+    el.addEventListener("click", handler);
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        handler();
+      }
+    });
+  }
+
+  function setAudioObjectUrl(audioEl, blob) {
+    if (audioEl.dataset.objUrl) {
+      try { URL.revokeObjectURL(audioEl.dataset.objUrl); } catch (_) {}
+    }
+    const url = URL.createObjectURL(blob);
+    audioEl.dataset.objUrl = url;
+    audioEl.src = url;
+  }
+
+  function clearAudioObjectUrl(audioEl) {
+    if (audioEl.dataset.objUrl) {
+      try { URL.revokeObjectURL(audioEl.dataset.objUrl); } catch (_) {}
+      delete audioEl.dataset.objUrl;
+    }
+    audioEl.removeAttribute("src");
+  }
+
+  els.quickChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      openReaderWithRange(
+        Number(chip.dataset.surah),
+        Number(chip.dataset.start),
+        Number(chip.dataset.end)
+      );
+    });
+  });
+
+  function saveLastPosition(surah, start, end) {
+    try {
+      localStorage.setItem("tasmee3_last_range", JSON.stringify({ surah, start, end }));
+    } catch (_) {}
+  }
+
+  function getContinueTarget() {
+    if (state.recentHistory && state.recentHistory.length > 0) {
+      const latest = state.recentHistory[0];
+      return {
+        surah: latest.surah,
+        start: latest.start_ayah,
+        end: latest.end_ayah,
+        score: latest.score,
+        surahName: latest.surah_name_ar,
+      };
+    }
+    try {
+      const raw = localStorage.getItem("tasmee3_last_range");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const sObj = state.surahs.find((s) => s.number === parsed.surah);
+        if (sObj) {
+          return {
+            surah: parsed.surah,
+            start: parsed.start,
+            end: parsed.end,
+            score: null,
+            surahName: sObj.name_ar,
+          };
+        }
+      }
+    } catch (_) {}
+    return { surah: 1, start: 1, end: 7, score: null, surahName: "الفاتحة" };
+  }
+
+  function arabicWordsCount(n) {
+    const num = Number(n) || 0;
+    if (num === 1) return "كلمة واحدة تحتاج مراجعة";
+    if (num === 2) return "كلمتان تحتاجان مراجعة";
+    if (num >= 3 && num <= 10) return `${toArabicDigits(num)} كلمات تحتاج مراجعة`;
+    return `${toArabicDigits(num)} كلمة تحتاج مراجعة`;
+  }
+
+  function refreshHomeCards() {
+    const cont = getContinueTarget();
+    const sObj = state.surahs.find((s) => s.number === cont.surah);
+    const name = cont.surahName || (sObj ? sObj.name_ar : "الفاتحة");
+    els.homeContinueTitle.textContent = `سورة ${name}`;
+    const rangeStr =
+      cont.start === cont.end
+        ? `الآية ${toArabicDigits(cont.start)}`
+        : `الآيات ${toArabicDigits(cont.start)} – ${toArabicDigits(cont.end)}`;
+    els.homeContinueMeta.textContent =
+      cont.score != null
+        ? `${rangeStr} • آخر نتيجة: ${cont.score} / 100`
+        : `${rangeStr} • ابدأ التسميع في أي وقت`;
+
+    const m = state.mistakesData;
+    const totalUnique = m ? m.total_unique_mistakes || 0 : 0;
+    if (totalUnique > 0) {
+      els.homeMistakesBadge.textContent = toArabicDigits(totalUnique);
+      els.homeMistakesBadge.classList.remove("hidden");
+      els.homeReviewCard.classList.remove("hidden");
+      els.homeReviewTitle.textContent = arabicWordsCount(totalUnique);
+      const topGroup = (m.groups || [])[0];
+      els.homeReviewMeta.textContent = topGroup
+        ? `أكثرها في سورة ${topGroup.surah_name_ar} — الآية ${toArabicDigits(topGroup.ayah)} (${toArabicDigits(m.surahs_count)} سور)`
+        : `موزعة على ${toArabicDigits(m.surahs_count)} سور`;
+    } else {
+      els.homeMistakesBadge.classList.add("hidden");
+      els.homeReviewCard.classList.add("hidden");
+    }
+  }
+
+  els.btnHomeContinue.addEventListener("click", () => {
+    const cont = getContinueTarget();
+    openReaderWithRange(cont.surah, cont.start, cont.end);
+  });
+
+  els.btnHomeDrill.addEventListener("click", () => startMistakesDrill(null));
+  els.btnHomeViewMistakes.addEventListener("click", () => showView("mistakes"));
+
+  async function openReaderWithRange(surahNum, startAyah, endAyah) {
+    state.currentSurah = surahNum;
+    state.startAyah = startAyah;
+    state.endAyah = endAyah;
+    const sObj = state.surahs.find((s) => s.number === surahNum);
+    if (sObj) {
+      els.surahSelect.value = String(surahNum);
+      populateAyahSelect(els.startAyah, sObj.ayah_count, startAyah);
+      populateAyahSelect(els.endAyah, sObj.ayah_count, endAyah);
+    }
+    saveLastPosition(surahNum, startAyah, endAyah);
+    setResultsViewActive(false);
+    showView("reader");
+    await loadSelectedAyat();
+  }
+
+  // ---------- Reader Topbar Popover ----------
+  function closeRangePopover() {
+    els.rangePopover.classList.add("hidden");
+    els.btnSurahTrigger.setAttribute("aria-expanded", "false");
+  }
+
+  els.btnSurahTrigger.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const open = els.rangePopover.classList.contains("hidden");
+    els.rangePopover.classList.toggle("hidden", !open);
+    els.btnSurahTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  els.btnClosePopover.addEventListener("click", closeRangePopover);
+
+  els.liveModeToggle.addEventListener("change", () => {
+    state.liveMode = els.liveModeToggle.checked;
+    try { localStorage.setItem("tasmee3_live_mode", state.liveMode ? "1" : "0"); } catch (_) {}
+  });
+
+  // ---------- Hide / Show Text Mode (Zero Layout Jump) ----------
+  function setHiddenMode(hidden) {
+    state.isHiddenMode = hidden;
+    els.btnToggleHide.classList.toggle("active", hidden);
+    els.hideIconSlot.innerHTML = hidden ? ICON_EYE_OFF : ICON_EYE;
+    els.btnToggleHide.title = hidden ? "إظهار النص" : "إخفاء النص للحفظ";
+    if (!state.liveSessionId) {
+      renderMushafWords(null);
+    }
+  }
+
+  els.btnToggleHide.addEventListener("click", () => setHiddenMode(!state.isHiddenMode));
+
+  // ---------- Results View Visibility ----------
+  function setResultsViewActive(active) {
+    els.resultsSection.classList.toggle("hidden", !active);
+    els.readerSurface.classList.toggle("hidden", active);
+    els.readerBottomDock.classList.toggle("hidden", active);
+  }
+
+  // ---------- Render Flowing Mushaf Text (ZERO Boxes / ZERO Word Cards) ----------
+  function renderMushafWords(liveState) {
+    const words = state.currentWords || [];
+    els.mushafTextFlow.innerHTML = "";
+    if (words.length === 0) return;
+
+    const liveSlots = liveState ? liveState.words || [] : null;
+    const pointerIdx = liveState ? liveState.pointer : null;
+
+    words.forEach((w, idx) => {
+      const slot = liveSlots ? liveSlots[idx] : null;
+      const span = document.createElement("span");
+      span.dataset.index = String(idx);
+
+      let cls = "mw";
+      let tappablePayload = null;
+
+      if (slot) {
+        if (slot.status === "correct") {
+          cls += " mw-correct";
+        } else if (slot.status === "hinted") {
+          cls += " mw-hinted mw-tappable";
+          tappablePayload = {
+            status: "hinted",
+            expected: w.text,
+            actual: slot.actual,
+            surah: w.surah,
+            ayah: w.ayah,
+            confidence: slot.confidence,
+            diacritic_diffs: [],
+          };
+        } else if (slot.status === "diacritic_possible") {
+          cls += " mw-amber mw-tappable";
+          tappablePayload = {
+            status: "diacritic_possible",
+            expected: w.text,
+            actual: slot.actual,
+            surah: w.surah,
+            ayah: w.ayah,
+            confidence: slot.confidence,
+            diacritic_diffs: slot.diacritic_diffs || [],
+          };
+        } else if (slot.status === "uncertain") {
+          cls += " mw-amber mw-tappable";
+          tappablePayload = {
+            status: "uncertain",
+            expected: w.text,
+            actual: slot.actual,
+            surah: w.surah,
+            ayah: w.ayah,
+            confidence: slot.confidence,
+            diacritic_diffs: [],
+          };
+        } else if (slot.status === "error" || slot.status === "missing") {
+          cls += slot.status === "missing" ? " mw-missing mw-tappable" : " mw-error mw-tappable";
+          tappablePayload = {
+            status: slot.status === "error" ? "substituted" : "missing",
+            expected: w.text,
+            actual: slot.actual,
+            surah: w.surah,
+            ayah: w.ayah,
+            confidence: slot.confidence,
+            diacritic_diffs: [],
+          };
+        } else {
+          // Unreached word in live mode
+          if (state.isHiddenMode) cls += " mw-hidden";
+          if (idx === pointerIdx) cls += " mw-next";
+        }
+      } else {
+        // Static / study reading view
+        if (state.studyHintedIndices.has(idx)) {
+          cls += " mw-hinted mw-tappable";
+          tappablePayload = {
+            status: "hinted",
+            expected: w.text,
+            actual: null,
+            surah: w.surah,
+            ayah: w.ayah,
+            confidence: null,
+            diacritic_diffs: [],
+          };
+        } else if (state.isHiddenMode && !state.studyRevealedIndices.has(idx)) {
+          cls += " mw-hidden";
+          const firstHidden = words.findIndex(
+            (_, k) => !state.studyRevealedIndices.has(k) && !state.studyHintedIndices.has(k)
+          );
+          if (idx === firstHidden) cls += " mw-next";
+        }
+      }
+
+      span.className = cls;
+      span.textContent = w.text;
+      if (cls.includes("mw-hidden")) {
+        span.setAttribute("aria-label", "كلمة مخفية");
+      }
+      if (tappablePayload) {
+        span.setAttribute("role", "button");
+        span.setAttribute("tabindex", "0");
+        bindWordActivation(span, () =>
+          openWordDetailWithAudio(els.liveWordDetailBox, tappablePayload, true)
+        );
+      }
+      if (w.is_ayah_end) {
+        const pair = document.createElement("span");
+        pair.className = "ayah-end-pair";
+        pair.appendChild(span);
+        pair.appendChild(document.createTextNode("\u00A0"));
+        const medWrap = document.createElement("span");
+        medWrap.innerHTML = ayahMedallionSvg(w.ayah).trim();
+        pair.appendChild(medWrap.firstChild);
+        els.mushafTextFlow.appendChild(pair);
+        els.mushafTextFlow.appendChild(document.createTextNode(" "));
+      } else {
+        els.mushafTextFlow.appendChild(span);
+        els.mushafTextFlow.appendChild(document.createTextNode(" "));
+      }
+    });
+  }
+
+  // ---------- Model Status & First-Run Download ----------
+  async function checkModelStatus() {
+    try {
+      const res = await fetch("/api/model/status");
+      applyModelStatus(await res.json());
+    } catch (_) {}
+  }
+
+  function applyModelStatus(data) {
+    state.modelReady = data.status === "ready";
+    if (state.modelReady) {
+      els.modelBanner.classList.add("hidden");
+      els.btnRecord.disabled = false;
+      if (state.modelPollHandle) {
+        clearInterval(state.modelPollHandle);
+        state.modelPollHandle = null;
+      }
+      return;
+    }
+
+    els.modelBanner.classList.remove("hidden");
+    els.btnRecord.disabled = true;
+
+    if (data.status === "downloading" || data.status === "verifying") {
+      els.btnDownloadModel.disabled = true;
+      els.btnDownloadModel.textContent = "جارٍ التحميل...";
+      els.modelProgressWrap.classList.remove("hidden");
+      const pct = Math.min(100, Math.max(0, Number(data.percent || 0)));
+      els.modelProgressBar.style.width = `${pct}%`;
+      els.modelProgressPct.textContent = `${pct.toFixed(1)}%`;
+      const dlMb = ((data.downloaded_bytes || 0) / (1024 * 1024)).toFixed(1);
+      const totMb = ((data.total_bytes || 81768585) / (1024 * 1024)).toFixed(1);
+      els.modelProgressLabel.textContent =
+        data.status === "verifying"
+          ? "جارٍ التحقق من سلامة الملف (SHA-256)..."
+          : `تم تحميل ${dlMb} من ${totMb} ميجابايت`;
+      if (!state.modelPollHandle) {
+        state.modelPollHandle = setInterval(checkModelStatus, 700);
+      }
+    } else if (data.status === "error") {
+      els.btnDownloadModel.disabled = false;
+      els.btnDownloadModel.textContent = "إعادة المحاولة";
+      els.modelErrorMsg.textContent = `تعذر تحميل النموذج: ${data.error || "خطأ غير معروف"}`;
+      els.modelErrorMsg.classList.remove("hidden");
+    } else {
+      els.btnDownloadModel.disabled = false;
+      els.btnDownloadModel.textContent = "تحميل النموذج";
+      els.modelProgressWrap.classList.add("hidden");
+      els.modelErrorMsg.classList.add("hidden");
+    }
+  }
+
+  els.btnDownloadModel.addEventListener("click", async () => {
+    els.modelErrorMsg.classList.add("hidden");
+    const res = await fetch("/api/model/download", { method: "POST" });
+    applyModelStatus(await res.json());
+  });
+
+  // ---------- Surah & Ayah Selection ----------
+  function populateSurahSelect() {
+    els.surahSelect.innerHTML = "";
+    for (const s of state.surahs) {
+      const opt = document.createElement("option");
+      opt.value = String(s.number);
+      opt.textContent = `${s.number}. سورة ${s.name_ar} (${s.ayah_count} آية)`;
+      els.surahSelect.appendChild(opt);
+    }
+    els.surahSelect.value = String(state.currentSurah);
+  }
+
+  function populateAyahSelect(selectEl, maxAyah, selectedVal) {
+    selectEl.innerHTML = "";
+    for (let i = 1; i <= maxAyah; i++) {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = `الآية ${toArabicDigits(i)}`;
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = String(Math.min(Math.max(1, selectedVal), maxAyah));
+  }
+
+  function renderSelectedAyatData(data) {
+    state.currentSurah = data.surah;
+    state.startAyah = data.start_ayah;
+    state.endAyah = data.end_ayah;
+    state.currentJuz = data.juz || 1;
+    state.currentPage = data.page || 1;
+    state.currentEndPage = data.end_page || state.currentPage;
+    state.currentWords = data.words || [];
+    state.studyRevealedIndices.clear();
+    state.studyHintedIndices.clear();
+
+    const rangeShort =
+      data.start_ayah === data.end_ayah
+        ? toArabicDigits(data.start_ayah)
+        : `${toArabicDigits(data.start_ayah)}–${toArabicDigits(data.end_ayah)}`;
+    els.topbarSurahName.textContent = `سورة ${data.name_ar}`;
+    els.topbarAyahRange.textContent = rangeShort;
+    els.selectedRangeTitle.textContent = `سورة ${data.name_ar}`;
+
+    const pageText =
+      state.currentEndPage && state.currentEndPage !== state.currentPage
+        ? `صفحة ${toArabicDigits(state.currentPage)}–${toArabicDigits(state.currentEndPage)}`
+        : `صفحة ${toArabicDigits(state.currentPage)}`;
+    els.topbarJuzPage.textContent = `الجزء ${toArabicDigits(state.currentJuz)} • ${pageText}`;
+
+    if (data.has_optional_basmala) {
+      els.mushafBasmala.classList.remove("hidden");
+      els.basmalaHint.textContent = "البسملة في بداية السورة اختيارية ولن تُحتسب خطأً إن قرأتها أو تركتها.";
+      els.basmalaHint.classList.remove("hidden");
+    } else {
+      els.mushafBasmala.classList.add("hidden");
+      els.basmalaHint.classList.add("hidden");
+    }
+
+    renderMushafWords(null);
+  }
+
+  async function loadSelectedAyat() {
+    const s = Number(els.surahSelect.value) || 1;
+    const start = Number(els.startAyah.value) || 1;
+    let end = Number(els.endAyah.value) || start;
+    if (end < start) {
+      end = start;
+      els.endAyah.value = String(end);
+    }
+    const offsetParam = state.drillActive && state.drillWordOffset > 0 ? `&start_word_offset=${state.drillWordOffset}` : "";
+    const res = await fetch(`/api/ayat?surah=${s}&start=${start}&end=${end}${offsetParam}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    saveLastPosition(data.surah, data.start_ayah, data.end_ayah);
+    renderSelectedAyatData(data);
+  }
+
+  els.surahSelect.addEventListener("change", () => {
+    const sNum = Number(els.surahSelect.value);
+    const surah = state.surahs.find((s) => s.number === sNum);
+    if (!surah) return;
+    const defaultEnd = Math.min(surah.ayah_count, surah.ayah_count <= 20 ? surah.ayah_count : 10);
+    populateAyahSelect(els.startAyah, surah.ayah_count, 1);
+    populateAyahSelect(els.endAyah, surah.ayah_count, defaultEnd);
+    setResultsViewActive(false);
+    loadSelectedAyat();
+  });
+
+  els.startAyah.addEventListener("change", () => {
+    const start = Number(els.startAyah.value);
+    if (Number(els.endAyah.value) < start) els.endAyah.value = String(start);
+    setResultsViewActive(false);
+    loadSelectedAyat();
+  });
+
+  els.endAyah.addEventListener("change", () => {
+    if (Number(els.endAyah.value) < Number(els.startAyah.value)) {
+      els.startAyah.value = els.endAyah.value;
+    }
+    setResultsViewActive(false);
+    loadSelectedAyat();
+  });
+
+  // ---------- 16 kHz Mono PCM WAV Encoder ----------
+  function downsampleBuffer(buffer, sampleRate, outSampleRate) {
+    if (outSampleRate >= sampleRate) return buffer;
+    const ratio = sampleRate / outSampleRate;
+    const newLength = Math.round(buffer.length / ratio);
+    const result = new Float32Array(newLength);
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+    while (offsetResult < result.length) {
+      const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+      let accum = 0;
+      let count = 0;
+      for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
+        accum += buffer[i];
+        count++;
+      }
+      result[offsetResult] = count > 0 ? accum / count : 0;
+      offsetResult++;
+      offsetBuffer = nextOffsetBuffer;
+    }
+    return result;
+  }
+
+  function encodeWav16kMono(float32Chunks, inputSampleRate) {
+    let totalLen = 0;
+    for (const c of float32Chunks) totalLen += c.length;
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const c of float32Chunks) {
+      merged.set(c, offset);
+      offset += c.length;
+    }
+    const targetRate = 16000;
+    const samples = downsampleBuffer(merged, inputSampleRate, targetRate);
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const writeStr = (pos, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+    };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, samples.length * 2, true);
+
+    let idx = 44;
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(idx, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      idx += 2;
+    }
+    return new Blob([buffer], { type: "audio/wav" });
+  }
+
+  // ---------- Local WebAudio Soft Alert Sound ----------
+  function playLiveAlertSound(forceTest = false) {
+    if (!forceTest && !state.settings.live_alert_sound) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!state.alertAudioCtx || state.alertAudioCtx.state === "closed") {
+        state.alertAudioCtx = new AudioCtx();
+      }
+      const ctx = state.alertAudioCtx;
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(360, now + 0.16);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } catch (_) {}
+  }
+
+  // ---------- Live Mode Rendering & Non-Blocking Overlapping Chunk Queue ----------
+  function syncLiveSoundButton() {
+    const on = state.settings.live_alert_sound !== false;
+    els.btnLiveSoundToggle.classList.toggle("active", on);
+    els.btnLiveSoundToggle.innerHTML = on ? ICON_VOL_ON : ICON_VOL_OFF;
+    els.btnLiveSoundToggle.title = on ? "إيقاف صوت التنبيه" : "تشغيل صوت التنبيه";
+  }
+
+  function showLiveChunkWarning(msg) {
+    els.liveChunkWarning.textContent = msg;
+    els.liveChunkWarning.classList.remove("hidden");
+  }
+
+  function clearLiveChunkWarning() {
+    els.liveChunkWarning.classList.add("hidden");
+    els.liveChunkWarning.textContent = "";
+  }
+
+  function renderLiveState(liveState) {
+    if (!liveState) return;
+    state.liveLastState = liveState;
+
+    els.readerBottomDock.classList.add("is-live");
+    els.dockIdleRow.classList.add("hidden");
+    els.dockLiveRow.classList.remove("hidden");
+    syncLiveSoundButton();
+
+    els.liveSaidWord.textContent = liveState.last_spoken_word || "—";
+    const ptr = liveState.pointer || 0;
+    const total = liveState.total_words || 0;
+    if (ptr >= total) {
+      els.liveNextWord.textContent = "اكتملت الآيات";
+    } else {
+      const nextSlot = (liveState.words || [])[ptr];
+      const nextWordObj = state.currentWords[ptr];
+      if (!state.isHiddenMode || (nextSlot && nextSlot.revealed)) {
+        els.liveNextWord.textContent = (nextSlot && nextSlot.expected) || (nextWordObj && nextWordObj.text) || "—";
+      } else {
+        els.liveNextWord.textContent = "مخفية";
+      }
+    }
+
+    const hasBlockedError = (liveState.words || []).some(
+      (w) => w.is_pointer && (w.status === "error" || w.status === "uncertain")
+    );
+    els.btnLiveHint.classList.toggle("hidden", liveState.completed || !liveState.can_hint);
+    els.btnLiveSkip.classList.toggle("hidden", liveState.completed || !hasBlockedError);
+
+    renderMushafWords(liveState);
+
+    const hasHintAtPointer = (liveState.words || []).some(
+      (w) => w.is_pointer && w.status === "hinted"
+    );
+    if (liveState.completed) {
+      els.liveHintLine.textContent = "أحسنت! وصلت إلى نهاية الآيات — اضغط «إيقاف» لعرض النتيجة.";
+      els.liveHintLine.classList.remove("hidden");
+    } else if (hasHintAtPointer) {
+      els.liveHintLine.textContent = "تم كشف الكلمة التالية باللون الذهبي — اقرأها وأكمل التلاوة.";
+      els.liveHintLine.classList.remove("hidden");
+    } else {
+      els.liveHintLine.classList.add("hidden");
+    }
+  }
+
+  function exitLiveVisualMode() {
+    els.readerBottomDock.classList.remove("is-live");
+    els.dockLiveRow.classList.add("hidden");
+    els.dockIdleRow.classList.remove("hidden");
+    els.liveHintLine.classList.add("hidden");
+    els.liveWordDetailBox.classList.add("hidden");
+  }
+
+  function enqueueLiveChunk(wavBlob, overlapSeconds = 0.0) {
+    if (!state.liveSessionId || !wavBlob || wavBlob.size <= 44) return;
+    state.liveUploadQueue.push({ blob: wavBlob, overlapSeconds });
+    drainLiveQueue();
+  }
+
+  async function drainLiveQueue() {
+    if (state.liveUploading) return;
+    state.liveUploading = true;
+    try {
+      while (state.liveUploadQueue.length > 0 && state.liveSessionId) {
+        const item = state.liveUploadQueue.shift();
+        const sid = state.liveSessionId;
+        try {
+          const form = new FormData();
+          form.append("audio", item.blob, "chunk.wav");
+          form.append("overlap_seconds", String(item.overlapSeconds || 0));
+          const res = await fetch(`/api/live/${encodeURIComponent(sid)}/chunk`, {
+            method: "POST",
+            body: form,
+          });
+          if (!res.ok) {
+            showLiveChunkWarning("تعذر تحليل مقطع صوتي — يستمر التسجيل بشكل طبيعي.");
+            continue;
+          }
+          clearLiveChunkWarning();
+          const data = await res.json();
+          if (data.state) {
+            renderLiveState(data.state);
+            if (data.state.should_alert) playLiveAlertSound(false);
+          }
+        } catch (_) {
+          showLiveChunkWarning("تعذر تحليل مقطع صوتي — يستمر التسجيل بشكل طبيعي.");
+        }
+      }
+    } finally {
+      state.liveUploading = false;
+    }
+  }
+
+  function waitForLiveQueueIdle() {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!state.liveUploading && state.liveUploadQueue.length === 0) resolve();
+        else setTimeout(check, 80);
+      };
+      check();
+    });
+  }
+
+  // ---------- Live Controls ----------
+  els.btnLiveSoundToggle.addEventListener("click", async () => {
+    const next = !(state.settings.live_alert_sound !== false);
+    state.settings.live_alert_sound = next;
+    syncLiveSoundButton();
+    if (els.settingLiveSound) els.settingLiveSound.checked = next;
+    await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ live_alert_sound: next }),
+    }).catch(() => {});
+  });
+
+  async function triggerHint() {
+    if (state.liveSessionId) {
+      els.btnLiveHint.disabled = true;
+      try {
+        const res = await fetch(`/api/live/${encodeURIComponent(state.liveSessionId)}/hint`, { method: "POST" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.state) renderLiveState(data.state);
+        if (data.hinted_word) {
+          openWordDetailWithAudio(
+            els.liveWordDetailBox,
+            {
+              status: "hinted",
+              expected: data.hinted_word.text || data.hinted_word.expected,
+              actual: null,
+              surah: data.hinted_word.surah,
+              ayah: data.hinted_word.ayah,
+              confidence: null,
+              diacritic_diffs: [],
+            },
+            false
+          );
+        }
+      } finally {
+        els.btnLiveHint.disabled = false;
+      }
+      return;
+    }
+
+    if (!state.isHiddenMode) setHiddenMode(true);
+    const nextIdx = state.currentWords.findIndex(
+      (_, idx) => !state.studyRevealedIndices.has(idx) && !state.studyHintedIndices.has(idx)
+    );
+    if (nextIdx >= 0) {
+      state.studyHintedIndices.add(nextIdx);
+      renderMushafWords(null);
+    }
+  }
+
+  els.btnLiveHint.addEventListener("click", triggerHint);
+  els.btnDockHint.addEventListener("click", triggerHint);
+
+  els.btnLiveSkip.addEventListener("click", async () => {
+    if (!state.liveSessionId) return;
+    els.btnLiveSkip.disabled = true;
+    try {
+      const res = await fetch(`/api/live/${encodeURIComponent(state.liveSessionId)}/skip`, { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.state) renderLiveState(data.state);
+      }
+    } finally {
+      els.btnLiveSkip.disabled = false;
+    }
+  });
+
+  els.btnLiveStop.addEventListener("click", () => {
+    if (state.isRecording) stopRecordingAndCheck();
+  });
+
+  els.btnLiveClose.addEventListener("click", async () => {
+    if (state.isRecording) {
+      state.isRecording = false;
+      clearInterval(state.recordTimerHandle);
+      try {
+        state.processorNode?.disconnect();
+        state.sourceNode?.disconnect();
+        state.mediaStream?.getTracks().forEach((t) => t.stop());
+        await state.audioCtx?.close();
+      } catch (_) {}
+    }
+    const sid = state.liveSessionId;
+    state.liveSessionId = null;
+    state.liveUploadQueue = [];
+    state.livePendingChunks = [];
+    state.livePendingSamples = 0;
+    state.liveOverlapTail = null;
+    if (sid) {
+      fetch(`/api/live/${encodeURIComponent(sid)}`, { method: "DELETE" }).catch(() => {});
+    }
+    exitLiveVisualMode();
+    renderMushafWords(null);
+  });
+
+  // ---------- Microphone Recording ----------
+  function showMicError(msg) {
+    els.micErrorBanner.textContent = msg;
+    els.micErrorBanner.classList.remove("hidden");
+  }
+
+  function clearMicError() {
+    els.micErrorBanner.classList.add("hidden");
+    els.micErrorBanner.textContent = "";
+  }
+
+  async function startRecording() {
+    if (!state.modelReady || state.isChecking) return;
+    clearMicError();
+    clearLiveChunkWarning();
+    stopListenPlayback();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showMicError("المتصفح لا يدعم التسجيل المباشر من الميكروفون. يمكنك اختيار ملف صوتي بدلاً من ذلك.");
+      return;
+    }
+
+    if (state.liveMode) {
+      try {
+        const res = await fetch("/api/live/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            surah: state.currentSurah,
+            start_ayah: state.startAyah,
+            end_ayah: state.endAyah,
+            mode: state.settings.mode,
+            start_word_offset: state.drillActive ? state.drillWordOffset : 0,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showMicError(data.detail || "تعذر بدء جلسة التسميع المباشر.");
+          return;
+        }
+        state.liveSessionId = data.live_session_id;
+        state.livePendingChunks = [];
+        state.livePendingSamples = 0;
+        state.liveOverlapTail = null;
+        state.liveSilenceSamples = 0;
+        state.liveChunkPeakRms = 0;
+        state.liveUploadQueue = [];
+        setResultsViewActive(false);
+        renderLiveState(data.state);
+      } catch (_) {
+        showMicError("تعذر الاتصال بالخادم المحلي.");
+        return;
+      }
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioCtx();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+      state.mediaStream = stream;
+      state.audioCtx = audioCtx;
+      state.sourceNode = source;
+      state.processorNode = processor;
+      state.inputSampleRate = audioCtx.sampleRate || 48000;
+      state.recordedChunks = [];
+
+      const SILENCE_RMS = 0.014;
+      const OVERLAP_SEC = 0.85;
+
+      function extractTailSamples(chunks, tailSampleCount) {
+        let total = 0;
+        for (const c of chunks) total += c.length;
+        if (total === 0) return null;
+        const keep = Math.min(total, tailSampleCount);
+        const out = new Float32Array(keep);
+        let skip = total - keep;
+        let outPos = 0;
+        for (const c of chunks) {
+          if (skip >= c.length) {
+            skip -= c.length;
+            continue;
+          }
+          const slice = skip > 0 ? c.subarray(skip) : c;
+          out.set(slice, outPos);
+          outPos += slice.length;
+          skip = 0;
+        }
+        return out;
+      }
+
+      processor.onaudioprocess = (ev) => {
+        if (!state.isRecording) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const copy = new Float32Array(input.length);
+        copy.set(input);
+
+        let sum = 0;
+        for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i];
+        const rms = Math.sqrt(sum / copy.length);
+
+        if (state.liveMode && state.liveSessionId) {
+          state.livePendingChunks.push(copy);
+          state.livePendingSamples += copy.length;
+          if (rms > state.liveChunkPeakRms) state.liveChunkPeakRms = rms;
+          if (rms < SILENCE_RMS) state.liveSilenceSamples += copy.length;
+          else state.liveSilenceSamples = 0;
+
+          const chunkSec = state.livePendingSamples / state.inputSampleRate;
+          const silenceSec = state.liveSilenceSamples / state.inputSampleRate;
+
+          if ((chunkSec >= 2.8 && silenceSec >= 0.35) || chunkSec >= 4.8) {
+            const rawChunks = state.livePendingChunks;
+            const peak = state.liveChunkPeakRms;
+            state.livePendingChunks = [];
+            state.livePendingSamples = 0;
+            state.liveSilenceSamples = 0;
+            state.liveChunkPeakRms = 0;
+
+            const prevTail = state.liveOverlapTail;
+            const nextTail = extractTailSamples(rawChunks, Math.round(OVERLAP_SEC * state.inputSampleRate));
+            state.liveOverlapTail = nextTail;
+
+            if (peak >= 0.015) {
+              const overlapSec = prevTail ? prevTail.length / state.inputSampleRate : 0.0;
+              const chunksToEncode = prevTail ? [prevTail, ...rawChunks] : rawChunks;
+              enqueueLiveChunk(encodeWav16kMono(chunksToEncode, state.inputSampleRate), overlapSec);
+            }
+          }
+        } else {
+          state.recordedChunks.push(copy);
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(audioCtx.destination);
+
+      state.isRecording = true;
+      state.recordStartTs = Date.now();
+      els.recordTimer.textContent = "00:00";
+      els.recordTimerHandle = setInterval(() => {
+        const formatted = formatDuration((Date.now() - state.recordStartTs) / 1000);
+        els.recordTimer.textContent = formatted;
+        if (!state.liveMode && state.isRecording) {
+          els.recordBtnLabel.textContent = `إيقاف ${formatted}`;
+        }
+      }, 250);
+
+      if (!state.liveMode) {
+        els.btnRecord.classList.add("is-recording");
+        els.recordBtnLabel.textContent = "إيقاف 00:00";
+      }
+    } catch (err) {
+      if (state.liveSessionId) {
+        fetch(`/api/live/${encodeURIComponent(state.liveSessionId)}`, { method: "DELETE" }).catch(() => {});
+        state.liveSessionId = null;
+        exitLiveVisualMode();
+      }
+      if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+        showMicError("لم يُسمح بالوصول إلى الميكروفون. يرجى تفعيل إذن الميكروفون في المتصفح ثم المحاولة مجدداً.");
+      } else if (err && err.name === "NotFoundError") {
+        showMicError("لم يُعثر على ميكروفون متصل بهذا الجهاز. يمكنك اختيار ملف صوتي للفحص.");
+      } else {
+        showMicError("تعذر تشغيل الميكروفون. تأكد من عدم استخدامه في تطبيق آخر ثم حاول مجدداً.");
+      }
+    }
+  }
+
+  async function stopRecordingAndCheck() {
+    if (!state.isRecording) return;
+    state.isRecording = false;
+    clearInterval(state.recordTimerHandle);
+    els.btnRecord.classList.remove("is-recording");
+
+    try {
+      state.processorNode?.disconnect();
+      state.sourceNode?.disconnect();
+      state.mediaStream?.getTracks().forEach((t) => t.stop());
+      await state.audioCtx?.close();
+    } catch (_) {}
+
+    if (state.liveMode && state.liveSessionId) {
+      state.isChecking = true;
+      els.btnLiveStop.disabled = true;
+      try {
+        const tailSec = state.livePendingSamples / state.inputSampleRate;
+        if (tailSec >= 0.3 && state.liveChunkPeakRms >= 0.015 && state.livePendingChunks.length > 0) {
+          const prevTail = state.liveOverlapTail;
+          const overlapSec = prevTail ? prevTail.length / state.inputSampleRate : 0.0;
+          const chunksToEncode = prevTail ? [prevTail, ...state.livePendingChunks] : state.livePendingChunks;
+          enqueueLiveChunk(encodeWav16kMono(chunksToEncode, state.inputSampleRate), overlapSec);
+        }
+        state.livePendingChunks = [];
+        state.livePendingSamples = 0;
+        state.liveOverlapTail = null;
+
+        await waitForLiveQueueIdle();
+
+        const sid = state.liveSessionId;
+        state.liveSessionId = null;
+        const res = await fetch(`/api/live/${encodeURIComponent(sid)}/finish`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "تعذر إنهاء الجلسة.");
+
+        exitLiveVisualMode();
+        setHiddenMode(false);
+        renderReport(data);
+        refreshBackgroundHomeData();
+      } catch (err) {
+        showMicError(`حدث خطأ أثناء إنهاء الجلسة: ${err.message}`);
+        exitLiveVisualMode();
+      } finally {
+        state.isChecking = false;
+        els.btnLiveStop.disabled = false;
+        els.btnRecord.disabled = !state.modelReady;
+        els.recordBtnLabel.textContent = "سمّع";
+      }
+      return;
+    }
+
+    const wavBlob = encodeWav16kMono(state.recordedChunks, state.inputSampleRate);
+    state.recordedChunks = [];
+    await submitAudioForCheck(wavBlob, "recording.wav");
+  }
+
+  els.btnRecord.addEventListener("click", () => {
+    if (state.isRecording) stopRecordingAndCheck();
+    else startRecording();
+  });
+
+  els.audioFileInput.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    els.audioFileInput.value = "";
+    clearMicError();
+    await submitAudioForCheck(file, file.name);
+  });
+
+  async function submitAudioForCheck(audioBlob, filename) {
+    if (!state.modelReady) {
+      showMicError("يرجى تحميل نموذج التلاوة أولاً.");
+      return;
+    }
+    state.isChecking = true;
+    els.btnRecord.disabled = true;
+    els.recordBtnLabel.textContent = "يفحص...";
+    try {
+      const form = new FormData();
+      form.append("audio", audioBlob, filename);
+      form.append("surah", String(state.currentSurah));
+      form.append("start_ayah", String(state.startAyah));
+      form.append("end_ayah", String(state.endAyah));
+      form.append("mode", state.settings.mode);
+      if (state.drillActive && state.drillWordOffset > 0) {
+        form.append("start_word_offset", String(state.drillWordOffset));
+      }
+      const res = await fetch("/api/check", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "تعذر فحص التلاوة.");
+
+      setHiddenMode(false);
+      renderReport(data);
+      refreshBackgroundHomeData();
+    } catch (err) {
+      showMicError(`حدث خطأ أثناء الفحص: ${err.message}`);
+    } finally {
+      state.isChecking = false;
+      els.btnRecord.disabled = !state.modelReady;
+      els.recordBtnLabel.textContent = "سمّع";
+    }
+  }
+
+  async function refreshBackgroundHomeData() {
+    try {
+      const [hRes, mRes] = await Promise.all([fetch("/api/history"), fetch("/api/mistakes")]);
+      if (hRes.ok) state.recentHistory = (await hRes.json()).sessions || [];
+      if (mRes.ok) state.mistakesData = await mRes.json();
+      refreshHomeCards();
+    } catch (_) {}
+  }
+
+  // ---------- Render Results (Same Flowing Mushaf Language) ----------
+  function renderReport(data) {
+    const rep = data.report;
+    const c = rep.counts;
+    stopListenPlayback();
+    setResultsViewActive(true);
+    els.wordDetailBox.classList.add("hidden");
+
+    state.lastResultRange = { surah: rep.surah, start: rep.start_ayah, end: rep.end_ayah };
+
+    const score = Number(rep.score || 0);
+    els.scoreValue.textContent = score % 1 === 0 ? String(score) : score.toFixed(1);
+    els.scoreValue.classList.remove("mid", "low");
+    els.scoreBarFill.classList.remove("mid", "low");
+    els.scoreBarFill.style.width = `${Math.max(0, Math.min(100, score))}%`;
+    els.scoreBarAria.setAttribute("aria-valuenow", String(Math.round(score)));
+    if (score < 70) {
+      els.scoreValue.classList.add("low");
+      els.scoreBarFill.classList.add("low");
+    } else if (score < 90) {
+      els.scoreValue.classList.add("mid");
+      els.scoreBarFill.classList.add("mid");
+    }
+
+    const rangeLabel =
+      rep.start_ayah === rep.end_ayah
+        ? `سورة ${data.surah_name_ar} — الآية ${toArabicDigits(rep.start_ayah)}`
+        : `سورة ${data.surah_name_ar} — الآيات ${toArabicDigits(rep.start_ayah)} إلى ${toArabicDigits(rep.end_ayah)}`;
+    const modeNames = { light: "خفيف", normal: "عادي", strict: "صارم" };
+    const dur = data.transcription?.duration_seconds ?? 0;
+    els.resultsTitle.textContent = rangeLabel;
+    els.resultsSubtitle.textContent = `المستوى ${modeNames[rep.mode] || "عادي"} • ${dur} ثانية • ${toArabicDigits(rep.total_expected_words)} كلمة`;
+    els.privacyConfirmation.textContent = data.audio_deleted
+      ? "تم حذف التسجيل الصوتي فور انتهاء الفحص."
+      : "تم حفظ التسجيل الصوتي محلياً حسب إعداداتك.";
+
+    const slip = rep.similar_verse_slip;
+    if (slip && slip.expected && slip.matched) {
+      els.similarSlipCard.classList.remove("hidden");
+      els.slipNoticeText.textContent = slip.notice_ar || "";
+      els.slipExpectedTitle.textContent = `الآية المطلوبة — ${slip.expected.label_ar}`;
+      els.slipMatchedTitle.textContent = `الآية المتشابهة التي قرأتها — ${slip.matched.label_ar}`;
+      els.slipExpectedWords.innerHTML = (slip.expected.words || [])
+        .map((w) => (w.differs ? `<span class="slip-diff-word">${escapeHtml(w.text)}</span>` : `<span>${escapeHtml(w.text)}</span>`))
+        .join(" ");
+      els.slipMatchedWords.innerHTML = (slip.matched.words || [])
+        .map((w) => (w.differs ? `<span class="slip-diff-word">${escapeHtml(w.text)}</span>` : `<span>${escapeHtml(w.text)}</span>`))
+        .join(" ");
+    } else {
+      els.similarSlipCard.classList.add("hidden");
+    }
+
+    const hintedCount = c.hinted || 0;
+    const clsFor = (base, val) => (val > 0 ? base : "strip-zero");
+    els.statsGrid.innerHTML = `
+      <div class="strip-item ${clsFor("strip-green", c.correct)}"><span class="strip-val">${c.correct}</span><span class="strip-lbl">صحيحة</span></div>
+      <div class="strip-item ${clsFor("strip-red", c.missing)}"><span class="strip-val">${c.missing}</span><span class="strip-lbl">ناقصة</span></div>
+      <div class="strip-item ${clsFor("strip-red", c.substituted)}"><span class="strip-val">${c.substituted}</span><span class="strip-lbl">مُبدَلة</span></div>
+      <div class="strip-item ${clsFor("strip-red", c.extra)}"><span class="strip-val">${c.extra}</span><span class="strip-lbl">زائدة</span></div>
+      ${hintedCount > 0 ? `<div class="strip-item strip-gold"><span class="strip-val">${hintedCount}</span><span class="strip-lbl">تلميح</span></div>` : ""}
+      <div class="strip-item ${clsFor("strip-amber", c.uncertain)}"><span class="strip-val">${c.uncertain}</span><span class="strip-lbl">غير متأكد</span></div>
+      <div class="strip-item ${clsFor("strip-amber", c.diacritic_possible)}"><span class="strip-val">${c.diacritic_possible}</span><span class="strip-lbl">تشكيل محتمل</span></div>
+    `;
+
+    // Same Continuous Flowing Mushaf Text with Inline Medallions (ZERO Boxes!)
+    els.wordDiffFlow.innerHTML = "";
+    const notes = [];
+    const wordsList = rep.words || [];
+    const lastIdxByAyah = {};
+    wordsList.forEach((w, idx) => {
+      if (w.expected && w.ayah != null) lastIdxByAyah[w.ayah] = idx;
+    });
+
+    wordsList.forEach((w, idx) => {
+      const span = document.createElement("span");
+      span.setAttribute("role", "button");
+      span.setAttribute("tabindex", "0");
+
+      let cls = "mw ";
+      let displayWord = w.expected || w.actual || "";
+
+      if (w.status === "missing") {
+        cls += "mw-missing";
+        notes.push({ dot: "red", text: `كلمة ناقصة: «${w.expected}» (الآية ${toArabicDigits(w.ayah || rep.start_ayah)})` });
+      } else if (w.status === "extra") {
+        cls += "mw-extra";
+        displayWord = w.actual || "";
+        notes.push({ dot: "red", text: `كلمة زائدة سُمعت: «${w.actual}»` });
+      } else if (w.status === "substituted") {
+        cls += "mw-error";
+        notes.push({
+          dot: "red",
+          text: `كلمة مُبدَلة: الصحيح «${w.expected}»، سُمِع «${w.actual || "—"}» (الآية ${toArabicDigits(w.ayah || rep.start_ayah)})`,
+        });
+      } else if (w.status === "hinted") {
+        cls += "mw-hinted";
+        notes.push({ dot: "gold", text: `تلميح: «${w.expected}» — لم تُقرأ من الذاكرة (خصم 0.35)` });
+      } else if (w.status === "uncertain") {
+        cls += "mw-amber";
+        notes.push({
+          dot: "amber",
+          text: `غير متأكد: «${displayWord}» — استمع مجدداً (ثقة ${Math.round((w.confidence || 0) * 100)}%)`,
+        });
+      } else if (w.status === "diacritic_possible") {
+        cls += "mw-amber";
+        const diffDesc = (w.diacritic_diffs || [])
+          .map((d) => `حرف «${d.letter}»: المتوقع ${d.expected_label_ar}، المسموع ${d.actual_label_ar}`)
+          .join("؛ ");
+        notes.push({ dot: "amber", text: `احتمال تشكيل في «${w.expected}»: ${diffDesc}` });
+      } else {
+        cls += "mw-correct";
+      }
+
+      span.className = cls;
+      span.textContent = displayWord;
+      bindWordActivation(span, () =>
+        openWordDetailWithAudio(els.wordDetailBox, w, w.status !== "correct")
+      );
+      if (w.expected && w.ayah != null && lastIdxByAyah[w.ayah] === idx) {
+        const pair = document.createElement("span");
+        pair.className = "ayah-end-pair";
+        pair.appendChild(span);
+        pair.appendChild(document.createTextNode("\u00A0"));
+        const medWrap = document.createElement("span");
+        medWrap.innerHTML = ayahMedallionSvg(w.ayah).trim();
+        pair.appendChild(medWrap.firstChild);
+        els.wordDiffFlow.appendChild(pair);
+        els.wordDiffFlow.appendChild(document.createTextNode(" "));
+      } else {
+        els.wordDiffFlow.appendChild(span);
+        els.wordDiffFlow.appendChild(document.createTextNode(" "));
+      }
+    });
+
+    if (notes.length > 0) {
+      els.notesPanel.classList.remove("hidden");
+      els.notesList.innerHTML = notes
+        .map(
+          (n) =>
+            `<li class="note-row"><i class="note-dot note-dot-${n.dot}" aria-hidden="true"></i><span>${escapeHtml(n.text)}</span></li>`
+        )
+        .join("");
+    } else {
+      els.notesPanel.classList.add("hidden");
+    }
+
+    els.rawTranscriptionText.textContent = rep.transcribed_text || "— (لم يُسمع كلام واضح)";
+  }
+
+  // ---------- Tap-a-Mistake Detail + On-Demand Single-Ayah Audio ----------
+  async function loadInlineAyahAudio(surah, ayah, audioEl, statusEl, autoPlay) {
+    if (!surah || !ayah) return;
+    statusEl.textContent = `جارٍ تجهيز تلاوة الآية ${toArabicDigits(ayah)}...`;
+    try {
+      const res = await fetch(`/api/listen?surah=${surah}&ayah=${ayah}`);
+      if (!res.ok) {
+        let msg = "يتطلب الاستماع اتصالاً بالإنترنت لتحميل هذه الآية عند الطلب.";
+        try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (_) {}
+        statusEl.textContent = msg;
+        return;
+      }
+      setAudioObjectUrl(audioEl, await res.blob());
+      audioEl.classList.remove("hidden");
+      statusEl.textContent = `تلاوة الآية ${toArabicDigits(ayah)} الصحيحة (الشيخ الحصري)`;
+      if (autoPlay) await audioEl.play().catch(() => {});
+    } catch (_) {
+      statusEl.textContent = "يتطلب الاستماع للآية اتصالاً بالإنترنت في المرة الأولى فقط.";
+    }
+  }
+
+  function openWordDetailWithAudio(containerEl, w, autoPlay) {
+    const labels = {
+      correct: "كلمة صحيحة",
+      missing: "كلمة ناقصة لم تُقرأ",
+      extra: "كلمة زائدة",
+      substituted: "كلمة مُبدَلة",
+      hinted: "تلميح",
+      uncertain: "غير متأكد — استمع مجدداً",
+      diacritic_possible: "احتمال خطأ في التشكيل",
+    };
+    const surahNum = w.surah || state.currentSurah;
+    const ayahNum = w.ayah || state.startAyah;
+    const confStr = w.confidence != null ? ` • الثقة: ${Math.round(w.confidence * 100)}%` : "";
+    let extraInfo = "";
+    if (w.diacritic_diffs && w.diacritic_diffs.length > 0) {
+      extraInfo =
+        " — " +
+        w.diacritic_diffs
+          .map((d) => `حرف «${d.letter}»: المتوقع ${d.expected_label_ar}، المسموع ${d.actual_label_ar}`)
+          .join("؛ ");
+    }
+
+    containerEl.innerHTML = `
+      <div class="word-detail-top">
+        <div>
+          <strong>${escapeHtml(labels[w.status] || w.status)}</strong>${confStr}
+          • الصحيح: <span class="quran-inline">${escapeHtml(w.expected || "—")}</span>
+          • المسموع: <span class="quran-inline">${escapeHtml(w.actual || "—")}</span>${escapeHtml(extraInfo)}
+        </div>
+        <div>
+          <button type="button" class="btn btn-ghost btn-sm btn-play-word-ayah">استمع للآية ${toArabicDigits(ayahNum)}</button>
+          <button type="button" class="icon-btn-xs btn-close-word-detail" aria-label="إغلاق">✕</button>
+        </div>
+      </div>
+      <div class="word-detail-audio">
+        <span class="setting-note word-audio-status"></span>
+        <audio class="word-audio-el hidden" controls preload="none"></audio>
+      </div>
+    `;
+    containerEl.classList.remove("hidden");
+
+    const playBtn = containerEl.querySelector(".btn-play-word-ayah");
+    const closeBtn = containerEl.querySelector(".btn-close-word-detail");
+    const statusEl = containerEl.querySelector(".word-audio-status");
+    const audioEl = containerEl.querySelector(".word-audio-el");
+
+    playBtn.addEventListener("click", () => loadInlineAyahAudio(surahNum, ayahNum, audioEl, statusEl, true));
+    closeBtn.addEventListener("click", () => {
+      audioEl.pause();
+      clearAudioObjectUrl(audioEl);
+      containerEl.classList.add("hidden");
+    });
+
+    if (autoPlay && w.status !== "correct") {
+      loadInlineAyahAudio(surahNum, ayahNum, audioEl, statusEl, true);
+    }
+  }
+
+  // ---------- Retry & Listen ----------
+  els.btnRetry.addEventListener("click", () => {
+    stopListenPlayback();
+    setResultsViewActive(false);
+    els.wordDetailBox.classList.add("hidden");
+    clearMicError();
+    state.studyRevealedIndices.clear();
+    state.studyHintedIndices.clear();
+    setHiddenMode(state.settings.hide_text_default);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  function stopListenPlayback() {
+    state.listenQueue = [];
+    state.listenIndex = 0;
+    els.ayahAudioPlayer.pause();
+    clearAudioObjectUrl(els.ayahAudioPlayer);
+    els.listenBox.classList.add("hidden");
+    els.listenError.classList.add("hidden");
+  }
+
+  async function playListenQueueIndex(idx) {
+    if (idx >= state.listenQueue.length) {
+      els.listenStatus.textContent = "انتهت التلاوة.";
+      return;
+    }
+    state.listenIndex = idx;
+    const item = state.listenQueue[idx];
+    els.listenError.classList.add("hidden");
+    els.listenStatus.textContent = `تلاوة الشيخ الحصري — الآية ${toArabicDigits(item.ayah)} (${idx + 1} من ${state.listenQueue.length})`;
+    try {
+      const check = await fetch(`/api/listen?surah=${item.surah}&ayah=${item.ayah}`);
+      if (!check.ok) {
+        let msg = "تعذر تحميل التلاوة الصحيحة.";
+        try { const errJson = await check.json(); if (errJson.detail) msg = errJson.detail; } catch (_) {}
+        els.listenError.textContent = msg;
+        els.listenError.classList.remove("hidden");
+        return;
+      }
+      setAudioObjectUrl(els.ayahAudioPlayer, await check.blob());
+      await els.ayahAudioPlayer.play().catch(() => {});
+    } catch (_) {
+      els.listenError.textContent = "تعذر تشغيل التلاوة. تأكد من الاتصال بالإنترنت عند الاستماع لأول مرة.";
+      els.listenError.classList.remove("hidden");
+    }
+  }
+
+  els.ayahAudioPlayer.addEventListener("ended", () => {
+    if (state.listenIndex + 1 < state.listenQueue.length) playListenQueueIndex(state.listenIndex + 1);
+    else els.listenStatus.textContent = "انتهت التلاوة.";
+  });
+
+  els.btnListen.addEventListener("click", () => {
+    const { surah, start, end } = state.lastResultRange;
+    const queue = [];
+    for (let a = start; a <= end; a++) queue.push({ surah, ayah: a });
+    state.listenQueue = queue;
+    els.listenBox.classList.remove("hidden");
+    playListenQueueIndex(0);
+  });
+
+  els.btnStopListen.addEventListener("click", stopListenPlayback);
+
+  // ---------- Settings ----------
+  function setModeRadio(mode) {
+    document.querySelectorAll('input[name="setting-mode"]').forEach((r) => {
+      r.checked = r.value === mode;
+    });
+  }
+
+  function getModeRadio() {
+    const checked = document.querySelector('input[name="setting-mode"]:checked');
+    return checked ? checked.value : "normal";
+  }
+
+  function applySettingsToUI(s) {
+    state.settings = s;
+    setModeRadio(s.mode);
+    els.settingThreshold.value = String(s.confidence_threshold);
+    els.thresholdDisplay.textContent = `${Math.round(s.confidence_threshold * 100)}%`;
+    els.settingHideText.checked = Boolean(s.hide_text_default);
+    els.settingSaveAudio.checked = Boolean(s.save_recordings);
+    els.settingLiveSound.checked = s.live_alert_sound !== false;
+    syncLiveSoundButton();
+  }
+
+  els.settingThreshold.addEventListener("input", () => {
+    els.thresholdDisplay.textContent = `${Math.round(parseFloat(els.settingThreshold.value) * 100)}%`;
+  });
+
+  els.btnTestSound.addEventListener("click", () => playLiveAlertSound(true));
+
+  els.btnSaveSettings.addEventListener("click", async () => {
+    const payload = {
+      mode: getModeRadio(),
+      confidence_threshold: parseFloat(els.settingThreshold.value),
+      hide_text_default: els.settingHideText.checked,
+      save_recordings: els.settingSaveAudio.checked,
+      live_alert_sound: els.settingLiveSound.checked,
+    };
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      applySettingsToUI(await res.json());
+      els.settingsSavedMsg.classList.remove("hidden");
+      setTimeout(() => els.settingsSavedMsg.classList.add("hidden"), 2500);
+    }
+  });
+
+  // ---------- Mistakes («أخطائي») & Drill Mode ----------
+  function renderMistakesData(data) {
+    state.mistakesData = data;
+    const groups = data.groups || [];
+    if (groups.length === 0) {
+      els.mistakesSummary.classList.add("hidden");
+      els.btnDrillMistakes.disabled = true;
+      els.mistakesList.innerHTML = `<p class="subpage-desc">لا توجد أخطاء مسجلة بعد. ستظهر هنا الكلمات التي تخطئ فيها أو تطلب تلميحاً لها.</p>`;
+      return;
+    }
+
+    els.btnDrillMistakes.disabled = false;
+    els.mistakesSummary.classList.remove("hidden");
+    els.mistakesSummary.innerHTML = `
+      <div class="strip-item strip-red"><span class="strip-val">${data.total_unique_mistakes}</span><span class="strip-lbl">كلمة تحتاج مراجعة</span></div>
+      <div class="strip-item strip-amber"><span class="strip-val">${data.total_occurrences}</span><span class="strip-lbl">إجمالي التكرار</span></div>
+      <div class="strip-item strip-green"><span class="strip-val">${data.surahs_count}</span><span class="strip-lbl">سور</span></div>
+    `;
+
+    els.mistakesList.innerHTML = "";
+    groups.forEach((g) => {
+      const card = document.createElement("div");
+      card.className = "mistake-group-card";
+      const pillsHtml = (g.words || [])
+        .map((w) => {
+          const isHint = w.error_type === "hinted";
+          const typeAr =
+            w.error_type === "missing"
+              ? "ناقصة"
+              : w.error_type === "hinted"
+                ? "تلميح"
+                : w.last_actual_word
+                  ? `سُمِع: ${w.last_actual_word}`
+                  : "مُبدَلة";
+          return `
+            <span class="mistake-pill${isHint ? " is-hinted" : ""}">
+              <span class="mistake-pill-word">${escapeHtml(w.expected_word)}</span>
+              <span>${escapeHtml(typeAr)}</span>
+              <span class="mistake-pill-count">×${w.count}</span>
+              <button type="button" class="mistake-pill-del" data-mid="${w.id}" title="حذف">✕</button>
+            </span>
+          `;
+        })
+        .join("");
+
+      card.innerHTML = `
+        <div class="mistake-group-head">
+          <h3>سورة ${escapeHtml(g.surah_name_ar)} — الآية ${toArabicDigits(g.ayah)}</h3>
+          <button type="button" class="btn btn-ghost btn-sm btn-drill-one">تدرّب على هذه الآية</button>
+        </div>
+        ${g.ayah_text ? `<div class="mistake-ayah-text">${escapeHtml(g.ayah_text)}</div>` : ""}
+        <div class="mistake-words-row">${pillsHtml}</div>
+      `;
+
+      card.querySelector(".btn-drill-one").addEventListener("click", () =>
+        startMistakesDrill({ surah: g.surah, ayah: g.ayah })
+      );
+      card.querySelectorAll(".mistake-pill-del").forEach((delBtn) => {
+        delBtn.addEventListener("click", async () => {
+          await fetch(`/api/mistakes/${encodeURIComponent(delBtn.getAttribute("data-mid"))}`, { method: "DELETE" });
+          loadMistakes();
+        });
+      });
+      els.mistakesList.appendChild(card);
+    });
+  }
+
+  async function loadMistakes() {
+    const res = await fetch("/api/mistakes");
+    if (res.ok) renderMistakesData(await res.json());
+  }
+
+  async function startMistakesDrill(filterTarget = null) {
+    const res = await fetch("/api/mistakes/drill");
+    if (!res.ok) return;
+    let items = (await res.json()).items || [];
+    if (filterTarget) {
+      const idx = items.findIndex((it) => it.surah === filterTarget.surah && it.target_ayah === filterTarget.ayah);
+      if (idx > 0) items = [items[idx], ...items.slice(0, idx), ...items.slice(idx + 1)];
+    }
+    if (items.length === 0) return;
+
+    state.drillActive = true;
+    state.drillItems = items;
+    state.drillIndex = 0;
+    showView("reader");
+    await applyDrillStep();
+  }
+
+  async function applyDrillStep() {
+    if (!state.drillActive || state.drillIndex >= state.drillItems.length) {
+      exitDrillMode();
+      return;
+    }
+    const item = state.drillItems[state.drillIndex];
+    state.drillWordOffset = item.start_word_offset || 0;
+    els.surahSelect.value = String(item.surah);
+    state.currentSurah = item.surah;
+    const surah = state.surahs.find((s) => s.number === item.surah);
+    if (surah) {
+      populateAyahSelect(els.startAyah, surah.ayah_count, item.start_ayah);
+      populateAyahSelect(els.endAyah, surah.ayah_count, item.end_ayah);
+    }
+    await loadSelectedAyat();
+    setHiddenMode(true);
+    setResultsViewActive(false);
+
+    els.drillBanner.classList.remove("hidden");
+    els.drillTitle.textContent = `تدريب أخطائي (${state.drillIndex + 1} من ${state.drillItems.length})`;
+    els.drillSubtitle.textContent = `سورة ${item.surah_name_ar} — الآية ${toArabicDigits(item.target_ayah)}`;
+    const cueText = item.lead_in_cue || item.context_before || "";
+    if (cueText) {
+      els.drillCue.textContent = `ابدأ من: «${cueText} ...»`;
+      els.drillCue.classList.remove("hidden");
+    } else {
+      els.drillCue.classList.add("hidden");
+    }
+  }
+
+  function exitDrillMode() {
+    state.drillActive = false;
+    state.drillItems = [];
+    state.drillIndex = 0;
+    state.drillWordOffset = 0;
+    els.drillBanner.classList.add("hidden");
+    loadSelectedAyat();
+  }
+
+  els.btnDrillMistakes.addEventListener("click", () => startMistakesDrill(null));
+  els.btnDrillNext.addEventListener("click", () => {
+    state.drillIndex += 1;
+    applyDrillStep();
+  });
+  els.btnDrillExit.addEventListener("click", exitDrillMode);
+  els.btnClearMistakes.addEventListener("click", async () => {
+    await fetch("/api/mistakes", { method: "DELETE" });
+    loadMistakes();
+  });
+
+  // ---------- History ----------
+  function renderHistoryList(sessions) {
+    state.recentHistory = sessions || [];
+    if (!sessions || sessions.length === 0) {
+      els.historyList.innerHTML = `<p class="subpage-desc">لا توجد محاولات مسجلة بعد.</p>`;
+      return;
+    }
+    els.historyList.innerHTML = "";
+    for (const s of sessions) {
+      const div = document.createElement("div");
+      div.className = "history-item";
+      const pillClass = s.score < 70 ? "low" : s.score < 90 ? "mid" : "";
+      const range =
+        s.start_ayah === s.end_ayah
+          ? `الآية ${toArabicDigits(s.start_ayah)}`
+          : `الآيات ${toArabicDigits(s.start_ayah)} – ${toArabicDigits(s.end_ayah)}`;
+      const dateStr = new Date(s.created_at).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
+      div.innerHTML = `
+        <div class="history-info">
+          <h3>سورة ${escapeHtml(s.surah_name_ar)} (${range})</h3>
+          <div class="history-meta">${escapeHtml(dateStr)} • صحيح: ${s.correct_count} | ناقص: ${s.missing_count} | مُبدَل: ${s.substituted_count} | زائد: ${s.extra_count}</div>
+        </div>
+        <div class="history-actions">
+          <span class="score-pill ${pillClass}">${s.score} / 100</span>
+          <button class="btn btn-ghost btn-sm btn-view-session" type="button">عرض</button>
+          <button class="btn btn-ghost-danger btn-sm btn-del-session" type="button">حذف</button>
+        </div>
+      `;
+      div.querySelector(".btn-view-session").addEventListener("click", async () => {
+        const r = await fetch(`/api/history/${s.id}`);
+        if (r.ok) {
+          const detail = await r.json();
+          const resData = detail.result;
+          const rep = resData.report;
+          els.topbarSurahName.textContent = `سورة ${resData.surah_name_ar}`;
+          els.topbarAyahRange.textContent =
+            rep.start_ayah === rep.end_ayah
+              ? toArabicDigits(rep.start_ayah)
+              : `${toArabicDigits(rep.start_ayah)}–${toArabicDigits(rep.end_ayah)}`;
+          showView("reader");
+          renderReport(resData);
+        }
+      });
+      div.querySelector(".btn-del-session").addEventListener("click", async () => {
+        await fetch(`/api/history/${s.id}`, { method: "DELETE" });
+        loadHistory();
+      });
+      els.historyList.appendChild(div);
+    }
+  }
+
+  async function loadHistory() {
+    const res = await fetch("/api/history");
+    if (res.ok) renderHistoryList((await res.json()).sessions || []);
+  }
+
+  els.btnClearHistory.addEventListener("click", async () => {
+    await fetch("/api/history", { method: "DELETE" });
+    loadHistory();
+  });
+
+  // ---------- Boot ----------
+  async function boot() {
+    initTheme();
+    try {
+      const savedLive = localStorage.getItem("tasmee3_live_mode");
+      if (savedLive === "0") state.liveMode = false;
+      else state.liveMode = true;
+    } catch (_) {}
+    els.liveModeToggle.checked = state.liveMode;
+
+    const bootData = window.__TASMEE3_BOOT__ || null;
+    if (bootData) {
+      state.surahs = bootData.surahs || [];
+      populateSurahSelect();
+      if (bootData.settings) applySettingsToUI(bootData.settings);
+      if (bootData.model_status) applyModelStatus(bootData.model_status);
+      if (bootData.history) renderHistoryList(bootData.history);
+      if (bootData.mistakes) renderMistakesData(bootData.mistakes);
+
+      if (bootData.initial_ayat) {
+        const sObj = state.surahs.find((s) => s.number === bootData.initial_ayat.surah);
+        if (sObj) {
+          els.surahSelect.value = String(sObj.number);
+          populateAyahSelect(els.startAyah, sObj.ayah_count, bootData.initial_ayat.start_ayah);
+          populateAyahSelect(els.endAyah, sObj.ayah_count, bootData.initial_ayat.end_ayah);
+        }
+        renderSelectedAyatData(bootData.initial_ayat);
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const hiddenParam = params.get("hidden");
+      if (hiddenParam === "0") setHiddenMode(false);
+      else if (hiddenParam === "1") setHiddenMode(true);
+      else setHiddenMode(Boolean(state.settings.hide_text_default));
+
+      showView(bootData.initial_view || "home", { pushPrev: false });
+
+      if (bootData.session && bootData.session.result) {
+        setHiddenMode(false);
+        renderReport(bootData.session.result);
+      } else if (bootData.live_session && bootData.live_session.state) {
+        state.liveSessionId = bootData.live_session.live_session_id;
+        setHiddenMode(true);
+        renderLiveState(bootData.live_session.state);
+        els.recordTimer.textContent = "00:14";
+      }
+      refreshHomeCards();
+      return;
+    }
+
+    // Fallback fetch path
+    const [sRes, setRes, mRes, hRes, mistRes] = await Promise.all([
+      fetch("/api/surahs"),
+      fetch("/api/settings"),
+      fetch("/api/model/status"),
+      fetch("/api/history"),
+      fetch("/api/mistakes"),
+    ]);
+    if (sRes.ok) {
+      state.surahs = (await sRes.json()).surahs || [];
+      populateSurahSelect();
+    }
+    if (setRes.ok) applySettingsToUI(await setRes.json());
+    if (mRes.ok) applyModelStatus(await mRes.json());
+    if (hRes.ok) renderHistoryList((await hRes.json()).sessions || []);
+    if (mistRes.ok) renderMistakesData(await mistRes.json());
+    const fatiha = state.surahs[0];
+    if (fatiha) {
+      populateAyahSelect(els.startAyah, fatiha.ayah_count, 1);
+      populateAyahSelect(els.endAyah, fatiha.ayah_count, fatiha.ayah_count);
+    }
+    await loadSelectedAyat();
+    setHiddenMode(state.settings.hide_text_default);
+    showView("home", { pushPrev: false });
+  }
+
+  boot();
+})();

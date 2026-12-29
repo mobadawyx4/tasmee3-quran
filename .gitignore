@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# Models (downloaded on first run, never committed)
+models/
+*.bin
+*.gguf
+*.pt
+*.safetensors
+
+# Recordings & temporary audio
+recordings/
+*.wav
+*.mp3
+*.webm
+*.ogg
+*.m4a
+tmp_eval/
+
+# Local databases & caches
+*.db
+*.sqlite
+*.sqlite3
+.cache/
+.tasmee3/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+SETUP_CHECK.md

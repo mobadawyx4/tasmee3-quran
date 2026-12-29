@@ -1,0 +1,206 @@
+"""Integration tests for FastAPI endpoints, settings, history, and privacy guarantees."""
+
+from __future__ import annotations
+
+import io
+import wave
+from pathlib import Path
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+from tasmee3.api.app import create_app
+from tasmee3.asr import TranscribedWord, TranscriptionResult
+from tasmee3.model_manager import ModelManager
+from tasmee3.storage import LocalStorage
+
+
+def _make_dummy_wav_bytes(duration_s: float = 0.5, sr: int = 16000) -> bytes:
+    buf = io.BytesIO()
+    n = int(duration_s * sr)
+    samples = np.zeros(n, dtype=np.int16)
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(samples.tobytes())
+    return buf.getvalue()
+
+
+class _FakeReadyModelManager(ModelManager):
+    def __init__(self, tmp_path: Path):
+        self._fake_path = tmp_path / "fake-model.bin"
+        self._fake_path.write_bytes(b"ok")
+        super().__init__(model_path=self._fake_path)
+
+    def is_ready(self, verify_checksum: bool = False) -> bool:
+        return True
+
+    def get_status(self) -> dict:
+        return {
+            "status": "ready",
+            "model_name": "fake",
+            "filename": "fake-model.bin",
+            "model_path": str(self._fake_path),
+            "downloaded_bytes": 100,
+            "total_bytes": 100,
+            "percent": 100.0,
+            "sha256_verified": True,
+            "error": None,
+        }
+
+
+class _FakeMissingModelManager(ModelManager):
+    def __init__(self, tmp_path: Path):
+        super().__init__(model_path=tmp_path / "does-not-exist.bin")
+
+
+class _StubTranscriber:
+    def __init__(self, words: list[TranscribedWord]):
+        self._words = words
+
+    def transcribe_array(self, audio: np.ndarray) -> TranscriptionResult:
+        raw = " ".join(w.text for w in self._words)
+        mean_c = sum(w.confidence for w in self._words) / len(self._words) if self._words else 0.0
+        return TranscriptionResult(
+            raw_text=raw,
+            words=tuple(self._words),
+            mean_confidence=mean_c,
+            duration_seconds=round(len(audio) / 16000.0, 2),
+        )
+
+
+def test_index_is_arabic_rtl_offline_with_no_tajweed_disclaimer(tmp_path: Path):
+    app = create_app(
+        model_manager=_FakeReadyModelManager(tmp_path),
+        storage=LocalStorage(tmp_path / "h.db"),
+    )
+    client = TestClient(app)
+    res = client.get("/")
+    assert res.status_code == 200
+    html = res.text
+    assert 'lang="ar" dir="rtl" data-theme="light"' in html
+    assert "التجويد" in html
+    assert "سمّع تاني" in html
+    assert "اسمع الآية صح" in html
+    # Clean modern Mushaf reader & Home screen elements
+    assert "view-home" in html
+    assert "view-reader" in html
+    assert "mushaf-page" in html
+    assert "mushaf-flow" in html
+    assert "home-surah-search" in html
+    assert "تابع من حيث توقفت" in html
+    assert "تلميح" in html
+    assert "قلت:" in html
+    assert "التالية:" in html
+    # Ensure zero external CDN stylesheets/scripts (fully offline UI)
+    assert "https://cdn" not in html
+    assert "fonts.googleapis.com" not in html
+
+    # Bundled offline Quranic font is served locally
+    font_res = client.get("/static/fonts/AmiriQuran-Regular.ttf")
+    assert font_res.status_code == 200
+    assert len(font_res.content) > 50_000
+
+    # Invalid ayah on /api/listen returns 400
+    bad_listen = client.get("/api/listen?surah=112&ayah=99")
+    assert bad_listen.status_code == 400
+
+
+def test_health_surahs_and_ayat_endpoints(tmp_path: Path):
+    app = create_app(
+        model_manager=_FakeReadyModelManager(tmp_path),
+        storage=LocalStorage(tmp_path / "h.db"),
+    )
+    client = TestClient(app)
+
+    h = client.get("/api/health").json()
+    assert h["status"] == "ok"
+    assert h["surah_count"] == 114
+    assert h["total_ayah_count"] == 6236
+
+    surahs = client.get("/api/surahs").json()["surahs"]
+    assert len(surahs) == 114
+    assert surahs[0]["name_ar"] == "الفاتحة"
+
+    ayat_res = client.get("/api/ayat?surah=112&start=1&end=4")
+    assert ayat_res.status_code == 200
+    data = ayat_res.json()
+    assert len(data["ayat"]) == 4
+    assert len(data["words"]) == 15
+    assert data["words"][3]["is_ayah_end"] is True
+    assert data["has_optional_basmala"] is True
+    assert data["juz"] == 30
+    assert data["page"] == 604
+
+    baq_res = client.get("/api/ayat?surah=2&start=1&end=5").json()
+    assert baq_res["juz"] == 1
+    assert baq_res["page"] == 2
+
+    bad = client.get("/api/ayat?surah=112&start=5&end=6")
+    assert bad.status_code == 400
+
+
+def test_check_returns_503_when_model_missing(tmp_path: Path):
+    app = create_app(
+        model_manager=_FakeMissingModelManager(tmp_path),
+        storage=LocalStorage(tmp_path / "h.db"),
+    )
+    client = TestClient(app)
+    res = client.post(
+        "/api/check",
+        files={"audio": ("rec.wav", _make_dummy_wav_bytes(), "audio/wav")},
+        data={"surah": "112", "start_ayah": "1", "end_ayah": "4"},
+    )
+    assert res.status_code == 503
+
+
+def test_check_settings_and_history_lifecycle(tmp_path: Path):
+    stub_words = [
+        TranscribedWord("قُلْ", 0.99, 0.99, 2),
+        TranscribedWord("هُوَ", 0.99, 0.99, 2),
+        TranscribedWord("اللَّهُ", 0.99, 0.99, 2),
+        TranscribedWord("أَحَدٌ", 0.99, 0.99, 2),
+    ]
+    storage = LocalStorage(tmp_path / "h.db")
+    app = create_app(
+        model_manager=_FakeReadyModelManager(tmp_path),
+        transcriber=_StubTranscriber(stub_words),
+        storage=storage,
+    )
+    client = TestClient(app)
+
+    # Privacy default: save_recordings is False
+    s0 = client.get("/api/settings").json()
+    assert s0["save_recordings"] is False
+    assert s0["mode"] == "normal"
+
+    # Update settings to strict
+    s1 = client.patch("/api/settings", json={"mode": "strict", "confidence_threshold": 0.6}).json()
+    assert s1["mode"] == "strict"
+    assert s1["confidence_threshold"] == 0.6
+
+    # Run a check
+    res = client.post(
+        "/api/check",
+        files={"audio": ("rec.wav", _make_dummy_wav_bytes(), "audio/wav")},
+        data={"surah": "112", "start_ayah": "1", "end_ayah": "1"},
+    )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["audio_deleted"] is True
+    assert payload["report"]["score"] == 100.0
+    sid = payload["session_id"]
+
+    # History contains the session
+    hist = client.get("/api/history").json()["sessions"]
+    assert len(hist) == 1
+    assert hist[0]["id"] == sid
+
+    detail = client.get(f"/api/history/{sid}").json()
+    assert detail["result"]["report"]["score"] == 100.0
+
+    # Delete session
+    del_res = client.delete(f"/api/history/{sid}")
+    assert del_res.status_code == 200
+    assert client.get("/api/history").json()["sessions"] == []

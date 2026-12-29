@@ -1,0 +1,145 @@
+<p align="center">
+  <img src="docs/brand/readme-header.png" alt="سمّع (Tasmee3) — مصحف التسميع الشخصي" width="880" />
+</p>
+
+<p align="center">
+  <strong>سمّع (Tasmee3) — مصحف التسميع الشخصي: اقرأ من حفظك واحصل على تصحيح كلمة بكلمة دون إنترنت.</strong><br/>
+  <em>Offline, privacy-first Quran recitation checker: recite from memory, get word-by-word correction — no account, no cloud, your voice never leaves your device.</em>
+</p>
+
+<p align="center">
+  <a href="https://github.com/mobadawyx4/tasmee3-quran/actions/workflows/ci.yml"><img src="https://github.com/mobadawyx4/tasmee3-quran/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-6b4423.svg" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-6b4423.svg" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Offline-100%25%20Local-b48428.svg" alt="100% Offline" />
+</p>
+
+> **تنبيه مهم (Important Notice):** يفحص «سمّع» **الكلمات واحتمالات التشكيل فقط**. لا يحكم البرنامج على أحكام التجويد (كطول المد، أو الغنة، أو الإخفاء، أو الإدغام، أو المخارج)، وهو أداة مساعدة للحفظ والمراجعة وليس بديلاً عن الشيخ أو المعلم.
+>
+> **Scope Disclaimer:** Tasmee3 checks **word recall and possible diacritics (tashkeel) only**. It does **not** judge tajweed rules (madd length, ghunna, ikhfa, idgham, makharij, etc.) and is a memorization aid — not a replacement for a qualified Quran teacher.
+
+---
+
+## لقطات من التطبيق / Screenshots
+
+| الصفحة الرئيسية (Home — Light) | صفحة المصحف (Mushaf Page — Light) |
+| :---: | :---: |
+| ![الصفحة الرئيسية](docs/screenshots/home-light.png) | ![صفحة المصحف](docs/screenshots/mushaf-light.png) |
+
+| الوضع المباشر أثناء التلاوة (Live Mode — Light) | التلميح الذهبي أثناء التلاوة (Live Hint) |
+| :---: | :---: |
+| ![الوضع المباشر](docs/screenshots/live-mode-light.png) | ![التلميح في الوضع المباشر](docs/screenshots/live-hint-light.png) |
+
+| شاشة النتائج — الوضع النهاري (Results — Light) | شاشة النتائج — الوضع الليلي (Results — Dark) |
+| :---: | :---: |
+| ![شاشة النتائج - نهاري](docs/screenshots/results-light.png) | ![شاشة النتائج - ليلي](docs/screenshots/results-dark.png) |
+
+| صفحة «أخطائي» والتدريب (Mistakes & Drill) | تنبيه تشابه الآيات (Similar-Verse Slip) |
+| :---: | :---: |
+| ![صفحة أخطائي](docs/screenshots/mistakes-light.png) | ![تنبيه تشابه الآيات](docs/screenshots/similar-slip-dark.png) |
+
+---
+
+## المميزات الرئيسية (العربية)
+
+- **الوضع المباشر (Live Mode):** تتكشف الكلمات الصحيحة باللون البني الدافئ في مكانها على صفحة المصحف أثناء القراءة (مع بقاء بقية النص مخفياً مع الحفاظ على توزيع السطور وأرقام الآيات). عند الخطأ يُسطَّر بالأحمر ويصدر تنبيه صوتي هادئ مرة واحدة فقط دون إيقافك (في الوضع العادي)، مع إمكانية التلميح (**«لمّح لي»**) باللون الذهبي أو التخطي (**«تخطي»**)، ومسامحة التكرار والتصحيح الذاتي.
+- **تسميع أعمى حقيقي (Blind Transcription):** يستمع نموذج التعرف الصوتي لتلاوتك **دون أن يُعطى نص الآية مسبقاً**، حتى لا ينسخ الآية الصحيحة ويُخفي أخطاءك الحقيقية.
+- **مقارنة على طبقتين دائماً:**
+  - **الطبقة الأولى (الكلمات):** معالجة دقيقة للرسم العثماني مقابل الإملائي (مثل «الرحمن/الرحمان»، «الصلوة/الصلاة»، «يَـٰٓأَيُّهَا/يا أيها»، «فِى مَا/فِيمَا»، الهمزة المتوسطة `ـٔ`، وعلامات الوقف، والبسملة والاستعاذة)، ثم محاذاة كلمة بكلمة لتحديد الكلمات الصحيحة والناقصة أو المُبدَلة أو الزائدة.
+  - **الطبقة الثانية (التشكيل):** مقارنة حركات كل حرف للكلمات المطابقة، وعرض الفروق دائماً كـ **«احتمال خطأ في التشكيل» (أصفر متقطع)** وليس كخطأ مؤكد، عبر ثلاثة مستويات للصرامة (**خفيف** / **عادي** / **صارم**).
+- **الصدق في درجة الثقة:** الكلمات التي تقل ثقة النموذج فيها تظهر باللون الأصفر «غير متأكد — استمع مجدداً» بدلاً من تظليلها كخطأ مؤكد.
+- **أدوات مراجعة الحفظ:** اضغط على أي كلمة خاطئة للاستماع للآية الصحيحة عند الطلب، وراجع أخطاءك المتكررة في صفحة **«أخطائي»** مع وضع **«تدرّب على أخطائي»** الذي يبدأ قبل كل خطأ ببضع كلمات، مع كشف ذكي عند الانتقال إلى آية متشابهة.
+- **خصوصية كاملة وعمل محلي دون إنترنت:** لا حسابات، لا سحابة، ولا تتبّع. يُحذف التسجيل الصوتي فور انتهاء الفحص تلقائياً. بعد تحميل النموذج لمرة واحدة فقط (~78 ميجابايت، بدون أي رمز أو حساب)، يعمل البرنامج بالكامل دون إنترنت (باستثناء الاستماع الاختياري لآية عند الضغط).
+
+---
+
+## Key Features (English)
+
+- **Live Recitation Mode («الوضع المباشر»):** Streams overlapping pause-cut audio chunks (`~3–5s`, blind transcription, `~1.5s` mean CPU chunk latency) with progressive warm-brown word reveal in place while unreached words stay hidden with exact layout & ayah medallions preserved. Mistakes underline red with a single soft WebAudio beep and keep going without blocking (or lock pointer in `strict` mode); repetition and self-correction stay unpenalized; final reports reconcile chunk-boundary cuts against the RAM-only full recording before wiping audio immediately.
+- **Strictly Blind ASR:** Runs `tarteel-ai/whisper-base-ar-quran` (GGML `q8_0`, ~78 MiB via `whisper.cpp` / `pywhispercpp`) locally on CPU with `initial_prompt=""` — never leaking the expected ayah to the model.
+- **Two-Layer Comparison Engine:**
+  1. **Layer 1 (Words):** Normalizes diacritics, Quranic waqf/annotation marks, letter forms, and Uthmani vs. Imla'i spellings (`الرحمن`/`الرحمان`, `الصلوة`/`الصلاة`, `يَـٰٓأَيُّهَا`/`يا أيها`, `فِى مَا`/`فِيمَا`, medial hamza `ـٔ`, Basmala/Isti'adha handling), then runs global dynamic-programming alignment (`correct`, `missing`, `extra`, `substituted`).
+  2. **Layer 2 (Possible Diacritics):** Letter-by-letter tashkeel check on Layer-1 matched words, always reported as **possible (amber)** — never as certain red mistakes — across 3 strictness levels (`light`, `normal`, `strict`).
+- **Confidence Honesty:** Extracts per-token probabilities directly from `whisper.cpp` (`_pywhispercpp`). Low-confidence words are marked **amber ("uncertain — listen again")** rather than red mistakes.
+- **Memorization Tools:** Tap any mistake to compare expected vs. heard and play the correct single ayah on demand (`/api/listen`), gold next-word hints (**«لمّح لي»** with transparent `-0.35` deduction), local **«أخطائي»** recurring-mistakes log with **«تدرّب على أخطائي»** lead-in drill mode, and high-precision **similar-verse slip detection** across all 6,236 ayat.
+- **Verified Full Quran Text:** Bundles official Tanzil Uthmani XML v1.1 (`114` surahs, `6,236` ayat) + Juz/Page metadata and verifies integrity on every startup, failing loudly if anything is missing.
+- **Privacy First & Offline:** Audio is processed locally and deleted immediately after checking unless explicitly enabled in settings. Zero external CDNs, trackers, or accounts. Starts in clean Light Mode (cream paper + warm brown) with Dark Mode remembered on toggle.
+
+---
+
+## Installation & Quick Start
+
+### Requirements
+- Python 3.11+ (tested on Python 3.12 on Linux Mint / Ubuntu; Windows compatible)
+- Optional: `ffmpeg` (only needed if uploading MP3/WebM/OGG files; live microphone recording encodes 16 kHz mono PCM WAV directly in the browser)
+
+### Setup & Run
+```bash
+git clone https://github.com/mobadawyx4/tasmee3-quran.git
+cd tasmee3-quran
+
+python3 -m venv .venv
+source .venv/bin/activate        # On Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+python -m tasmee3
+```
+
+This starts the local server at `http://127.0.0.1:8765` and opens your browser.
+
+### First-Run Model Download (No Account or Token Needed)
+Model weights are **not** committed to this repository. On first launch, click **«تحميل النموذج»** in the top banner: Tasmee3 downloads the public ~78 MiB GGML `q8_0` conversion of `tarteel-ai/whisper-base-ar-quran` from Hugging Face with a live progress bar, verifies its SHA-256 checksum (`72194195f7d280adebec57acf2c6e01e209484322ec1cec21c275a3c0b1e3d77`), caches it locally, and runs completely offline thereafter.
+
+### Running Tests
+```bash
+pip install -r requirements-dev.txt
+pytest -v
+```
+
+---
+
+## Honest Evaluation Results
+
+All benchmarks below were measured locally and offline using `scripts/evaluate.py` with strictly blind transcription (zero expected-text prompting). Numbers are reported verbatim without rounding in our favor.
+
+### 1. Correct-Recitation False-Alarm Test (Professional Reciters — EveryAyah)
+Tested across **12 passages** (Surahs 1, 2:1–5, 2:255 Ayat al-Kursi, 93, 103, 108, 109, 110, 112, 113, 114) by **2 reciters** (Mahmoud Khalil Al-Husary & Mishary Rashid Alafasy), totaling **311 expected words**:
+
+| Metric | Measured Result |
+| :--- | :--- |
+| **Passages scoring 100.0 / 100 (0 red errors)** | **9 / 12** (including Ayat al-Kursi 50/50, Ad-Duha 40/40, Al-Fatiha Husary 29/29, Al-Kafirun 26/26) |
+| **Layer 1 red word false alarms** | **7 / 311 words (2.25 per 100 words)** |
+| **Amber uncertain flags** | **0 / 311 words (0.00 per 100 words)** |
+| **Layer 2 possible diacritic flags (normal mode)** | **2 / 311 words (0.64 per 100 words)** *(11/12 passages with 0 flags)* |
+| **Layer 2 possible diacritic flags (strict mode)** | **2 / 311 words (0.64 per 100 words)** |
+| **Mean score (normal mode)** | **97.79 / 100** |
+
+*Breakdown of the 7 Layer-1 false alarms:* 4 missing words on Alafasy Al-Fatiha 1:1–7 (Whisper skipped the rapid leading Basmala when merged with Ayah 2 in chunk 0); 2 substituted words on Husary 2:4 (`مِن قَبْلِكَ` transcribed as `مِنْكَ فَقَبْلِكَ`); 1 substituted word on Husary 103:3 (`ٱلصَّٰلِحَٰتِ` transcribed as `صَالِحَاتِ`).
+
+### 2. Deliberate-Mistake Detection Test
+
+| Benchmark | Detected | Rate | Notes |
+| :--- | :---: | :---: | :--- |
+| **Track B1 — Real Audio Spliced Mistakes (Blind ASR)** | **7 / 8** | **87.5%** | Missing ayat: 4/4 (100%); Substituted ayat: 2/2 (100%); Extra repeated ayat: 1/2 (50% — Whisper deduplicated an immediate identical repeat of `اللَّهُ الصَّمَدُ` inside a single chunk) |
+| **Track B2 — Scripted Text Mistakes (Deterministic Engine)** | **20 / 20** | **100.0%** | Missing words: 5/5; Extra words: 5/5; Substituted words: 5/5; Wrong diacritics: 5/5 |
+
+### 3. Not Measured Yet
+- **Non-professional human microphone recitations** (varied rooms, laptop microphones, background noise, varied recitation speeds): **not measured yet**.
+
+---
+
+## Project Architecture & Size Discipline
+
+- **Repository size:** ~4.8 MB (code, Tanzil XML text, local Amiri Quran font, brand SVGs, screenshots — no model weights or audio bundled).
+- **Installed size (including ~78 MiB GGML model):** ~120–145 MB.
+- See [DECISIONS.md](DECISIONS.md) for stack, model, chunking, logo, palette, and comparison design notes, [REVIEW.md](REVIEW.md) for the full end-to-end self code review audit, and [PROGRESS.md](PROGRESS.md) for gate-by-gate verification logs.
+
+---
+
+## License & Attribution
+
+- **Tasmee3 Source Code:** [MIT License](LICENSE).
+- **Quranic Text:** [Tanzil Quran Text (Uthmani, Version 1.1)](https://tanzil.net) and Tanzil Metadata (Version 1.0), Copyright (C) 2007–2026 Tanzil Project, distributed verbatim under **Creative Commons Attribution 3.0 (CC BY 3.0)**.
+- **Speech Recognition Model:** [`tarteel-ai/whisper-base-ar-quran`](https://huggingface.co/tarteel-ai/whisper-base-ar-quran) by **Tarteel AI** (**Apache License 2.0**), GGML `q8_0` conversion hosted publicly on Hugging Face and executed via [`whisper.cpp`](https://github.com/ggml-org/whisper.cpp) / [`pywhispercpp`](https://github.com/absadiki/pywhispercpp) (MIT).
+- **Quranic Font:** [Amiri Quran](https://github.com/aliftype/amiri) by Khaled Hosny / The Amiri Project Authors (**SIL Open Font License 1.1**).
+- Full attribution details are in [data/ATTRIBUTION.md](data/ATTRIBUTION.md).

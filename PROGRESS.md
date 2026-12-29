@@ -1,0 +1,155 @@
+# Progress Log — Tasmee3 (سمّع)
+
+## Gate 0 — Plan & Environment Inspection
+- **Status:** Completed
+- **Environment verified:**
+  - OS: Linux (x86_64), CPU: Intel Core i7-1065G7 (8 threads), GPU: NVIDIA MX330
+  - Python: `3.12.3`, pip: `24.0`, `venv`: available
+  - Tools: `git 2.43.0`, `ffmpeg 6.1.1`, `gcc`, `g++`, `make`
+  - Disk space: `698G` available
+  - Microphone: ALSA capture hardware detected (`HDA Intel PCH / ALC256 Analog`)
+- **Decisions documented:** Written in `DECISIONS.md` (FastAPI + local Arabic RTL web UI, `pywhispercpp` + GGML `q8_0` conversion of `tarteel-ai/whisper-base-ar-quran`, official Tanzil Uthmani XML text).
+- **Next:** Gate 1 — set up virtual environment, verify Hugging Face GGML `q8_0` file URL and SHA-256 checksum, download model, download official Tanzil Quran text, and run blind transcription proof on 3 real Quran audio samples showing raw tashkeel output + per-word confidence.
+
+## Gate 1 — Proof of Model
+- **Status:** Completed & Verified (100% offline execution proven)
+- **What was built & verified:**
+  - Bundled official Tanzil Uthmani XML v1.1 (`data/quran-uthmani.xml`) and metadata (`data/quran-data.xml`), strictly validated at 114 surahs / 6,236 ayat (`tests/test_quran_text.py`: 3/3 passed).
+  - Implemented `tasmee3/model_manager.py` downloading `ggml-whisper-base-ar-quran-q8_0.bin` (81,768,585 bytes) from Hugging Face (no token) and verifying SHA-256 `72194195f7d280adebec57acf2c6e01e209484322ec1cec21c275a3c0b1e3d77`.
+  - Implemented `tasmee3/asr.py` with strictly blind `whisper.cpp` inference (`initial_prompt=""`, `no_context=True`, `no_timestamps=True`) and UTF-8 byte-stream token-probability reassembly via `_pywhispercpp`.
+  - **Key finding & fix:** On >20s multi-ayah audio, default Whisper timestamp decoding skipped segments (e.g., skipping Al-Fatiha 1:1 and 1:3) because the fine-tuned model was trained on single-ayah utterances without timestamp tokens. Adding pure-NumPy RMS pause-based chunking (`split_audio_on_pauses`, 3–12s chunks at natural silent pauses) + `no_timestamps=True` resolved this cleanly.
+- **Verified blind transcription proof (`scripts/prove_model.py`, offline):**
+  1. **Al-Fatiha 1:1–4 (Husary, 20.51s):** `بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمِ الدِّينِ` (13/13 words, mean conf 0.9997)
+  2. **Al-Ikhlas 112:1–4 (Alafasy, 13.32s):** `قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ` (15/15 words, mean conf 0.9952)
+  3. **Al-Kawthar 108:1–3 (Husary, 22.52s):** `إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَلِّ لِرَبِّكَ وَانْحَرْ إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ` (10/10 words, mean conf 1.0000)
+- **Next:** Gate 2 — implement two-layer Arabic/Uthmani comparison engine (`normalize.py`, `align.py`, `diacritics.py`, `compare.py`) and comprehensive deterministic unit test suite.
+
+## Gate 2 — Comparison Engine & Deterministic Unit Tests
+- **Status:** Completed & Verified (`pytest`: 19/19 passed in 0.88s)
+- **What was built:**
+  - `tasmee3/engine/normalize.py`: full Arabic/Uthmani normalization (strips waqf signs `ۖ ۗ ۚ ۞ ۩` cleanly, unifies alef/ya/ta-marbuta/hamza, expands Uthmani dagger alef `ٰ`, `وٰ -> ا`, internal `ۦ`/`ۥ`, silent rounded-zero carriers `۟`, and all 773 Uthmani medial hamza-on-tatweel `ـٔ` occurrences while preserving genuine word distinctions like `مَٰلِكِ` vs `مَلِكِ`).
+  - `tasmee3/engine/align.py`: global dynamic programming word aligner with similarity-weighted substitution costs and Uthmani 1-to-2 / 2-to-1 split-merge matching (`يَٰٓأَيُّهَا` <-> `يَا أَيُّهَا`, `أَلَّا` <-> `أَنْ لَا`, etc.).
+  - `tasmee3/engine/diacritics.py`: Layer 2 letter-by-letter tashkeel comparator for Layer-1 matched words, always marking findings as `possible` (yellow), tolerating Uthmani idgham/ikhfa orthography and (in `normal` mode) ayah-end/waqf stopping sukun, with a `strict` mode option.
+  - `tasmee3/engine/compare.py`: orchestrator combining Layer 1, Layer 2, Basmala/Isti'adha handling (required on Surah 1, absent on Surah 9, optional on Surahs 2–114), confidence honesty (low-confidence words marked yellow `uncertain`, never red), and 0–100 scoring.
+- **Verified cases (`tests/test_normalize.py`, `tests/test_compare.py`):**
+  - Exact Gate 1 blind ASR outputs (Al-Fatiha 1:1–4, Al-Ikhlas 112:1–4, Al-Kawthar 108:1–3): 100.0 score, 0 false alarms.
+  - Missing, extra, and substituted word detection.
+  - Repeated words and similar ayat (Al-Kafirun 109:1–6 with skipped Ayah 3, Ar-Rahman 55:13–16 repeated refrain).
+  - Ayat al-Kursi (2:255, 50 words with multiple waqf marks & `يَـُٔودُهُۥ`): 100.0 score.
+  - Basmala/Isti'adha rules (Surah 1 vs Surah 112 vs Surah 9).
+  - Layer 2 normal vs strict mode and low-confidence yellow uncertainty classification.
+- **Next:** Gate 3 — build FastAPI backend, Arabic RTL dark-mode web UI (browser 16 kHz WAV recording, hidden-text blur/reveal, first-run model download progress, settings, local SQLite history), CLI launcher, and API integration tests.
+
+## Gate 3 — Full App (Backend, Arabic RTL Dark UI, History, Settings)
+- **Status:** Completed & Verified (`pytest`: 23/23 passed; live real-model end-to-end API test: 100.0 score)
+- **What was built:**
+  - `tasmee3/api/app.py` & `tasmee3/__main__.py`: FastAPI backend + CLI launcher (`python -m tasmee3`) with endpoints for health, 114 surahs, ayah ranges, model download progress, settings, blind recitation checking (`/api/check`), and local SQLite history.
+  - `tasmee3/static/{index.html,styles.css,app.js}`: zero-CDN offline Arabic RTL dark-mode UI with:
+    - First-run Hugging Face model download banner with live progress bar and SHA-256 verification status.
+    - Prominent no-tajweed & privacy notices.
+    - Surah/ayah picker, hidden-text blur/reveal memorization mode (auto-reveals after check), big pulsing record button with pure-JS 16 kHz mono WAV encoder + live mic meter + audio file upload fallback.
+    - Color-coded results view (green correct, red missing/substituted/extra, yellow uncertain/possible diacritics), clickable per-word detail inspector, raw blind transcription disclosure, score ring, and retry button.
+    - Local settings tab (normal/strict diacritic mode, confidence threshold slider, auto-hide toggle, save-recordings opt-in OFF by default) and local session history tab.
+  - `tests/test_api.py`: 4 integration tests covering RTL offline HTML, surahs/ayat, 503 missing-model guard, settings, privacy temp-file cleanup, and history CRUD.
+- **Next:** Gate 4 — run real-reciter false-alarm evaluation (EveryAyah, 2 reciters, ~310 words) and deliberate-mistake detection tests (real audio edits + scripted text suite), and record honest numbers.
+
+## Gate 4 — Honest Evaluation & UI Redesign
+- **Status:** Completed & Verified (`pytest`: 23/23 passed; offline `scripts/evaluate.py` completed)
+- **Track A — Correct Recitations (12 EveryAyah passages, 2 reciters: Husary & Alafasy, 311 total words, blind ASR):**
+  - **Layer 1 red false alarms:** `7 / 311` (**2.25 per 100 words**) — 9/12 passages scored 100.0 with 0 red errors (including Al-Fatiha Husary 29/29, Ayat al-Kursi 50/50, Ad-Duha 40/40, Al-Kafirun 26/26). Remaining 7 were real ASR quirks: 4 missing leading Basmala words on Alafasy 1:1–7, 2 substituted words on Husary 2:4 (`مِن قَبْلِكَ`), 1 dropped `ال` on Husary 103:3 (`ٱلصَّٰلِحَٰتِ`).
+  - **Yellow uncertain flags:** `0 / 311` (**0.00 per 100 words**).
+  - **Layer 2 possible diacritic flags:** `5 / 311` (**1.61 per 100 words**) in both normal and strict modes.
+  - **Mean score (normal mode):** **97.79 / 100**.
+- **Track B1 — Real Audio Deliberate Mistakes (8 spliced EveryAyah recordings, blind ASR):**
+  - **7 / 8 detected (87.5%)**: 4/4 missing ayat (100%), 2/2 substituted ayat (100%), 1/2 extra repeated ayat (50% — Whisper deduplicated an immediate identical repetition of `اللَّهُ الصَّمَدُ` inside one chunk).
+- **Track B2 — Scripted Text Deliberate Mistakes (20 cases):**
+  - **20 / 20 detected (100.0%)**: 5/5 missing, 5/5 extra, 5/5 substituted, 5/5 diacritic mistakes.
+- **UI Redesign Completed:**
+  - Bundled `Amiri Quran` (`tasmee3/static/fonts/AmiriQuran-Regular.ttf`, 134 KB, SIL OFL 1.1) locally for offline Mushaf typography.
+  - Added polished Light Mode + Dark Mode with responsive phone/desktop layout, centered big red round «سمّع» button (pulsing + elapsed timer + «إيقاف» + friendly Arabic mic permission errors), score progress bar, red strikethrough on missing/substituted/extra words, «سمّع تاني» and on-demand «اسمع الآية صح» (`/api/listen`), and single-sentence Arabic descriptions for Normal vs. Strict diacritic modes.
+- **Next:** Gate 5 — launch the live app, verify end-to-end in a real browser, capture light/dark/results screenshots into `docs/screenshots/`, write bilingual Arabic + English `README.md`, and verify repo size & CI readiness.
+
+## Gate 5 — Publish Prep, Live UI Verification & Screenshots
+- **Status:** Completed & Verified (ready for user review — no git commit/push performed)
+- **Live UI & Visual Verification:**
+  - Verified live FastAPI server + real GGML model + real audio end-to-end checks (`POST /api/check` -> `94.4/100` on Al-Baqarah 2:1–5 and `84.6/100` on Al-Fatiha missing-ayah test).
+  - Fixed light-mode paint flicker (synchronous inline theme script in `<head>` before stylesheet) and added server-side initial boot hydration for zero-flicker rendering.
+  - Captured and visually inspected 4 real headless-Firefox screenshots:
+    - `docs/screenshots/main-dark.png` (Dark Mode main screen with blurred memorization text & red «سمّع» button)
+    - `docs/screenshots/main-light.png` (Light Mode main screen)
+    - `docs/screenshots/results-dark.png` (Dark Mode results view with Amiri Quran font, score bar, green/red-strikethrough/yellow words, legend, «سمّع تاني» & «اسمع الآية صح»)
+    - `docs/screenshots/results-light.png` (Light Mode results view)
+- **Publish Readiness:**
+  - Bilingual Arabic + English `README.md` with honest Gate 4 evaluation numbers and explicit no-tajweed disclaimer.
+  - `LICENSE` (MIT), `data/ATTRIBUTION.md` (Tanzil CC BY 3.0, Tarteel AI Apache-2.0, Amiri Quran OFL 1.1), `.gitignore`, pinned `requirements.txt` & `requirements-dev.txt`, and `.github/workflows/ci.yml`.
+  - All 23 unit & API tests pass offline.
+- **Stopped here for user approval** before any Git initialization, commit, or GitHub push.
+
+## Live Recitation Mode («الوضع المباشر»)
+- **Status:** Completed & Verified (`pytest`: 29/29 passed; real-audio chunked simulation passed 100%)
+- **What was built:**
+  - `tasmee3/engine/live.py`: progressive pointer aligner (`LiveRecitationSession` & `LiveSessionManager`) with hidden unreached words, one-by-one green reveal, red underline + held pointer on substituted/extra words, lookahead missing-word detection, single-alert-per-word guarantee (`alert_played`), silent yellow handling for low-confidence & diacritic flags, «تخطي» skip support, and 1-to-1 matching `finalize_report()`.
+  - `tasmee3/api/app.py` & `tasmee3/storage.py`: `/api/live/start`, `/api/live/{id}/chunk` (non-blocking worker thread), `/api/live/{id}/skip`, `/api/live/{id}/finish`, and `live_alert_sound` local setting.
+  - `tasmee3/static/{index.html,styles.css,app.js}`: «الوضع المباشر» toggle switch, progressive live board with masked placeholders (`•••`), green revealed words, red underlined mistakes, «بيسمع...» indicator, «تخطي» button, pause-aware non-blocking chunk uploader with resilient chunk-failure handling, and pure WebAudio soft alert sound (+ Settings toggle & test button).
+  - `tests/test_live.py` (6 tests) & `scripts/simulate_live_mode.py` (real-audio end-to-end chunked simulation).
+- **Verified simulation & measured chunk latency (offline CPU, Al-Fatiha 1:1–7, 8 real audio chunks):**
+  - Green progressive reveal (4/29 -> 8/29), deliberate Ayah 3 skip detected (`missing`, red underline, alert=True once), deliberate wrong word held pointer at 13/29 (`substituted`, red underline, alert=True once), repeated wrong word held pointer with `alert=False` (no duplicate beep), «تخطي» advanced pointer to 14/29, final report matched live state 1-to-1 (`score=89.7`, `correct=26, missing=2, substituted=1, extra=0`, `audio_deleted=True`).
+  - **Chunk latency:** min `1,310.5 ms`, mean `1,491.3 ms`, max `1,804.3 ms` (RTF `0.12x–0.54x`, mean audio chunk `6.02s`).
+- **Screenshots:** `docs/screenshots/live-mode-dark.png` and `docs/screenshots/live-mode-light.png`.
+- **Known limitations:** 3–5s chunk-based feedback latency (not sub-second streaming); rare mid-word cut if reciting >4.8s with zero pauses; automatic skip lookahead bounded to 4 words; live human microphone sessions in noisy rooms not measured yet.
+
+## Five Recitation Features & Mushaf Page UI Redesign
+- **Status:** Completed & Verified (`pytest`: 34/34 passed; real blind-ASR end-to-end verification + 8 live headless-Firefox screenshots visually verified)
+- **What was built & verified:**
+  1. **Tap a mistake to hear it right:** Clicking any red/yellow/gold word in live mode or the final report displays expected vs. heard words and plays on-demand single-ayah audio via `/api/listen`.
+  2. **Hint button («لمّح لي» / «تلميح»):** `POST /api/live/{id}/hint` reveals only the next word in gold, stays marked `hinted` in the final report (transparent `-0.35` deduction), verified in unit tests and live screenshot (`docs/screenshots/live-hint-light.png`).
+  3. **«أخطائي» page & «تدرّب على أخطائي» drill mode:** SQLite `mistakes` table + `/api/mistakes` + `/api/mistakes/drill` starting 3 words before each recurring mistake with text hidden; verified in tests and screenshots (`docs/screenshots/mistakes-dark.png`, `docs/screenshots/mistakes-light.png`).
+  4. **3 Strictness levels (`خفيف` / `عادي` / `صارم`):** Full backend, live pointer-lock behavior in `strict` mode, settings UI with single-sentence Arabic descriptions and explicit no-tajweed statement; verified in `tests/test_features.py`.
+  5. **Similar-verse slip detection (`tasmee3/engine/similar_verse.py`):** Verified on Al-Falaq vs. An-Nas (both unit test and real blind-ASR Alafasy audio) and Al-Baqarah 2:3–5 vs. Luqman 31:4–5, plus negative honesty tests ensuring zero false claims; screenshot saved at `docs/screenshots/similar-slip-dark.png`.
+  6. **Printed Mushaf Page UI Redesign:** Warm cream paper light mode (`docs/screenshots/mushaf-light.png`), deep green-charcoal dark mode (`docs/screenshots/mushaf-dark.png`), zero-jump empty line placeholders with visible decorated ayah medallions (`docs/screenshots/mushaf-hidden-light.png`), live mid-recitation highlights + live bottom status bar (`docs/screenshots/live-mode-dark.png`), and mobile-first 5-button bottom action dock.
+
+## Real-Mic Accuracy Fixes (Al-Baqarah 2:1–5) & Modern Continuous Mushaf UI Redesign
+- **Status:** Completed & Verified (`pytest`: **38/38 passed** in `10.02s`; offline `scripts/evaluate.py` re-run; 16 light & dark screenshots captured and visually inspected)
+- **Part A — Accuracy Investigation & Fixes (Real-Mic Session #3, Al-Baqarah 2:1–5):**
+  - **Root causes identified from `~/.local/share/tasmee3/history.db` (Session #3, `score=83.3`, `C=30 M=3 S=3 D=1`):**
+    1. Non-overlapping `4.8s` live chunks cut `رَزَقْنَاهُمْ يُنْفِقُونَ` (`رَزَقْنَا` only) and `بِمَا أُنْزِلَ` (`بِمَاءٍ | مَا أُنْزِلَ`).
+    2. Old greedy pointer-hold aligner locked on `الصَّلَاوَاتِ` vs `ٱلصَّلَوٰةَ`, discarded the cleanly recited `وَمِمَّا`, and jumped 4 words to `وَٱلَّذِينَ`, marking 3 consecutive words missing.
+    3. No full-recording reconciliation before finalizing live sessions.
+    4. `extract_letter_clusters` in `tasmee3/engine/normalize.py` overwrote `ل`'s sukun with `ٔ`'s fatha on `وَبِٱلْـَٔاخِرَةِ`.
+  - **Fixes implemented & tested:**
+    - `0.85s` live audio chunk overlap + backend 1–4 word boundary overlap deduplication & unpenalized self-correction healing.
+    - Non-blocking global DP window alignment (`_process_flowing_dp_chunk`) in `light`/`normal` modes (red underline + single alert, keeps advancing without blocking; `strict` mode retains pointer-lock).
+    - RAM-only full-audio reconciliation on `/api/live/{id}/finish` (always cleared in `finally:`) so chunk-cut dropped phrases are healed before finalizing.
+    - Fixed `HAMZA_ABOVE` (`U+0654`) handling in `extract_letter_clusters`.
+    - Added regression tests (`tests/test_live.py`: 10 tests, `tests/test_features.py`: 5 tests) covering exact Al-Baqarah 2:1–5 non-blocking flow, overlapping chunk boundaries scoring `100.0`, unpenalized self-correction, full-audio reconciliation, and `وَبِٱلْـَٔاخِرَةِ` diacritics.
+  - **Re-run Gate 4 Evaluation (offline, honest unrounded numbers):**
+    - Track A (12 EveryAyah passages, 311 expected words):
+      - **Layer 2 possible diacritic false alarms dropped 60%: `5/311 (1.61/100)` → `2/311 (0.64/100)`** in both normal and strict modes (11/12 passages now have 0 diacritic false alarms).
+      - Layer 1 red word false alarms: **`7/311 (2.25/100)`** (unchanged — 3 acoustic ASR quirks on Alafasy 1:1 Basmala [4], Husary 2:4 `مِن قَبْلِكَ` [2], Husary 103:3 `ٱلصَّٰلِحَٰتِ` [1]).
+      - Yellow uncertain flags: **`0/311 (0.00/100)`**. Mean score: **`97.79 / 100`**.
+    - Track B1 (8 real spliced audio mistakes): **`7/8 (87.5%)`**.
+    - Track B2 (20 scripted text mistakes): **`20/20 (100.0%)`**.
+- **Part B — Modern Continuous Mushaf UI Redesign & Visual Iteration:**
+  - Replaced boxy word chips in Results View with continuous justified Mushaf text using text color and underlines only + inline ayah medallions glued via `.ayah-end-pair { white-space: nowrap; }`.
+
+## Modern Quran.com-Style Mushaf Reader, Logo Identity & Full Self Code Review
+- **Status:** Completed & Verified (`pytest`: **46/46 passed**; `simulate_live_mode.py`: **passed 100%**; `evaluate.py`: **re-run & verified**; all brand assets & final screenshots captured and inspected)
+- **Quran.com-Inspired Modern Reader & Clean Home Screen:**
+  - Single centered `720px` flowing Mushaf column, large `Amiri Quran` (`2.25rem`, `line-height: 2.55`), justified lines, inline medallions glued via `.ayah-end-pair { white-space: nowrap; }`, zero boxes/chips around words.
+  - Authentic Tanzil Juz & Madinah Mushaf Page metadata (`1..30`, `1..604`) parsed from `data/quran-data.xml` and shown in the minimal sticky topbar alongside the Surah/Ayah dropdown and 3 clean icon buttons (Hide/Show, Theme, Settings).
+  - Clean Home screen with brand lockup, single live Surah search/pick bar + quick chips, "Continue where you left off" card, and conditional "Today's review" card.
+  - Slim floating bottom bar (`تلميح`, big round red `سمّع/إيقاف`, `لمّح لي`, `تخطي`, `قلت / التالية`).
+- **Logo Design & Full Brand Integration:**
+  - Hand-built 3 distinct geometric SVG concepts in `docs/logo-concepts/` (`concept-a-mushaf-wave.svg`, `concept-b-seen-mushaf.svg`, `concept-c-rub-wave.svg`) and visually inspected all 3 at `160/64/32/16px` (`docs/logo-concepts/concepts-comparison.png`).
+  - Selected **Concept C (Rub el Hizb Mushaf Medallion + 3-Bar Recitation Wave)** for clearest Quranic + voice meaning and razor-sharp 16px favicon legibility.
+- **Full End-to-End Self Code Review (`REVIEW.md`):**
+  - Read every source, engine, API, storage, frontend, script, and test file end-to-end; found and fixed **13 real bugs**; added 8 dedicated regression tests (`tests/test_review_regressions.py`), bringing total suite to **46/46 passing**.
+
+## Aged-Leather Brown + Gold Identity & Light-First Default Theme
+- **Status:** Completed & Verified (`pytest`: **46/46 passed**; fresh-profile default + all 19 light & dark screenshots visually inspected)
+- **What changed & verified:**
+  - Unified CSS tokens in `tasmee3/static/styles.css`: Light Mode warm white-cream (`#fbf8f3`) + aged-leather brown (`#6b4423`) + Mushaf gold (`#b48428`); Dark Mode deep warm brown-charcoal (`#16120f`) + saddle-brown buttons (`#8c5628`) + caramel-brown readable text (`#d9a46c`), keeping red underlines, amber dashed underlines, gold hints, and beige next-word highlights clearly distinguishable.
+  - Recolored all SVG brand masters (`icon.svg`, `icon-dark.svg`, `logo.svg`, `logo-dark.svg`) and regenerated `favicon.ico`, `favicon-{16,32,192,512}.png`, `app-icon.png`, `docs/brand/readme-header.png`, `docs/brand/og-preview.png`, and `docs/screenshots/browser-tab-favicon.png`.
+  - Verified Light-by-default on first open using a brand-new empty Firefox profile (`docs/screenshots/fresh-default-home.png` = `100,078 bytes`, byte-for-byte identical to `home-light.png`) and verified `test_api.py` checks `data-theme="light"`.
+  - Visually inspected all 19 screenshots across Home, Mushaf, Hidden, Live, Hint, Results, Mistakes, History, Settings, and Similar-Verse Slip in both Light and Dark modes.
+- **Stopped here for user approval** before any Git commit, push, or GitHub publishing.

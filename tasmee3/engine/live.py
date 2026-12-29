@@ -1,0 +1,1144 @@
+"""Progressive live recitation alignment engine for Tasmee3 (الوضع المباشر).
+
+Key guarantees:
+1. Overlapping chunks are deduplicated cleanly at chunk boundaries so words
+   crossing a 3-5s cut are never lost or double-counted.
+2. In 'light' (خفيف) and 'normal' (عادي) modes, global DP window alignment
+   keeps the reciter moving: mistakes underline red + play a single alert beep
+   without blocking or stopping the pointer; correct words keep revealing green;
+   immediate repetition and self-correction remain unpenalized.
+3. In 'strict' (صارم) mode, the pointer holds on a wrong word until corrected
+   or skipped via «تخطي».
+4. Full continuous audio is held in RAM only during the session and reconciled
+   against the full blind transcription before finalizing (then immediately
+   wiped) so a phrase the user actually recited is never falsely marked missing
+   due to a live chunk cut.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from typing import Any, Optional
+
+import numpy as np
+
+from tasmee3.asr import TranscribedWord
+from tasmee3.config import AUDIO_SAMPLE_RATE, DEFAULT_UNCERTAIN_THRESHOLD
+from tasmee3.engine.align import ActualWord, _pair_matches_single, align_words
+from tasmee3.engine.compare import (
+    BASMALA_WORDS,
+    ISTIADHA_WORDS,
+    ComparisonReport,
+    WordDiff,
+    _compute_score,
+    _starts_with_phrase,
+    compare_recitation,
+)
+from tasmee3.engine.diacritics import DiacriticDiff, compare_word_diacritics
+from tasmee3.engine.normalize import (
+    ReferenceWord,
+    tokenize_plain_text,
+    tokenize_reference_ayat,
+    words_match,
+)
+from tasmee3.quran_text import Ayah
+
+
+@dataclass
+class LiveWordSlot:
+    index: int
+    ref: ReferenceWord
+    # "hidden" | "correct" | "diacritic_possible" | "uncertain" | "error" | "missing" | "hinted"
+    status: str = "hidden"
+    layer1_status: str = "pending"
+    color: str = "hidden"
+    actual: Optional[str] = None
+    confidence: Optional[float] = None
+    low_confidence: bool = False
+    diacritic_diffs: tuple[DiacriticDiff, ...] = ()
+    note_ar: Optional[str] = None
+    alert_played: bool = False
+    skipped_by_user: bool = False
+    hinted: bool = False
+
+    def to_live_dict(self, is_pointer: bool) -> dict[str, Any]:
+        revealed = self.status != "hidden"
+        return {
+            "index": self.index,
+            "surah": self.ref.surah,
+            "ayah": self.ref.ayah,
+            "word_index_in_ayah": self.ref.word_index_in_ayah,
+            "status": self.status,
+            "color": self.color,
+            "revealed": revealed,
+            "is_pointer": is_pointer,
+            "expected": self.ref.text if revealed else None,
+            "actual": self.actual,
+            "confidence": self.confidence,
+            "low_confidence": self.low_confidence,
+            "diacritic_diffs": [d.to_dict() for d in self.diacritic_diffs],
+            "note_ar": self.note_ar,
+            "red_underline": self.status in ("error", "missing"),
+            "skipped_by_user": self.skipped_by_user,
+            "hinted": self.hinted,
+        }
+
+
+@dataclass
+class ExtraWordRecord:
+    before_index: int
+    text: str
+    confidence: Optional[float]
+    low_confidence: bool
+    ayah: Optional[int]
+
+
+@dataclass
+class LiveChunkOutcome:
+    chunk_text: str
+    chunk_word_count: int
+    pointer: int
+    total_words: int
+    completed: bool
+    should_alert: bool
+    alert_reason: Optional[str]
+    can_skip: bool
+    can_hint: bool
+    words: list[dict[str, Any]]
+    extra_words: list[dict[str, Any]]
+    counts: dict[str, int]
+    latency_ms: float = 0.0
+    last_spoken_word: Optional[str] = None
+    last_confirmed_index: Optional[int] = None
+    mode: str = "normal"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "chunk_text": self.chunk_text,
+            "chunk_word_count": self.chunk_word_count,
+            "pointer": self.pointer,
+            "total_words": self.total_words,
+            "completed": self.completed,
+            "should_alert": self.should_alert,
+            "alert_reason": self.alert_reason,
+            "can_skip": self.can_skip,
+            "can_hint": self.can_hint,
+            "words": self.words,
+            "extra_words": self.extra_words,
+            "counts": self.counts,
+            "latency_ms": round(self.latency_ms, 1),
+            "last_spoken_word": self.last_spoken_word,
+            "last_confirmed_index": self.last_confirmed_index,
+            "mode": self.mode,
+        }
+
+
+class LiveRecitationSession:
+    """Stateful progressive alignment session for a single live recitation."""
+
+    def __init__(
+        self,
+        *,
+        session_id: str,
+        ayat: list[Ayah],
+        surah_name_ar: str,
+        mode: str = "normal",
+        confidence_threshold: float = DEFAULT_UNCERTAIN_THRESHOLD,
+        start_word_offset: int = 0,
+    ) -> None:
+        if mode not in ("light", "normal", "strict"):
+            raise ValueError("mode must be 'light', 'normal', or 'strict'.")
+        if not ayat:
+            raise ValueError("At least one Ayah is required.")
+
+        self.session_id = session_id
+        self.ayat = list(ayat)
+        self.surah = ayat[0].surah
+        self.surah_name_ar = surah_name_ar
+        self.start_ayah = ayat[0].ayah
+        self.end_ayah = ayat[-1].ayah
+        self.mode = mode
+        self.confidence_threshold = confidence_threshold
+        self.start_word_offset = max(0, int(start_word_offset))
+
+        all_ref_words: list[ReferenceWord] = tokenize_reference_ayat(ayat)
+        if self.start_word_offset > 0 and self.start_word_offset < len(all_ref_words):
+            self.ref_words = all_ref_words[self.start_word_offset :]
+        else:
+            self.ref_words = all_ref_words
+        self.expected_text = " ".join(w.text for w in self.ref_words)
+
+        self.slots: list[LiveWordSlot] = [
+            LiveWordSlot(index=i, ref=rw) for i, rw in enumerate(self.ref_words)
+        ]
+        self.pointer: int = 0
+        self.extra_words: list[ExtraWordRecord] = []
+        self._extra_alert_positions: set[int] = set()
+
+        self.stripped_istiadha: bool = False
+        self.leading_basmala: str = (
+            "required"
+            if (self.surah == 1 and self.start_ayah == 1 and self.start_word_offset == 0)
+            else (
+                "omitted"
+                if (
+                    self.start_ayah == 1
+                    and self.start_word_offset == 0
+                    and self.surah != 9
+                    and ayat[0].bismillah
+                )
+                else "not_applicable"
+            )
+        )
+        self._has_received_words: bool = False
+        self.last_spoken_word: Optional[str] = None
+        self.last_confirmed_index: Optional[int] = None
+        self._prev_chunk_tail: list[str] = []
+        self.raw_chunks: list[str] = []
+        # In-memory seamless full audio (strictly RAM-only, wiped on finish/cancel)
+        self.full_audio_parts: list[np.ndarray] = []
+        self.total_duration_seconds: float = 0.0
+        self.chunk_latencies_ms: list[float] = []
+        self.created_at = time.monotonic()
+        self.updated_at = self.created_at
+        self.finished: bool = False
+        self.reconciled_with_full_audio: bool = False
+        self.lock = threading.Lock()
+
+    MAX_FULL_AUDIO_SAMPLES = 5 * 60 * AUDIO_SAMPLE_RATE  # 5-minute RAM cap
+
+    def append_audio_samples(self, samples: np.ndarray, overlap_seconds: float = 0.0) -> None:
+        """Append only the non-overlapping tail of a live chunk into the RAM-only full buffer."""
+        if samples is None or len(samples) == 0:
+            return
+        skip_samples = max(0, int(round(overlap_seconds * AUDIO_SAMPLE_RATE)))
+        if skip_samples < len(samples):
+            with self.lock:
+                if self.finished:
+                    return
+                cur_total = sum(len(p) for p in self.full_audio_parts)
+                if cur_total >= self.MAX_FULL_AUDIO_SAMPLES:
+                    return
+                remaining = self.MAX_FULL_AUDIO_SAMPLES - cur_total
+                chunk = samples[skip_samples : skip_samples + remaining]
+                self.full_audio_parts.append(np.ascontiguousarray(chunk, dtype=np.float32))
+
+    def get_full_audio_and_clear(self) -> Optional[np.ndarray]:
+        """Return concatenated full audio for final reconciliation and wipe RAM buffer immediately."""
+        with self.lock:
+            if not self.full_audio_parts:
+                return None
+            full = np.concatenate(self.full_audio_parts)
+            self.full_audio_parts.clear()
+            return full
+
+    def clear_audio_buffer(self) -> None:
+        with self.lock:
+            self.full_audio_parts.clear()
+
+    def _current_counts(self) -> dict[str, int]:
+        counts = {
+            "correct": 0,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0,
+        }
+        for slot in self.slots:
+            if slot.status == "correct":
+                counts["correct"] += 1
+            elif slot.status == "diacritic_possible":
+                counts["correct"] += 1
+                counts["diacritic_possible"] += 1
+            elif slot.status == "hinted":
+                counts["hinted"] += 1
+            elif slot.status == "uncertain":
+                counts["uncertain"] += 1
+            elif slot.status == "missing":
+                counts["missing"] += 1
+            elif slot.status == "error":
+                counts["substituted"] += 1
+        for ex in self.extra_words:
+            if ex.low_confidence:
+                counts["uncertain"] += 1
+            else:
+                counts["extra"] += 1
+        return counts
+
+    def snapshot(
+        self,
+        *,
+        chunk_text: str = "",
+        chunk_word_count: int = 0,
+        should_alert: bool = False,
+        alert_reason: Optional[str] = None,
+        latency_ms: float = 0.0,
+    ) -> LiveChunkOutcome:
+        total = len(self.slots)
+        completed = self.pointer >= total
+        can_skip = not completed
+        can_hint = (not completed) and (not self.slots[self.pointer].hinted)
+        return LiveChunkOutcome(
+            chunk_text=chunk_text,
+            chunk_word_count=chunk_word_count,
+            pointer=self.pointer,
+            total_words=total,
+            completed=completed,
+            should_alert=should_alert,
+            alert_reason=alert_reason,
+            can_skip=can_skip,
+            can_hint=can_hint,
+            words=[s.to_live_dict(is_pointer=(s.index == self.pointer)) for s in self.slots],
+            extra_words=[
+                {
+                    "before_index": e.before_index,
+                    "text": e.text,
+                    "confidence": e.confidence,
+                    "low_confidence": e.low_confidence,
+                    "ayah": e.ayah,
+                }
+                for e in self.extra_words
+            ],
+            counts=self._current_counts(),
+            latency_ms=latency_ms,
+            last_spoken_word=self.last_spoken_word,
+            last_confirmed_index=self.last_confirmed_index,
+            mode=self.mode,
+        )
+
+    def set_mode(self, mode: str) -> LiveChunkOutcome:
+        if mode not in ("light", "normal", "strict"):
+            raise ValueError("mode must be 'light', 'normal', or 'strict'.")
+        with self.lock:
+            self.mode = mode
+            self.updated_at = time.monotonic()
+            return self.snapshot()
+
+    def _mark_slot_matched(
+        self,
+        slot_idx: int,
+        actual_text: str,
+        confidence: Optional[float],
+    ) -> None:
+        slot = self.slots[slot_idx]
+        low_conf = (confidence is not None) and (confidence < self.confidence_threshold)
+
+        if self.mode == "light":
+            diac_diffs: tuple[DiacriticDiff, ...] = ()
+        else:
+            diac_diffs = tuple(
+                compare_word_diacritics(
+                    slot.ref.text,
+                    actual_text,
+                    mode=self.mode,
+                    is_ayah_end=slot.ref.is_ayah_end,
+                    followed_by_waqf=slot.ref.followed_by_waqf,
+                )
+            )
+        slot.actual = actual_text
+        slot.confidence = confidence
+        slot.low_confidence = low_conf
+        slot.diacritic_diffs = diac_diffs
+        slot.skipped_by_user = False
+
+        if slot.hinted:
+            slot.status = "hinted"
+            slot.layer1_status = "hinted"
+            slot.color = "gold"
+            slot.note_ar = "تلميح — استعنت بالتلميح لهذه الكلمة"
+        elif low_conf:
+            slot.status = "uncertain"
+            slot.layer1_status = "correct"
+            slot.color = "yellow"
+            slot.note_ar = "غير متأكد — استمع مجدداً"
+        elif diac_diffs:
+            slot.status = "diacritic_possible"
+            slot.layer1_status = "correct"
+            slot.color = "yellow"
+            slot.note_ar = "احتمال خطأ في التشكيل — راجع النطق"
+        else:
+            slot.status = "correct"
+            slot.layer1_status = "correct"
+            slot.color = "green"
+            slot.note_ar = None
+        self.last_confirmed_index = slot_idx
+
+    def _deduplicate_overlap_and_self_correct(self, incoming: list[ActualWord]) -> list[ActualWord]:
+        """Deduplicate boundary words from overlapping audio chunks and forgive immediate
+        self-correction or brief 1-2 word repetition of already-recited words."""
+        if not incoming:
+            return incoming
+
+        # 1. Check exact boundary overlap against previous chunk's trailing 1..4 words
+        #    (Only strip overlap when the overlapping words correspond to already-processed text,
+        #    never stripping genuine matches for the upcoming pointer!)
+        if self._prev_chunk_tail and self.pointer > 0:
+            max_ov = min(4, len(self._prev_chunk_tail), len(incoming))
+            for k in range(max_ov, 0, -1):
+                tail_slice = self._prev_chunk_tail[-k:]
+                head_slice = incoming[:k]
+                if all(words_match(t, h.text) for t, h in zip(tail_slice, head_slice)):
+                    # Verify this head isn't actually matching the NEW expected words at pointer
+                    ptr_matches_head = (
+                        self.pointer + k <= len(self.slots)
+                        and all(
+                            words_match(self.slots[self.pointer + j].ref.text, head_slice[j].text)
+                            for j in range(k)
+                        )
+                    )
+                    if not ptr_matches_head:
+                        incoming = incoming[k:]
+                        break
+
+        if not incoming:
+            return incoming
+
+        # 2. Immediate self-correction forgiveness: if a recently-errored word right before pointer
+        #    is now recited correctly at the start of this chunk, heal it to green (unpenalized)!
+        if self.pointer > 0:
+            lookback_start = max(0, self.pointer - 3)
+            for idx in range(lookback_start, self.pointer):
+                slot = self.slots[idx]
+                if slot.status in ("error", "missing") and not slot.skipped_by_user and words_match(slot.ref.text, incoming[0].text):
+                    self._mark_slot_matched(idx, incoming[0].text, incoming[0].confidence)
+                    incoming = incoming[1:]
+                    # Also strip any immediately following already-confirmed recap words up to pointer
+                    cur = idx + 1
+                    while incoming and cur < self.pointer and words_match(self.slots[cur].ref.text, incoming[0].text):
+                        if self.slots[cur].status in ("error", "missing") and not self.slots[cur].skipped_by_user:
+                            self._mark_slot_matched(cur, incoming[0].text, incoming[0].confidence)
+                        incoming = incoming[1:]
+                        cur += 1
+                    break
+
+        if not incoming:
+            return incoming
+
+        # 3. Natural recap right before pointer (e.g. restarting an ayah up to 6 words back)
+        if self.pointer > 0 and self.pointer < len(self.slots):
+            max_back = min(6, self.pointer)
+            for back in range(max_back, 0, -1):
+                if (
+                    len(incoming) > back
+                    and all(
+                        words_match(self.slots[self.pointer - back + b].ref.text, incoming[b].text)
+                        for b in range(back)
+                    )
+                    and words_match(self.slots[self.pointer].ref.text, incoming[back].text)
+                ):
+                    incoming = incoming[back:]
+                    break
+
+        return incoming
+
+    def _process_strict_chunk(self, incoming: list[ActualWord]) -> tuple[bool, Optional[str]]:
+        """Strict mode (صارم): holds pointer on any wrong word until corrected or skipped."""
+        should_alert = False
+        alert_reason: Optional[str] = None
+        total = len(self.slots)
+        i = 0
+
+        while i < len(incoming):
+            w = incoming[i]
+            low_conf = (w.confidence is not None) and (w.confidence < self.confidence_threshold)
+
+            if self.pointer >= total:
+                self.extra_words.append(
+                    ExtraWordRecord(total, w.text, w.confidence, low_conf, self.end_ayah)
+                )
+                if not low_conf and total not in self._extra_alert_positions:
+                    self._extra_alert_positions.add(total)
+                    should_alert = True
+                    alert_reason = "extra"
+                i += 1
+                continue
+
+            cur_slot = self.slots[self.pointer]
+
+            if words_match(cur_slot.ref.text, w.text):
+                self._mark_slot_matched(self.pointer, w.text, w.confidence)
+                self.pointer += 1
+                i += 1
+                continue
+
+            if i + 1 < len(incoming) and _pair_matches_single(w.text, incoming[i + 1].text, cur_slot.ref.text):
+                confs = [c for c in (w.confidence, incoming[i + 1].confidence) if c is not None]
+                self._mark_slot_matched(self.pointer, f"{w.text} {incoming[i + 1].text}", round(min(confs), 4) if confs else None)
+                self.pointer += 1
+                i += 2
+                continue
+
+            if self.pointer + 1 < total and _pair_matches_single(
+                cur_slot.ref.text, self.slots[self.pointer + 1].ref.text, w.text
+            ):
+                self._mark_slot_matched(self.pointer, w.text, w.confidence)
+                self._mark_slot_matched(self.pointer + 1, w.text, w.confidence)
+                self.pointer += 2
+                i += 1
+                continue
+
+            if low_conf:
+                if cur_slot.status not in ("error", "hinted"):
+                    cur_slot.status = "uncertain"
+                    cur_slot.layer1_status = "substituted"
+                    cur_slot.color = "yellow"
+                    cur_slot.actual = w.text
+                    cur_slot.confidence = w.confidence
+                    cur_slot.low_confidence = True
+                    cur_slot.note_ar = "غير متأكد — استمع مجدداً"
+                i += 1
+                continue
+
+            # In strict mode, if NOT yet blocked on an error, allow skipping lookahead when user skipped a word cleanly
+            if cur_slot.status != "error":
+                max_k = min(total, self.pointer + 5)
+                skip_target: Optional[int] = None
+                for k in range(self.pointer + 1, max_k):
+                    if not words_match(self.slots[k].ref.text, w.text):
+                        continue
+                    if (
+                        (i + 1 < len(incoming) and k + 1 < total and words_match(self.slots[k + 1].ref.text, incoming[i + 1].text))
+                        or (k == self.pointer + 1 and (i == len(incoming) - 1 or k == total - 1) and (len(self.slots[k].ref.norm) >= 3 or k == total - 1))
+                    ):
+                        skip_target = k
+                        break
+                if skip_target is not None:
+                    for missed_idx in range(self.pointer, skip_target):
+                        mslot = self.slots[missed_idx]
+                        if mslot.status in ("uncertain", "hinted", "error"):
+                            continue
+                        mslot.status = "missing"
+                        mslot.layer1_status = "missing"
+                        mslot.color = "red"
+                        mslot.actual = None
+                        mslot.note_ar = "كلمة ناقصة"
+                        if not mslot.alert_played:
+                            mslot.alert_played = True
+                            should_alert = True
+                            alert_reason = "missing"
+                    self.pointer = skip_target
+                    continue
+
+            # Wrong word in strict mode: underline red, alert ONCE, and LOCK pointer!
+            if not cur_slot.hinted:
+                cur_slot.status = "error"
+                cur_slot.layer1_status = "substituted"
+                cur_slot.color = "red"
+                cur_slot.actual = w.text
+                cur_slot.confidence = w.confidence
+                cur_slot.low_confidence = False
+                cur_slot.note_ar = "كلمة مُبدَلة — أعد نطقها أو اضغط «تخطي»"
+                if not cur_slot.alert_played:
+                    cur_slot.alert_played = True
+                    should_alert = True
+                    alert_reason = "substituted"
+            i += 1
+
+        return should_alert, alert_reason
+
+    def _process_flowing_dp_chunk(self, incoming: list[ActualWord]) -> tuple[bool, Optional[str]]:
+        """Non-blocking globally-optimal DP window aligner for 'light' (خفيف) & 'normal' (عادي) modes.
+
+        Marks mistakes with red underline + single alert beep and KEEPS GOING without stopping
+        the user; reveals all matching words green immediately; preserves unreached words hidden.
+        """
+        should_alert = False
+        alert_reason: Optional[str] = None
+        total = len(self.slots)
+
+        if self.pointer >= total:
+            for w in incoming:
+                low_conf = (w.confidence is not None) and (w.confidence < self.confidence_threshold)
+                self.extra_words.append(ExtraWordRecord(total, w.text, w.confidence, low_conf, self.end_ayah))
+                if not low_conf and total not in self._extra_alert_positions:
+                    self._extra_alert_positions.add(total)
+                    should_alert = True
+                    alert_reason = "extra"
+            return should_alert, alert_reason
+
+        # Find the best prefix of ref_words[pointer : window_end] that aligns with `incoming`.
+        # We run DP on a generous lookahead window, then trim trailing unconsumed `missing` ops
+        # so words the user simply hasn't reached yet remain `hidden`!
+        window_size = min(total - self.pointer, len(incoming) + 6)
+        window_refs = self.ref_words[self.pointer : self.pointer + window_size]
+
+        # Try exact prefix lengths of window_refs from max(1, len(incoming)-2) up to window_size
+        # and choose the globally minimum-cost alignment (so we never drop words unnecessarily
+        # and never force-eat unreached words!).
+        best_ops = None
+        best_cost = 1e9
+        best_matches = -1
+
+        min_len = min(window_size, max(1, len(incoming) - 2))
+        for cand_len in range(min_len, window_size + 1):
+            sub_refs = window_refs[:cand_len]
+            ops = align_words(sub_refs, incoming)
+            # Trim trailing missing ops (words not yet reached at end of chunk)
+            while ops and ops[-1].op == "missing":
+                ops.pop()
+            if not ops:
+                continue
+            matches = sum(1 for o in ops if o.op == "match")
+            missing_n = sum(1 for o in ops if o.op == "missing")
+            subs_n = sum(1 for o in ops if o.op == "substitute")
+            extra_n = sum(1 for o in ops if o.op == "extra")
+            # Score: strongly reward matches; prefer substituting the next expected word
+            # over labeling it as a trailing extra word when alignment length is ambiguous.
+            cost = (missing_n * 1.15) + (subs_n * 1.0) + (extra_n * 1.25) - (matches * 0.35)
+            if (cost < best_cost - 1e-6) or (abs(cost - best_cost) <= 1e-6 and matches > best_matches):
+                best_cost = cost
+                best_matches = matches
+                best_ops = ops
+
+        if not best_ops:
+            return False, None
+
+        base = self.pointer
+        max_consumed_rel = -1
+        # Check if the ONLY thing at the end of the chunk is a single unresolved wrong word on
+        # the current pointer (no matches after it): hold pointer ONLY if it's a low-confidence
+        # guess or single-word wrong attempt with nothing matching after it AND user hasn't moved on.
+        # In Requirement A.3: "when I make a mistake at a word, play the alert sound, underline
+        # that word in red, and KEEP GOING — do not stop me, do not block the pointer (except in strict mode)".
+        # So in light/normal mode, we ALWAYS advance pointer past consumed words!
+        for op in best_ops:
+            exp_rel = op.expected_indices
+            act_idxs = op.actual_indices
+            act_slice = [incoming[j] for j in act_idxs]
+            act_str = " ".join(w.text for w in act_slice) if act_slice else None
+            confs = [w.confidence for w in act_slice if w.confidence is not None]
+            word_conf = round(min(confs), 4) if confs else None
+            low_conf = (word_conf is not None) and (word_conf < self.confidence_threshold)
+
+            if op.op == "match":
+                for r_i in exp_rel:
+                    self._mark_slot_matched(base + r_i, act_str or "", word_conf)
+                    max_consumed_rel = max(max_consumed_rel, r_i)
+
+            elif op.op == "missing":
+                for r_i in exp_rel:
+                    slot = self.slots[base + r_i]
+                    if slot.status in ("uncertain", "hinted", "error"):
+                        max_consumed_rel = max(max_consumed_rel, r_i)
+                        continue
+                    slot.status = "missing"
+                    slot.layer1_status = "missing"
+                    slot.color = "red"
+                    slot.actual = None
+                    slot.note_ar = "كلمة ناقصة"
+                    if not slot.alert_played:
+                        slot.alert_played = True
+                        should_alert = True
+                        alert_reason = "missing"
+                    max_consumed_rel = max(max_consumed_rel, r_i)
+
+            elif op.op == "substitute":
+                for r_i in exp_rel:
+                    slot = self.slots[base + r_i]
+                    if low_conf:
+                        if slot.status not in ("error", "hinted"):
+                            slot.status = "uncertain"
+                            slot.layer1_status = "substituted"
+                            slot.color = "yellow"
+                            slot.actual = act_str
+                            slot.confidence = word_conf
+                            slot.low_confidence = True
+                            slot.note_ar = "غير متأكد — استمع مجدداً"
+                    else:
+                        if not slot.hinted:
+                            slot.status = "error"
+                            slot.layer1_status = "substituted"
+                            slot.color = "red"
+                            slot.actual = act_str
+                            slot.confidence = word_conf
+                            slot.low_confidence = False
+                            slot.note_ar = "كلمة مُبدَلة"
+                            if not slot.alert_played:
+                                slot.alert_played = True
+                                should_alert = True
+                                alert_reason = "substituted"
+                    max_consumed_rel = max(max_consumed_rel, r_i)
+
+            elif op.op == "extra":
+                pos = base + max_consumed_rel + 1
+                self.extra_words.append(
+                    ExtraWordRecord(
+                        before_index=min(total, pos),
+                        text=act_str or "",
+                        confidence=word_conf,
+                        low_confidence=low_conf,
+                        ayah=self.slots[min(total - 1, pos)].ref.ayah if total > 0 else self.end_ayah,
+                    )
+                )
+                if not low_conf and pos not in self._extra_alert_positions:
+                    self._extra_alert_positions.add(pos)
+                    should_alert = True
+                    alert_reason = "extra"
+
+        if max_consumed_rel >= 0:
+            self.pointer = min(total, base + max_consumed_rel + 1)
+
+        return should_alert, alert_reason
+
+    def process_chunk_words(
+        self,
+        transcribed_words: list[TranscribedWord],
+        *,
+        duration_seconds: float = 0.0,
+        latency_ms: float = 0.0,
+    ) -> LiveChunkOutcome:
+        """Align a new blind-transcribed chunk progressively from the current pointer."""
+        with self.lock:
+            if self.finished:
+                return self.snapshot(latency_ms=latency_ms)
+            self.updated_at = time.monotonic()
+            self.total_duration_seconds += max(0.0, float(duration_seconds))
+            if latency_ms > 0:
+                self.chunk_latencies_ms.append(latency_ms)
+
+            incoming: list[ActualWord] = []
+            for tw in transcribed_words:
+                for part in tokenize_plain_text(tw.text):
+                    incoming.append(
+                        ActualWord(
+                            text=part,
+                            confidence=tw.confidence,
+                            min_token_prob=tw.min_token_prob,
+                        )
+                    )
+
+            chunk_text = " ".join(w.text for w in incoming)
+            if not incoming:
+                return self.snapshot(
+                    chunk_text="",
+                    chunk_word_count=0,
+                    should_alert=False,
+                    alert_reason=None,
+                    latency_ms=latency_ms,
+                )
+
+            raw_incoming_tail = [w.text for w in incoming[-4:]]
+            self.last_spoken_word = incoming[-1].text
+
+            # 1. Start-of-session Isti'adha & optional Basmala handling
+            if not self._has_received_words and self.pointer == 0 and self.start_word_offset == 0:
+                if _starts_with_phrase(incoming, ISTIADHA_WORDS):
+                    incoming = incoming[len(ISTIADHA_WORDS) :]
+                    self.stripped_istiadha = True
+                if (
+                    self.start_ayah == 1
+                    and self.surah != 1
+                    and self.surah != 9
+                    and self.ayat[0].bismillah
+                    and _starts_with_phrase(incoming, BASMALA_WORDS)
+                ):
+                    incoming = incoming[len(BASMALA_WORDS) :]
+                    self.leading_basmala = "recited"
+            self._has_received_words = True
+
+            # 2. Deduplicate overlap across chunk boundaries + forgive immediate self-correction
+            incoming = self._deduplicate_overlap_and_self_correct(incoming)
+            self._prev_chunk_tail = raw_incoming_tail
+
+            if incoming:
+                self.raw_chunks.append(" ".join(w.text for w in incoming))
+            else:
+                return self.snapshot(
+                    chunk_text=chunk_text,
+                    chunk_word_count=0,
+                    should_alert=False,
+                    alert_reason=None,
+                    latency_ms=latency_ms,
+                )
+
+            # 3. Mode-specific alignment: strict pointer-lock vs non-blocking global DP window
+            if self.mode == "strict":
+                should_alert, alert_reason = self._process_strict_chunk(incoming)
+            else:
+                should_alert, alert_reason = self._process_flowing_dp_chunk(incoming)
+
+            return self.snapshot(
+                chunk_text=chunk_text,
+                chunk_word_count=len(incoming),
+                should_alert=should_alert,
+                alert_reason=alert_reason,
+                latency_ms=latency_ms,
+            )
+
+    def has_suspicious_errors_for_reconciliation(self) -> bool:
+        """Return True if live chunking left any missing/substituted/extra words worth verifying
+        against the unbroken full recording."""
+        with self.lock:
+            c = self._current_counts()
+            return (c["missing"] + c["substituted"] + c["extra"]) > 0
+
+    def reconcile_with_full_transcription(
+        self,
+        full_transcribed_words: list[TranscribedWord],
+    ) -> None:
+        """Re-check live-chunk errors against the full continuous recording's blind transcription.
+
+        Any word marked missing/substituted/extra due to a 3-5s chunk cut that the unbroken full
+        recording clearly matched is healed cleanly, while hinted words stay marked 'hinted'.
+        """
+        if not full_transcribed_words:
+            return
+        full_rep = compare_recitation(
+            self.ayat,
+            full_transcribed_words,
+            mode=self.mode,
+            confidence_threshold=self.confidence_threshold,
+            start_word_offset=self.start_word_offset,
+        )
+        # Expand each WordDiff back onto its underlying ReferenceWord slot(s)
+        # so 2-to-1 Uthmani split-merges (e.g. أَنْ لَا <-> أَلَّا) map cleanly onto both slots!
+        expanded_expected: list[WordDiff] = []
+        for fw in full_rep.words:
+            if fw.expected is None:
+                continue
+            word_count = max(1, len(fw.expected.split()))
+            for _ in range(word_count):
+                expanded_expected.append(fw)
+        with self.lock:
+            if len(expanded_expected) != len(self.slots):
+                return
+            healed_any = False
+            for slot, fw in zip(self.slots, expanded_expected):
+                if slot.hinted or slot.skipped_by_user:
+                    # Never erase an explicit user hint or an explicitly skipped mistake
+                    continue
+                if slot.status in ("missing", "error", "hidden") and fw.status in ("correct", "diacritic_possible"):
+                    slot.actual = fw.actual
+                    slot.confidence = fw.confidence
+                    slot.low_confidence = False
+                    slot.diacritic_diffs = fw.diacritic_diffs
+                    slot.layer1_status = "correct"
+                    if fw.status == "diacritic_possible":
+                        slot.status = "diacritic_possible"
+                        slot.color = "yellow"
+                        slot.note_ar = fw.note_ar
+                    else:
+                        slot.status = "correct"
+                        slot.color = "green"
+                        slot.note_ar = None
+                    healed_any = True
+            # If full transcription had zero extra words, drop chunk-boundary spurious extras
+            if full_rep.counts["extra"] == 0 and self.extra_words:
+                self.extra_words.clear()
+                healed_any = True
+            if healed_any:
+                self.reconciled_with_full_audio = True
+                if full_rep.transcribed_text:
+                    self.raw_chunks = [full_rep.transcribed_text]
+
+    def hint_current_word(self) -> tuple[LiveChunkOutcome, Optional[dict[str, Any]]]:
+        """Reveal ONLY the next expected word in gold («لمّح لي») and hand control back to the user."""
+        with self.lock:
+            if self.finished:
+                return self.snapshot(), None
+            self.updated_at = time.monotonic()
+            hinted_info: Optional[dict[str, Any]] = None
+            if self.pointer < len(self.slots):
+                slot = self.slots[self.pointer]
+                slot.hinted = True
+                slot.status = "hinted"
+                slot.layer1_status = "hinted"
+                slot.color = "gold"
+                slot.alert_played = True
+                slot.note_ar = "تلميح — لم تُقرأ من الذاكرة"
+                hinted_info = {
+                    "index": slot.index,
+                    "surah": slot.ref.surah,
+                    "ayah": slot.ref.ayah,
+                    "text": slot.ref.text,
+                    "expected": slot.ref.text,
+                }
+            return self.snapshot(), hinted_info
+
+    def skip_current_word(self) -> LiveChunkOutcome:
+        """Advance past the current pointer word when the user clicks «تخطي»."""
+        with self.lock:
+            if self.finished:
+                return self.snapshot()
+            self.updated_at = time.monotonic()
+            if self.pointer < len(self.slots):
+                slot = self.slots[self.pointer]
+                slot.skipped_by_user = True
+                if slot.status == "hinted":
+                    slot.note_ar = "تلميح (تم التخطي)"
+                elif slot.status == "error":
+                    slot.note_ar = "كلمة مُبدَلة (تم التخطي)"
+                elif slot.status == "uncertain":
+                    slot.note_ar = "غير متأكد (تم التخطي)"
+                else:
+                    slot.status = "missing"
+                    slot.layer1_status = "missing"
+                    slot.color = "red"
+                    slot.note_ar = "كلمة ناقصة (تم التخطي)"
+                slot.alert_played = True
+                self.pointer += 1
+            return self.snapshot()
+
+    def finalize_report(self) -> ComparisonReport:
+        """Build the final ComparisonReport guaranteed to match the live session results."""
+        with self.lock:
+            self.finished = True
+            self.updated_at = time.monotonic()
+
+            extras_by_pos: dict[int, list[ExtraWordRecord]] = {}
+            for ex in self.extra_words:
+                extras_by_pos.setdefault(ex.before_index, []).append(ex)
+
+            word_diffs: list[WordDiff] = []
+            counts = {
+                "correct": 0,
+                "missing": 0,
+                "extra": 0,
+                "substituted": 0,
+                "uncertain": 0,
+                "diacritic_possible": 0,
+                "hinted": 0,
+            }
+            uncertain_mismatch = 0
+
+            def _emit_extras(pos: int) -> None:
+                nonlocal uncertain_mismatch
+                for ex in extras_by_pos.get(pos, ()):
+                    if ex.low_confidence:
+                        counts["uncertain"] += 1
+                        uncertain_mismatch += 1
+                        word_diffs.append(
+                            WordDiff(
+                                status="uncertain",
+                                layer1_status="extra",
+                                color="yellow",
+                                expected=None,
+                                actual=ex.text,
+                                surah=self.surah,
+                                ayah=ex.ayah,
+                                confidence=ex.confidence,
+                                low_confidence=True,
+                                diacritic_diffs=(),
+                                note_ar="غير متأكد (كلمة زائدة محتملة) — استمع مجدداً",
+                                word_index_in_ayah=None,
+                            )
+                        )
+                    else:
+                        counts["extra"] += 1
+                        word_diffs.append(
+                            WordDiff(
+                                status="extra",
+                                layer1_status="extra",
+                                color="red",
+                                expected=None,
+                                actual=ex.text,
+                                surah=self.surah,
+                                ayah=ex.ayah,
+                                confidence=ex.confidence,
+                                low_confidence=False,
+                                diacritic_diffs=(),
+                                note_ar="كلمة زائدة",
+                                word_index_in_ayah=None,
+                            )
+                        )
+
+            for idx, slot in enumerate(self.slots):
+                _emit_extras(idx)
+
+                if slot.status == "correct":
+                    counts["correct"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="correct",
+                            layer1_status="correct",
+                            color="green",
+                            expected=slot.ref.text,
+                            actual=slot.actual,
+                            surah=slot.ref.surah,
+                            ayah=slot.ref.ayah,
+                            confidence=slot.confidence,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar=None,
+                            word_index_in_ayah=slot.ref.word_index_in_ayah,
+                        )
+                    )
+                elif slot.status == "hinted":
+                    counts["hinted"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="hinted",
+                            layer1_status="hinted",
+                            color="gold",
+                            expected=slot.ref.text,
+                            actual=slot.actual,
+                            surah=slot.ref.surah,
+                            ayah=slot.ref.ayah,
+                            confidence=slot.confidence,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar="تلميح — لم تُقرأ من الذاكرة (-0.35)",
+                            word_index_in_ayah=slot.ref.word_index_in_ayah,
+                        )
+                    )
+                elif slot.status == "diacritic_possible":
+                    counts["correct"] += 1
+                    counts["diacritic_possible"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="diacritic_possible",
+                            layer1_status="correct",
+                            color="yellow",
+                            expected=slot.ref.text,
+                            actual=slot.actual,
+                            surah=slot.ref.surah,
+                            ayah=slot.ref.ayah,
+                            confidence=slot.confidence,
+                            low_confidence=False,
+                            diacritic_diffs=slot.diacritic_diffs,
+                            note_ar="احتمال خطأ في التشكيل — راجع النطق",
+                            word_index_in_ayah=slot.ref.word_index_in_ayah,
+                        )
+                    )
+                elif slot.status == "uncertain":
+                    counts["uncertain"] += 1
+                    if slot.layer1_status != "correct":
+                        uncertain_mismatch += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="uncertain",
+                            layer1_status=slot.layer1_status if slot.layer1_status != "pending" else "substituted",
+                            color="yellow",
+                            expected=slot.ref.text,
+                            actual=slot.actual,
+                            surah=slot.ref.surah,
+                            ayah=slot.ref.ayah,
+                            confidence=slot.confidence,
+                            low_confidence=True,
+                            diacritic_diffs=slot.diacritic_diffs,
+                            note_ar="غير متأكد — استمع مجدداً",
+                            word_index_in_ayah=slot.ref.word_index_in_ayah,
+                        )
+                    )
+                elif slot.status == "error":
+                    counts["substituted"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="substituted",
+                            layer1_status="substituted",
+                            color="red",
+                            expected=slot.ref.text,
+                            actual=slot.actual,
+                            surah=slot.ref.surah,
+                            ayah=slot.ref.ayah,
+                            confidence=slot.confidence,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar="كلمة مُبدَلة",
+                            word_index_in_ayah=slot.ref.word_index_in_ayah,
+                        )
+                    )
+                else:
+                    counts["missing"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="missing",
+                            layer1_status="missing",
+                            color="red",
+                            expected=slot.ref.text,
+                            actual=None,
+                            surah=slot.ref.surah,
+                            ayah=slot.ref.ayah,
+                            confidence=None,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar="كلمة ناقصة",
+                            word_index_in_ayah=slot.ref.word_index_in_ayah,
+                        )
+                    )
+
+            _emit_extras(len(self.slots))
+
+            score = _compute_score(
+                len(self.slots),
+                missing=counts["missing"],
+                substituted=counts["substituted"],
+                extra=counts["extra"],
+                uncertain_mismatch=uncertain_mismatch,
+                diacritic_possible=counts["diacritic_possible"],
+                mode=self.mode,
+                hinted=counts["hinted"],
+            )
+
+            return ComparisonReport(
+                surah=self.surah,
+                start_ayah=self.start_ayah,
+                end_ayah=self.end_ayah,
+                mode=self.mode,
+                confidence_threshold=self.confidence_threshold,
+                score=score,
+                total_expected_words=len(self.slots),
+                counts=counts,
+                words=tuple(word_diffs),
+                expected_text=self.expected_text,
+                transcribed_text=" ".join(self.raw_chunks).strip(),
+                stripped_istiadha=self.stripped_istiadha,
+                leading_basmala=self.leading_basmala,
+            )
+
+
+class LiveSessionManager:
+    """Thread-safe in-memory registry for active live recitation sessions."""
+
+    def __init__(self, ttl_seconds: float = 7200.0) -> None:
+        self._sessions: dict[str, LiveRecitationSession] = {}
+        self._lock = threading.Lock()
+        self._ttl = ttl_seconds
+
+    def _prune_locked(self) -> None:
+        now = time.monotonic()
+        expired = [
+            sid for sid, sess in self._sessions.items()
+            if (now - sess.updated_at) > self._ttl
+        ]
+        for sid in expired:
+            sess = self._sessions.pop(sid, None)
+            if sess is not None:
+                sess.clear_audio_buffer()
+
+    def create(
+        self,
+        *,
+        ayat: list[Ayah],
+        surah_name_ar: str,
+        mode: str = "normal",
+        confidence_threshold: float = DEFAULT_UNCERTAIN_THRESHOLD,
+        start_word_offset: int = 0,
+    ) -> LiveRecitationSession:
+        with self._lock:
+            self._prune_locked()
+            sid = uuid.uuid4().hex
+            sess = LiveRecitationSession(
+                session_id=sid,
+                ayat=ayat,
+                surah_name_ar=surah_name_ar,
+                mode=mode,
+                confidence_threshold=confidence_threshold,
+                start_word_offset=start_word_offset,
+            )
+            self._sessions[sid] = sess
+            return sess
+
+    def get(self, session_id: str) -> Optional[LiveRecitationSession]:
+        with self._lock:
+            self._prune_locked()
+            return self._sessions.get(session_id)
+
+    def pop(self, session_id: str) -> Optional[LiveRecitationSession]:
+        with self._lock:
+            return self._sessions.pop(session_id, None)

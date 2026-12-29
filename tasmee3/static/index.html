@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سمّع — مصحف التسميع</title>
+  <meta name="description" content="مصحف التسميع الشخصي — مدقق تلاوة القرآن الكريم يعمل على جهازك بالكامل دون إنترنت." />
+  <meta property="og:title" content="سمّع (Tasmee3) — مصحف التسميع الشخصي" />
+  <meta property="og:description" content="مدقق تلاوة القرآن الكريم دون إنترنت — يفحص الكلمات واحتمالات التشكيل محلياً على جهازك." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/static/brand/app-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="/static/brand/icon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png" />
+  <link rel="shortcut icon" href="/static/brand/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/static/brand/favicon-192.png" />
+  <script>
+    (function () {
+      var p = new URLSearchParams(window.location.search).get("theme");
+      var saved = null;
+      try { saved = localStorage.getItem("tasmee3_theme"); } catch (_) {}
+      var t = (p === "light" || p === "dark") ? p : (saved === "dark" ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <!-- __BOOT_DATA__ -->
+</head>
+<body>
+
+  <!-- First-Run Model Download Strip (shown only when model is not yet downloaded) -->
+  <section id="model-banner" class="model-strip hidden" aria-live="polite">
+    <div class="model-strip-inner">
+      <div class="model-strip-copy">
+        <strong id="model-banner-title">تحميل نموذج التلاوة (مرة واحدة فقط)</strong>
+        <span id="model-banner-desc">نموذج محلي بحجم ~78 ميجابايت، ثم يعمل البرنامج بالكامل دون إنترنت.</span>
+      </div>
+      <button id="btn-download-model" class="btn btn-primary btn-sm" type="button">تحميل النموذج</button>
+    </div>
+    <div id="model-progress-wrap" class="model-strip-progress hidden">
+      <div class="thin-bar-track">
+        <div id="model-progress-bar" class="thin-bar-fill" style="width: 0%"></div>
+      </div>
+      <div class="progress-meta">
+        <span id="model-progress-label">جارٍ التحميل...</span>
+        <span id="model-progress-pct">0%</span>
+      </div>
+    </div>
+    <p id="model-error-msg" class="inline-alert inline-alert-red hidden"></p>
+  </section>
+
+  <!-- ===================================================================
+       VIEW 1: CLEAN HOME SCREEN
+       =================================================================== -->
+  <section id="view-home" class="app-view">
+    <header class="home-topbar">
+      <div class="home-topbar-nav">
+        <button id="btn-home-mistakes" class="nav-pill-btn" type="button" title="أخطائي">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+          <span>أخطائي</span>
+          <span id="home-mistakes-badge" class="nav-badge hidden">0</span>
+        </button>
+        <button id="btn-home-history" class="nav-pill-btn" type="button" title="السجل">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+          <span>السجل</span>
+        </button>
+      </div>
+      <div class="home-topbar-tools">
+        <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر النهاري والليلي" title="تبديل المظهر">
+          <span class="theme-icon-slot" aria-hidden="true"></span>
+        </button>
+        <button id="btn-home-settings" class="icon-btn" type="button" aria-label="الإعدادات" title="الإعدادات">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="home-main">
+      <!-- Big Brand Lockup Hero -->
+      <div class="home-hero">
+        <div class="home-brand-lockup">
+          <img class="home-brand-icon brand-light-only" src="/static/brand/icon.svg" alt="" width="68" height="68" />
+          <img class="home-brand-icon brand-dark-only" src="/static/brand/icon-dark.svg" alt="" width="68" height="68" />
+          <h1 class="home-calligraphy">سمّع</h1>
+        </div>
+        <div class="home-ornament-rule" aria-hidden="true">
+          <span class="rule-line"></span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><polygon points="12,3 21,12 12,21 3,12"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+          <span class="rule-line"></span>
+        </div>
+        <p class="home-subtitle">مصحف التسميع الشخصي — يعمل على جهازك بالكامل دون إنترنت</p>
+      </div>
+
+      <!-- One Search / Pick Field for Surah -->
+      <div class="home-search-wrap">
+        <div class="search-field">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input
+            id="home-surah-search"
+            type="search"
+            autocomplete="off"
+            placeholder="ابحث عن سورة بالاسم أو الرقم... (مثلاً: البقرة، الكهف، ١١٢)"
+            aria-label="ابحث عن سورة"
+          />
+        </div>
+        <div id="home-surah-dropdown" class="surah-dropdown hidden" role="listbox" aria-label="قائمة السور"></div>
+
+        <!-- Calm Quick-Pick Shortcuts -->
+        <div class="quick-picks" aria-label="سور مقترحة">
+          <button type="button" class="quick-chip" data-surah="1" data-start="1" data-end="7">الفاتحة</button>
+          <button type="button" class="quick-chip" data-surah="2" data-start="1" data-end="5">البقرة ١–٥</button>
+          <button type="button" class="quick-chip" data-surah="2" data-start="255" data-end="255">آية الكرسي</button>
+          <button type="button" class="quick-chip" data-surah="93" data-start="1" data-end="11">الضحى</button>
+          <button type="button" class="quick-chip" data-surah="112" data-start="1" data-end="4">الإخلاص</button>
+        </div>
+      </div>
+
+      <!-- Home Action Cards (Continue + Today's Review) -->
+      <div class="home-cards">
+        <!-- Continue Where You Left Off -->
+        <article id="home-continue-card" class="home-card">
+          <div class="home-card-body">
+            <span class="home-card-eyebrow">تابع من حيث توقفت</span>
+            <h2 id="home-continue-title" class="home-card-surah">سورة الفاتحة</h2>
+            <p id="home-continue-meta" class="home-card-meta">الآيات ١ – ٧ • الجزء ١ • صفحة ١</p>
+          </div>
+          <button id="btn-home-continue" class="btn btn-primary" type="button">متابعة التسميع</button>
+        </article>
+
+        <!-- Today's Review (shown only when user has mistakes to review) -->
+        <article id="home-review-card" class="home-card home-card-review hidden">
+          <div class="home-card-body">
+            <span class="home-card-eyebrow eyebrow-gold">مراجعة اليوم</span>
+            <h2 id="home-review-title" class="home-card-title">كلمات تحتاج مراجعة</h2>
+            <p id="home-review-meta" class="home-card-meta"></p>
+          </div>
+          <div class="home-card-actions">
+            <button id="btn-home-drill" class="btn btn-primary" type="button">تدرّب على أخطائي</button>
+            <button id="btn-home-view-mistakes" class="btn btn-ghost" type="button">عرض القائمة</button>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <footer class="quiet-footer">
+      <p>يفحص «سمّع» الكلمات واحتمالات التشكيل فقط، ولا يحكم على أحكام التجويد (كالمد والغنة والإخفاء)، ولا يغني عن الشيخ أو المعلم.</p>
+      <p class="footer-sub">صوتك لا يغادر جهازك ويُحذف فور انتهاء الفحص • النص القرآني من <a href="https://tanzil.net" target="_blank" rel="noopener">مشروع تنزيل</a> (CC BY 3.0) • خط Amiri Quran</p>
+    </footer>
+  </section>
+
+  <!-- ===================================================================
+       VIEW 2: MUSHAF READER / RECITATION / RESULTS SCREEN
+       =================================================================== -->
+  <section id="view-reader" class="app-view hidden">
+    <!-- Minimal Sticky Top Bar (ONLY surah dropdown + page/juz + 3 icon buttons) -->
+    <header class="reader-topbar">
+      <div class="reader-topbar-inner">
+        <div class="reader-topbar-start">
+          <button id="btn-reader-home" class="icon-btn reader-brand-btn" type="button" aria-label="الرئيسية" title="الرئيسية — سمّع">
+            <img class="topbar-brand-icon brand-light-only" src="/static/brand/icon.svg" alt="سمّع" width="24" height="24" />
+            <img class="topbar-brand-icon brand-dark-only" src="/static/brand/icon-dark.svg" alt="سمّع" width="24" height="24" />
+          </button>
+
+          <button id="btn-surah-trigger" class="surah-trigger" type="button" aria-expanded="false" aria-controls="range-popover">
+            <span id="topbar-surah-name" class="surah-trigger-title">سورة الفاتحة</span>
+            <span id="topbar-ayah-range" class="surah-trigger-range">١–٧</span>
+            <svg class="surah-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+
+          <span id="topbar-juz-page" class="reader-meta-info">الجزء ١ • صفحة ١</span>
+        </div>
+
+        <div class="reader-topbar-end">
+          <button id="btn-toggle-hide" class="icon-btn" type="button" aria-label="إخفاء أو إظهار النص" title="إخفاء / إظهار النص">
+            <span id="hide-icon-slot" aria-hidden="true"></span>
+          </button>
+          <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر النهاري والليلي" title="تبديل المظهر">
+            <span class="theme-icon-slot" aria-hidden="true"></span>
+          </button>
+          <button id="btn-reader-settings" class="icon-btn" type="button" aria-label="الإعدادات" title="الإعدادات">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Floating Surah / Ayah Range Popover -->
+      <div id="range-popover" class="range-popover hidden" role="dialog" aria-label="تحديد السورة والآيات">
+        <div class="popover-grid">
+          <div class="field field-surah">
+            <label for="surah-select">السورة</label>
+            <select id="surah-select" aria-label="اختر السورة"></select>
+          </div>
+          <div class="field">
+            <label for="start-ayah">من الآية</label>
+            <select id="start-ayah" aria-label="من الآية"></select>
+          </div>
+          <div class="field">
+            <label for="end-ayah">إلى الآية</label>
+            <select id="end-ayah" aria-label="إلى الآية"></select>
+          </div>
+        </div>
+        <div class="popover-footer">
+          <label class="inline-switch" for="live-mode-toggle">
+            <input id="live-mode-toggle" type="checkbox" checked />
+            <span>الوضع المباشر (متابعة الكلمات أثناء القراءة)</span>
+          </label>
+          <button id="btn-close-popover" class="btn btn-primary btn-sm" type="button">تم</button>
+        </div>
+        <p id="basmala-hint" class="popover-note hidden"></p>
+      </div>
+    </header>
+
+    <!-- Single Centered Reading Column (max-width: 720px, directly on warm paper) -->
+    <main class="reader-column mushaf-page">
+      <!-- Drill Banner («تدرّب على أخطائي») -->
+      <div id="drill-banner" class="drill-strip hidden" aria-live="polite">
+        <div>
+          <strong id="drill-title">التدريب على أخطائي</strong>
+          <span id="drill-subtitle" class="drill-sub"></span>
+          <p id="drill-cue" class="drill-cue hidden"></p>
+        </div>
+        <div class="drill-actions">
+          <button id="btn-drill-next" class="btn btn-primary btn-sm" type="button">الخطأ التالي</button>
+          <button id="btn-drill-exit" class="btn btn-ghost btn-sm" type="button">إنهاء</button>
+        </div>
+      </div>
+
+      <!-- READING & LIVE MODE SURFACE (No cards, no boxes — pure flowing Mushaf column) -->
+      <div id="reader-surface">
+        <header class="mushaf-chapter-head">
+          <div class="chapter-ornament" aria-hidden="true">
+            <span class="orn-line"></span>
+            <h2 id="selected-range-title" class="chapter-title">سورة الفاتحة</h2>
+            <span class="orn-line"></span>
+          </div>
+          <div id="mushaf-basmala" class="mushaf-basmala quran-text hidden">
+            بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
+          </div>
+        </header>
+
+        <!-- Continuous Flowing Justified Quranic Text -->
+        <div id="mushaf-text-flow" class="mushaf-flow quran-text" aria-label="نص الآيات"></div>
+
+        <!-- Inline Tap-a-Mistake Inspector & On-Demand Ayah Player (Live Mode) -->
+        <div id="live-word-detail-box" class="word-detail-bar hidden"></div>
+
+        <!-- Subtle Inline Alerts -->
+        <div id="live-hint-line" class="reader-caption hidden"></div>
+        <div id="live-chunk-warning" class="inline-alert inline-alert-amber hidden" role="status"></div>
+        <div id="mic-error-banner" class="inline-alert inline-alert-red hidden" role="alert"></div>
+      </div>
+
+      <!-- RESULTS SURFACE (Same flowing Mushaf language — replaces reader text cleanly) -->
+      <div id="results-section" class="results-surface hidden" aria-live="polite">
+        <!-- Minimal Score & Segmented Counters Strip Above the Text -->
+        <div class="results-header">
+          <div class="results-head-row">
+            <div>
+              <h2 id="results-title" class="results-heading">نتيجة التسميع</h2>
+              <p id="results-subtitle" class="results-sub"></p>
+            </div>
+            <div class="score-display">
+              <span id="score-value" class="score-num">100</span>
+              <span class="score-denom">/ 100</span>
+            </div>
+          </div>
+
+          <div class="thin-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="score-bar-aria">
+            <div id="score-bar-fill" class="thin-bar-fill" style="width: 100%"></div>
+          </div>
+
+          <div class="stats-strip" id="stats-grid"></div>
+        </div>
+
+        <!-- Similar-Verse Slip Notice (clean, calm, side-by-side underlined words) -->
+        <div id="similar-slip-card" class="similar-slip-panel hidden">
+          <div class="slip-head">
+            <span class="slip-tag">تنبيه تشابه آيات</span>
+            <p id="slip-notice-text" class="slip-notice"></p>
+          </div>
+          <div class="slip-grid">
+            <div class="slip-col">
+              <h3 id="slip-expected-title">الآية المطلوبة</h3>
+              <div id="slip-expected-words" class="quran-text slip-words"></div>
+            </div>
+            <div class="slip-col">
+              <h3 id="slip-matched-title">الآية المتشابهة التي قرأتها</h3>
+              <div id="slip-matched-words" class="quran-text slip-words"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Same Continuous Flowing Mushaf Text with States Applied -->
+        <div id="word-diff-flow" class="mushaf-flow quran-text" aria-label="نتيجة التلاوة على نص المصحف"></div>
+
+        <!-- Tap-a-Mistake Detail Bar -->
+        <div id="word-detail-box" class="word-detail-bar hidden"></div>
+
+        <!-- Whisper-Minimal Color Legend -->
+        <div class="legend" aria-label="دليل الألوان">
+          <span class="legend-item"><i class="lg-dot lg-green"></i> صحيح</span>
+          <span class="legend-item"><i class="lg-line lg-red"></i> خطأ أو نقص (اضغط للاستماع)</span>
+          <span class="legend-item"><i class="lg-line lg-amber"></i> غير متأكد أو تشكيل محتمل</span>
+          <span class="legend-item"><i class="lg-dot lg-gold"></i> تلميح</span>
+        </div>
+
+        <!-- Simple Mistake Notes List Below the Text -->
+        <div id="notes-panel" class="notes-section hidden">
+          <h3>ملاحظات المراجعة</h3>
+          <ul id="notes-list" class="notes-list"></ul>
+        </div>
+
+        <!-- Primary + Ghost Action Buttons -->
+        <div class="results-actions">
+          <button id="btn-retry" class="btn btn-primary btn-lg" type="button">سمّع تاني</button>
+          <button id="btn-listen" class="btn btn-ghost btn-lg" type="button">اسمع الآية صح</button>
+        </div>
+
+        <!-- On-Demand Ayah Audio Player -->
+        <div id="listen-box" class="listen-bar hidden">
+          <div class="listen-head">
+            <span id="listen-status">تلاوة الشيخ محمود خليل الحصري</span>
+            <button id="btn-stop-listen" class="icon-btn-xs" type="button" aria-label="إغلاق المشغل">✕</button>
+          </div>
+          <audio id="ayah-audio-player" controls preload="none"></audio>
+          <p id="listen-error" class="inline-alert inline-alert-red hidden"></p>
+        </div>
+
+        <!-- Collapsible Raw Blind Transcription -->
+        <details class="raw-details">
+          <summary>عرض ما سمعه النموذج بدون تلقين</summary>
+          <p id="raw-transcription-text" class="quran-text raw-text"></p>
+          <p id="privacy-confirmation" class="privacy-note"></p>
+        </details>
+      </div>
+
+      <footer class="quiet-footer reader-footer">
+        <p>يفحص «سمّع» الكلمات واحتمالات التشكيل فقط، ولا يحكم على أحكام التجويد، ولا يغني عن الشيخ أو المعلم.</p>
+      </footer>
+    </main>
+
+    <!-- SLIM FLOATING BOTTOM BAR (Idle & Active Live Mode — Stays Out of the Way) -->
+    <div id="reader-bottom-dock" class="slim-bottom-bar">
+      <!-- Idle State -->
+      <div id="dock-idle-row" class="slim-bar-row">
+        <button id="btn-dock-hint" class="slim-action-btn" type="button" title="تلميح الكلمة التالية">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+          <span>تلميح</span>
+        </button>
+
+        <button id="btn-record" class="round-record-btn" type="button" aria-label="ابدأ التسميع">
+          <span class="rec-dot" aria-hidden="true"></span>
+          <span id="record-btn-label" class="rec-label">سمّع</span>
+        </button>
+
+        <label for="audio-file-input" class="slim-action-btn" title="فحص ملف صوتي من جهازك">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>ملف</span>
+        </label>
+        <input id="audio-file-input" type="file" accept="audio/*" class="sr-only" />
+      </div>
+
+      <!-- Active Live / Recording State -->
+      <div id="dock-live-row" class="slim-live-wrap hidden" aria-live="polite">
+        <div class="live-status-line">
+          <span class="live-pulse-indicator" aria-hidden="true"><i class="live-dot"></i></span>
+          <span class="live-kv"><small>قلت:</small> <strong id="live-said-word" class="quran-inline">—</strong></span>
+          <span class="live-sep" aria-hidden="true">•</span>
+          <span class="live-kv"><small>التالية:</small> <strong id="live-next-word" class="quran-inline">—</strong></span>
+          <span id="record-timer" class="live-timer">00:00</span>
+        </div>
+
+        <div class="live-controls-row">
+          <div class="live-controls-group">
+            <button id="btn-live-hint" class="slim-pill-btn pill-gold" type="button">
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+              <span>لمّح لي</span>
+            </button>
+            <button id="btn-live-skip" class="slim-pill-btn pill-red hidden" type="button">تخطي</button>
+          </div>
+
+          <button id="btn-live-stop" class="round-record-btn is-recording" type="button" aria-label="إيقاف وعرض النتيجة">
+            <span class="stop-sq" aria-hidden="true"></span>
+            <span class="rec-label">إيقاف</span>
+          </button>
+
+          <div class="live-controls-group">
+            <button id="btn-live-sound-toggle" class="icon-btn-sm active" type="button" aria-label="تنبيه الصوت" title="تنبيه الصوت"></button>
+            <button id="btn-live-close" class="icon-btn-sm" type="button" aria-label="إغلاق الجلسة" title="إلغاء">✕</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================
+       VIEW 3: MISTAKES («أخطائي»)
+       =================================================================== -->
+  <section id="view-mistakes" class="app-view hidden" aria-label="أخطائي">
+    <header class="subpage-topbar">
+      <div class="subpage-topbar-inner">
+        <button class="back-link-btn btn-back-prev" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <span>العودة</span>
+        </button>
+        <h2 class="subpage-title">أخطائي</h2>
+        <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
+          <span class="theme-icon-slot" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+
+    <main class="subpage-column">
+      <div class="subpage-head-row">
+        <p class="subpage-desc">الكلمات التي أخطأت فيها أو استعنت بتلميح لها مجمّعة حسب السورة والآية على جهازك فقط.</p>
+        <div class="subpage-actions">
+          <button id="btn-drill-mistakes" class="btn btn-primary btn-sm" type="button">تدرّب على أخطائي</button>
+          <button id="btn-clear-mistakes" class="btn btn-ghost-danger btn-sm" type="button">مسح</button>
+        </div>
+      </div>
+      <div id="mistakes-summary" class="stats-strip hidden"></div>
+      <div id="mistakes-list" class="subpage-list"></div>
+    </main>
+  </section>
+
+  <!-- ===================================================================
+       VIEW 4: HISTORY («السجل»)
+       =================================================================== -->
+  <section id="view-history" class="app-view hidden" aria-label="سجل التسميع">
+    <header class="subpage-topbar">
+      <div class="subpage-topbar-inner">
+        <button class="back-link-btn btn-back-prev" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <span>العودة</span>
+        </button>
+        <h2 class="subpage-title">سجل التسميع</h2>
+        <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
+          <span class="theme-icon-slot" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+
+    <main class="subpage-column">
+      <div class="subpage-head-row">
+        <p class="subpage-desc">محاولاتك السابقة محفوظة محلياً على جهازك فقط.</p>
+        <button id="btn-clear-history" class="btn btn-ghost-danger btn-sm" type="button">مسح السجل</button>
+      </div>
+      <div id="history-list" class="subpage-list"></div>
+    </main>
+  </section>
+
+  <!-- ===================================================================
+       VIEW 5: SETTINGS («الإعدادات»)
+       =================================================================== -->
+  <section id="view-settings" class="app-view hidden" aria-label="الإعدادات">
+    <header class="subpage-topbar">
+      <div class="subpage-topbar-inner">
+        <button class="back-link-btn btn-back-prev" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <span>العودة</span>
+        </button>
+        <h2 class="subpage-title">الإعدادات</h2>
+        <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
+          <span class="theme-icon-slot" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+
+    <main class="subpage-column">
+      <div class="settings-panel">
+        <div class="setting-block">
+          <label class="setting-title">مستوى صرامة التصحيح</label>
+          <div class="mode-cards" role="radiogroup" aria-label="مستوى صرامة التصحيح">
+            <label class="mode-option">
+              <input type="radio" name="setting-mode" value="light" />
+              <div>
+                <strong>خفيف</strong>
+                <p>يفحص الكلمات الخاطئة والناقصة والزائدة فقط دون تنبيهات التشكيل.</p>
+              </div>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="setting-mode" value="normal" checked />
+              <div>
+                <strong>عادي (موصى به)</strong>
+                <p>يفحص الكلمات ويضيف تنبيهات التشكيل المحتملة بالأصفر ويستمر دون إيقافك في الوضع المباشر.</p>
+              </div>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="setting-mode" value="strict" />
+              <div>
+                <strong>صارم</strong>
+                <p>يفحص الكلمات والتشكيل بدقة، ويُوقف المؤشر عند الكلمة الخاطئة في الوضع المباشر حتى تصحّحها أو تضغط «تخطي».</p>
+              </div>
+            </label>
+          </div>
+          <p class="setting-note">لا يحكم أي مستوى من هذه المستويات على أحكام التجويد (كالمد والغنة والإخفاء).</p>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="setting-threshold" class="setting-title">حد الثقة للكلمات غير المؤكدة (<span id="threshold-display">55%</span>)</label>
+            <p class="setting-note">الكلمات الأقل ثقة من هذا الحد تظهر بخط أصفر «غير متأكد» بدلاً من الأحمر.</p>
+          </div>
+          <input id="setting-threshold" type="range" min="0.35" max="0.85" step="0.05" value="0.55" />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="setting-hide-text" class="setting-title">إخفاء النص تلقائياً لاختبار الحفظ</label>
+            <p class="setting-note">تختفي الكلمات مع بقاء توزيع السطور وأرقام الآيات في مكانها وتظهر أثناء التلاوة.</p>
+          </div>
+          <input id="setting-hide-text" type="checkbox" checked />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="setting-live-sound" class="setting-title">تنبيه صوتي عند الخطأ في الوضع المباشر</label>
+            <p class="setting-note">نغمة قصيرة هادئة تُشغَّل مرة واحدة فقط عند اكتشاف كلمة خاطئة أو ناقصة.</p>
+          </div>
+          <div class="setting-controls">
+            <button id="btn-test-sound" class="btn btn-ghost btn-sm" type="button">تجربة</button>
+            <input id="setting-live-sound" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="setting-save-audio" class="setting-title">حفظ التسجيلات الصوتية على الجهاز</label>
+            <p class="setting-note">معطّل افتراضياً لحماية خصوصيتك؛ يُحذف صوتك فور انتهاء الفحص.</p>
+          </div>
+          <input id="setting-save-audio" type="checkbox" />
+        </div>
+
+        <div class="settings-footer">
+          <button id="btn-save-settings" class="btn btn-primary" type="button">حفظ الإعدادات</button>
+          <span id="settings-saved-msg" class="saved-msg hidden">تم الحفظ</span>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

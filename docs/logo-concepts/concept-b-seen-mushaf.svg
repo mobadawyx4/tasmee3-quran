@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Concept B: Geometric Arabic س (Seen) — Sound-Wave Teeth Flowing into Open Bowl -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#f7f3ea"/>
+
+  <!-- Authentic RTL Arabic س: three rhythmic wave teeth on right, graceful deep bowl on left -->
+  <path d="M104 44 V60 C104 68 98 73 91 73 C84 73 79 68 79 60 V36 V60 C79 68 74 73 67 73 C60 73 55 68 55 60 V48 V72 C55 90 45 100 33 100 C22 100 16 91 16 78 C16 71 18 65 22 61"
+        stroke="#1b6b47" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Warm gold diamond ornament above the tall center sound-wave tooth -->
+  <polygon points="79,16 86,23 79,30 72,23" fill="#b8892a"/>
+
+  <!-- Delicate gold accent arc cradling beneath the bowl -->
+  <path d="M26 109 C48 115 80 112 100 100" stroke="#b8892a" stroke-width="4.5" stroke-linecap="round" opacity="0.85"/>
+</svg>

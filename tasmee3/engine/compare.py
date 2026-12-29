@@ -1,0 +1,425 @@
+"""Orchestrator combining Layer 1 (words), Layer 2 (possible diacritics),
+Basmala/Isti'adha handling, per-word confidence honesty, and 0-100 scoring."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Optional
+
+from tasmee3.asr import TranscribedWord
+from tasmee3.config import DEFAULT_UNCERTAIN_THRESHOLD
+from tasmee3.engine.align import ActualWord, align_words
+from tasmee3.engine.diacritics import DiacriticDiff, compare_word_diacritics
+from tasmee3.engine.normalize import (
+    ReferenceWord,
+    tokenize_plain_text,
+    tokenize_reference_ayat,
+    words_match,
+)
+from tasmee3.quran_text import Ayah
+
+ISTIADHA_WORDS = ("أعوذ", "بالله", "من", "الشيطان", "الرجيم")
+BASMALA_WORDS = ("بسم", "الله", "الرحمن", "الرحيم")
+
+
+@dataclass(frozen=True)
+class WordDiff:
+    """Single word entry in the comparison report."""
+
+    status: str  # "correct" | "missing" | "extra" | "substituted" | "uncertain" | "diacritic_possible" | "hinted"
+    layer1_status: str  # "correct" | "missing" | "extra" | "substituted" | "hinted"
+    color: str  # "green" | "red" | "yellow" | "gold"
+    expected: Optional[str]
+    actual: Optional[str]
+    surah: Optional[int]
+    ayah: Optional[int]
+    confidence: Optional[float]
+    low_confidence: bool
+    diacritic_diffs: tuple[DiacriticDiff, ...]
+    note_ar: Optional[str] = None
+    word_index_in_ayah: Optional[int] = None
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        data["diacritic_diffs"] = [d.to_dict() for d in self.diacritic_diffs]
+        return data
+
+
+@dataclass(frozen=True)
+class ComparisonReport:
+    surah: int
+    start_ayah: int
+    end_ayah: int
+    mode: str
+    confidence_threshold: float
+    score: float
+    total_expected_words: int
+    counts: dict[str, int]
+    words: tuple[WordDiff, ...]
+    expected_text: str
+    transcribed_text: str
+    stripped_istiadha: bool = False
+    leading_basmala: str = "not_applicable"  # "not_applicable" | "recited" | "omitted" | "required"
+    similar_verse_slip: Optional[dict] = None
+    hint_penalty_per_word: float = 0.35
+
+    def to_dict(self) -> dict:
+        return {
+            "surah": self.surah,
+            "start_ayah": self.start_ayah,
+            "end_ayah": self.end_ayah,
+            "mode": self.mode,
+            "confidence_threshold": self.confidence_threshold,
+            "score": self.score,
+            "total_expected_words": self.total_expected_words,
+            "counts": dict(self.counts),
+            "words": [w.to_dict() for w in self.words],
+            "expected_text": self.expected_text,
+            "transcribed_text": self.transcribed_text,
+            "stripped_istiadha": self.stripped_istiadha,
+            "leading_basmala": self.leading_basmala,
+            "similar_verse_slip": self.similar_verse_slip,
+            "hint_penalty_per_word": self.hint_penalty_per_word,
+        }
+
+
+def _starts_with_phrase(actual_words: list[ActualWord], phrase: tuple[str, ...]) -> bool:
+    if len(actual_words) < len(phrase):
+        return False
+    return all(
+        words_match(expected_tok, actual_words[idx].text)
+        for idx, expected_tok in enumerate(phrase)
+    )
+
+
+def _compute_score(
+    total_expected: int,
+    *,
+    missing: int,
+    substituted: int,
+    extra: int,
+    uncertain_mismatch: int,
+    diacritic_possible: int,
+    mode: str,
+    hinted: int = 0,
+) -> float:
+    if total_expected <= 0:
+        return 100.0 if extra == 0 else 0.0
+
+    # Layer 1 deterministic penalty + transparent slight penalty for hinted words (0.35 each)
+    penalty = (
+        (missing * 1.0)
+        + (substituted * 1.0)
+        + (extra * 0.5)
+        + (uncertain_mismatch * 0.35)
+        + (hinted * 0.35)
+    )
+    # Layer 2: in light/normal mode, diacritics do not deduct from score;
+    # in strict mode, small capped advisory weight (max 15 points total)
+    if mode == "strict" and diacritic_possible > 0:
+        diac_penalty = min(diacritic_possible * 0.15, total_expected * 0.15)
+        penalty += diac_penalty
+
+    raw = 100.0 * (1.0 - (penalty / float(total_expected)))
+    return round(max(0.0, min(100.0, raw)), 1)
+
+
+def compare_recitation(
+    ayat: list[Ayah],
+    transcribed_words: Optional[list[TranscribedWord]] = None,
+    *,
+    transcribed_text: Optional[str] = None,
+    mode: str = "normal",
+    confidence_threshold: float = DEFAULT_UNCERTAIN_THRESHOLD,
+    start_word_offset: int = 0,
+) -> ComparisonReport:
+    """Compare expected Tanzil ayat against blind ASR output (or plain text for testing).
+
+    Strictness levels:
+    - 'light' (خفيف): Layer 1 word errors only (no diacritic flags).
+    - 'normal' (عادي): Layer 1 words + Layer 2 pause-tolerant possible diacritic flags.
+    - 'strict' (صارم): Layer 1 words + Layer 2 strict possible diacritic flags.
+    """
+    if mode not in ("light", "normal", "strict"):
+        raise ValueError("mode must be 'light', 'normal', or 'strict'.")
+    if not ayat:
+        raise ValueError("At least one expected Ayah is required.")
+
+    surah_num = ayat[0].surah
+    start_ayah = ayat[0].ayah
+    end_ayah = ayat[-1].ayah
+
+    ref_words: list[ReferenceWord] = tokenize_reference_ayat(ayat)
+    if start_word_offset > 0 and start_word_offset < len(ref_words):
+        ref_words = ref_words[start_word_offset:]
+    expected_text = " ".join(w.text for w in ref_words)
+
+    actual_words: list[ActualWord] = []
+    if transcribed_words is not None:
+        for tw in transcribed_words:
+            # Split multi-word tokens defensively if needed
+            parts = tokenize_plain_text(tw.text)
+            for part in parts:
+                actual_words.append(
+                    ActualWord(
+                        text=part,
+                        confidence=tw.confidence,
+                        min_token_prob=tw.min_token_prob,
+                    )
+                )
+        raw_transcribed = " ".join(w.text for w in actual_words)
+    elif transcribed_text is not None:
+        for tok in tokenize_plain_text(transcribed_text):
+            actual_words.append(ActualWord(text=tok, confidence=None, min_token_prob=None))
+        raw_transcribed = transcribed_text.strip()
+    else:
+        raw_transcribed = ""
+
+    # 1. Gracefully strip optional leading Isti'adha (أعوذ بالله من الشيطان الرجيم)
+    stripped_istiadha = False
+    if _starts_with_phrase(actual_words, ISTIADHA_WORDS):
+        actual_words = actual_words[len(ISTIADHA_WORDS) :]
+        stripped_istiadha = True
+
+    # 2. Basmala handling at surah starts:
+    #    - Surah 1 (Al-Fatiha), Ayah 1: Basmala IS Ayah 1 -> required, never strip.
+    #    - Surah 9 (At-Tawbah): No Basmala -> not applicable.
+    #    - Surahs 2..114 (except 9), starting at Ayah 1: Basmala is optional;
+    #      if recited at the start, strip it so it is not penalized as 4 extra words.
+    leading_basmala = "not_applicable"
+    if surah_num == 1 and start_ayah == 1:
+        leading_basmala = "required"
+    elif start_ayah == 1 and surah_num != 9 and ayat[0].bismillah:
+        if _starts_with_phrase(actual_words, BASMALA_WORDS):
+            actual_words = actual_words[len(BASMALA_WORDS) :]
+            leading_basmala = "recited"
+        else:
+            leading_basmala = "omitted"
+
+    # 3. Layer 1: Global word alignment
+    ops = align_words(ref_words, actual_words)
+
+    word_diffs: list[WordDiff] = []
+    counts = {
+        "correct": 0,
+        "missing": 0,
+        "extra": 0,
+        "substituted": 0,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "hinted": 0,
+    }
+    uncertain_mismatch_count = 0
+
+    for op in ops:
+        exp_slice = [ref_words[idx] for idx in op.expected_indices]
+        act_slice = [actual_words[idx] for idx in op.actual_indices]
+
+        exp_str = " ".join(w.text for w in exp_slice) if exp_slice else None
+        act_str = " ".join(w.text for w in act_slice) if act_slice else None
+
+        surah_ref = exp_slice[0].surah if exp_slice else surah_num
+        ayah_ref = exp_slice[0].ayah if exp_slice else None
+        w_in_ayah = exp_slice[0].word_index_in_ayah if exp_slice else None
+
+        confs = [w.confidence for w in act_slice if w.confidence is not None]
+        word_conf = round(min(confs), 4) if confs else None
+        low_conf = (word_conf is not None) and (word_conf < confidence_threshold)
+
+        if op.op == "match":
+            # Layer 2: compare diacritics letter by letter on matched words
+            # In 'light' mode (خفيف), skip diacritic flagging entirely.
+            is_end = exp_slice[-1].is_ayah_end
+            after_waqf = exp_slice[-1].followed_by_waqf
+            if mode == "light":
+                diac_diffs: tuple[DiacriticDiff, ...] = ()
+            else:
+                diac_diffs = tuple(
+                    compare_word_diacritics(
+                        exp_str or "",
+                        act_str or "",
+                        mode=mode,
+                        is_ayah_end=is_end,
+                        followed_by_waqf=after_waqf,
+                    )
+                )
+
+            exp_count = max(1, len(exp_slice))
+            if low_conf:
+                counts["uncertain"] += exp_count
+                word_diffs.append(
+                    WordDiff(
+                        status="uncertain",
+                        layer1_status="correct",
+                        color="yellow",
+                        expected=exp_str,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=True,
+                        diacritic_diffs=diac_diffs,
+                        note_ar="غير متأكد — استمع مجدداً",
+                        word_index_in_ayah=w_in_ayah,
+                    )
+                )
+            elif diac_diffs:
+                counts["correct"] += exp_count
+                counts["diacritic_possible"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="diacritic_possible",
+                        layer1_status="correct",
+                        color="yellow",
+                        expected=exp_str,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=False,
+                        diacritic_diffs=diac_diffs,
+                        note_ar="احتمال خطأ في التشكيل — راجع النطق",
+                        word_index_in_ayah=w_in_ayah,
+                    )
+                )
+            else:
+                counts["correct"] += exp_count
+                word_diffs.append(
+                    WordDiff(
+                        status="correct",
+                        layer1_status="correct",
+                        color="green",
+                        expected=exp_str,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar=None,
+                        word_index_in_ayah=w_in_ayah,
+                    )
+                )
+
+        elif op.op == "missing":
+            counts["missing"] += 1
+            word_diffs.append(
+                WordDiff(
+                    status="missing",
+                    layer1_status="missing",
+                    color="red",
+                    expected=exp_str,
+                    actual=None,
+                    surah=surah_ref,
+                    ayah=ayah_ref,
+                    confidence=None,
+                    low_confidence=False,
+                    diacritic_diffs=(),
+                    note_ar="كلمة ناقصة",
+                    word_index_in_ayah=w_in_ayah,
+                )
+            )
+
+        elif op.op == "extra":
+            if low_conf:
+                counts["uncertain"] += 1
+                uncertain_mismatch_count += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="uncertain",
+                        layer1_status="extra",
+                        color="yellow",
+                        expected=None,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=True,
+                        diacritic_diffs=(),
+                        note_ar="غير متأكد (كلمة زائدة محتملة) — استمع مجدداً",
+                        word_index_in_ayah=None,
+                    )
+                )
+            else:
+                counts["extra"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="extra",
+                        layer1_status="extra",
+                        color="red",
+                        expected=None,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="كلمة زائدة",
+                        word_index_in_ayah=None,
+                    )
+                )
+
+        elif op.op == "substitute":
+            if low_conf:
+                counts["uncertain"] += 1
+                uncertain_mismatch_count += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="uncertain",
+                        layer1_status="substituted",
+                        color="yellow",
+                        expected=exp_str,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=True,
+                        diacritic_diffs=(),
+                        note_ar="غير متأكد — استمع مجدداً",
+                        word_index_in_ayah=w_in_ayah,
+                    )
+                )
+            else:
+                counts["substituted"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="substituted",
+                        layer1_status="substituted",
+                        color="red",
+                        expected=exp_str,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="كلمة مُبدَلة",
+                        word_index_in_ayah=w_in_ayah,
+                    )
+                )
+
+    score = _compute_score(
+        len(ref_words),
+        missing=counts["missing"],
+        substituted=counts["substituted"],
+        extra=counts["extra"],
+        uncertain_mismatch=uncertain_mismatch_count,
+        diacritic_possible=counts["diacritic_possible"],
+        mode=mode,
+    )
+
+    return ComparisonReport(
+        surah=surah_num,
+        start_ayah=start_ayah,
+        end_ayah=end_ayah,
+        mode=mode,
+        confidence_threshold=confidence_threshold,
+        score=score,
+        total_expected_words=len(ref_words),
+        counts=counts,
+        words=tuple(word_diffs),
+        expected_text=expected_text,
+        transcribed_text=raw_transcribed,
+        stripped_istiadha=stripped_istiadha,
+        leading_basmala=leading_basmala,
+    )

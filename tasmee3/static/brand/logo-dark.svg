@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 140" fill="none" role="img" aria-label="سمّع — Tasmee3">
+  <!-- Tasmee3 Full Lockup (Dark Mode — Warm Brown + Gold) -->
+  <g transform="translate(242, 10) scale(0.94)">
+    <rect x="20" y="20" width="88" height="88" rx="13" fill="#8f592c"/>
+    <rect x="20" y="20" width="88" height="88" rx="13" transform="rotate(45 64 64)" fill="#8f592c"/>
+    <circle cx="64" cy="64" r="38" stroke="#ecc46c" stroke-width="2.75" opacity="0.86"/>
+    <rect x="40" y="49" width="10" height="30" rx="5" fill="#fbf8f3"/>
+    <rect x="59" y="34" width="10" height="60" rx="5" fill="#f5d380"/>
+    <rect x="78" y="49" width="10" height="30" rx="5" fill="#fbf8f3"/>
+  </g>
+  <text x="220" y="72" text-anchor="end" direction="rtl"
+        font-family="'Amiri Quran Local', 'Amiri Quran', 'Amiri', serif"
+        font-size="64" fill="#f3ede4">سمّع</text>
+  <text x="20" y="82" text-anchor="start"
+        font-family="'Noto Sans Arabic', 'Segoe UI', sans-serif"
+        font-size="18" font-weight="700" letter-spacing="2.4" fill="#ddb159">TASMEE3</text>
+</svg>
