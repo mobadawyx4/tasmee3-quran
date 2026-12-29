@@ -152,4 +152,12 @@
   - Recolored all SVG brand masters (`icon.svg`, `icon-dark.svg`, `logo.svg`, `logo-dark.svg`) and regenerated `favicon.ico`, `favicon-{16,32,192,512}.png`, `app-icon.png`, `docs/brand/readme-header.png`, `docs/brand/og-preview.png`, and `docs/screenshots/browser-tab-favicon.png`.
   - Verified Light-by-default on first open using a brand-new empty Firefox profile (`docs/screenshots/fresh-default-home.png` = `100,078 bytes`, byte-for-byte identical to `home-light.png`) and verified `test_api.py` checks `data-theme="light"`.
   - Visually inspected all 19 screenshots across Home, Mushaf, Hidden, Live, Hint, Results, Mistakes, History, Settings, and Similar-Verse Slip in both Light and Dark modes.
-- **Stopped here for user approval** before any Git commit, push, or GitHub publishing.
+
+## Published on GitHub (`v0.1.0`)
+- **Status:** Published & Verified
+- **Repository URL:** https://github.com/mobadawyx4/tasmee3-quran (`PUBLIC`, MIT License, all 9 topics configured)
+- **Release URL:** https://github.com/mobadawyx4/tasmee3-quran/releases/tag/v0.1.0
+- **GitHub Actions CI:** Passing on both **Python 3.11** and **Python 3.12** (fixed Python 3.11 NumPy marker `numpy==2.4.6; python_version < "3.12"` in `ca80fd8`, verified green on run `52577975428`).
+- **Clean-Clone Quick-Start Verification:** Cloned from GitHub into a fresh `/tmp` directory, created `.venv`, installed pinned `requirements.txt` & `requirements-dev.txt`, ran `pytest -v` (**46/46 passed**), and verified `python -m tasmee3 --no-browser` health endpoint (`status=ok`, `114` surahs, `6236` ayat, Light default theme).
+- **Live GitHub Page Verification:** Confirmed HTTP 200 rendering of all 9 embedded README images (logo header + 8 brown/white screenshots), green CI badge (`passing`), MIT license detection, description, and all 9 topics.
+- **Final Repository Size:** `4.8 MB` tracked working tree (`2.56 MiB` compressed Git push; zero model weights, recordings, caches, or secrets).
