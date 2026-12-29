@@ -204,3 +204,29 @@ def test_check_settings_and_history_lifecycle(tmp_path: Path):
     del_res = client.delete(f"/api/history/{sid}")
     assert del_res.status_code == 200
     assert client.get("/api/history").json()["sessions"] == []
+
+
+def test_root_gzip_and_versioned_static_cache(tmp_path: Path):
+    app = create_app(
+        model_manager=_FakeMissingModelManager(tmp_path),
+        storage=LocalStorage(tmp_path / "h.db"),
+    )
+    client = TestClient(app)
+
+    root = client.get("/", headers={"Accept-Encoding": "gzip"})
+    assert root.status_code == 200
+    assert root.headers.get("content-encoding") == "gzip"
+    assert root.headers.get("cache-control") == "no-store"
+
+    import re
+
+    match = re.search(r"/static/app\.js\?v=[0-9a-f]+", root.text)
+    assert match is not None, "index.html should reference a versioned app.js"
+    js = client.get(match.group(0), headers={"Accept-Encoding": "gzip"})
+    assert js.status_code == 200
+    assert js.headers.get("cache-control") == "public, max-age=31536000, immutable"
+    assert "javascript" in js.headers.get("content-type", "")
+
+    unversioned = client.get("/static/styles.css")
+    assert unversioned.status_code == 200
+    assert unversioned.headers.get("cache-control") == "public, max-age=86400"

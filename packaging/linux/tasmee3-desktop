@@ -1,0 +1,410 @@
+#!/usr/bin/env bash
+# Tasmee3 (سمّع) desktop launcher.
+#
+# Starts the local server once (reuses an existing healthy instance), waits
+# until it is healthy, then opens the app in a dedicated Chrome/Chromium
+# window (--app mode, own profile) or falls back to the default browser.
+# Closing the window leaves the server and your data untouched.
+#
+# Usage:
+#   tasmee3-desktop              launch/focus the desktop app
+#   tasmee3-desktop --stop       stop the server and close app windows
+#   tasmee3-desktop --status     print status (exit 0 if running)
+#   tasmee3-desktop --restart    restart the server and reopen the app
+#   tasmee3-desktop --no-window  ensure the server is running only
+
+set -u
+
+# Resolve the real location of this script even when invoked through a symlink.
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+SELF_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+
+INSTALL_DIR="${TASMEE3_INSTALL_DIR:-$SELF_DIR}"
+VENV_PY="${TASMEE3_PYTHON_BIN:-$INSTALL_DIR/venv/bin/python}"
+HOST="${TASMEE3_HOST:-127.0.0.1}"
+PORT="${TASMEE3_PORT:-8765}"
+CONNECT_HOST="$HOST"
+[ "$HOST" = "0.0.0.0" ] && CONNECT_HOST="127.0.0.1"
+URL="http://${CONNECT_HOST}:${PORT}"
+
+RUN_DIR="${TASMEE3_RUN_DIR:-$INSTALL_DIR}"
+PID_FILE="$RUN_DIR/server-${PORT}.pid"
+LOG_FILE="$RUN_DIR/server-${PORT}.log"
+LOCK_FILE="$RUN_DIR/launcher-${PORT}.lock"
+PROFILE_DIR="${TASMEE3_PROFILE_DIR:-$INSTALL_DIR/chrome-profile}"
+BROWSER_LOG="$RUN_DIR/browser-${PORT}.log"
+
+notify_error() {
+  local msg="$1"
+  echo "Tasmee3: $msg" >&2
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --error --title="Tasmee3 (سمّع)" --text="$msg" >/dev/null 2>&1 || true
+  elif command -v notify-send >/dev/null 2>&1; then
+    notify-send "Tasmee3 (سمّع)" "$msg" >/dev/null 2>&1 || true
+  fi
+}
+
+notify_info() {
+  local msg="$1"
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send "Tasmee3 (سمّع)" "$msg" >/dev/null 2>&1 || true
+  fi
+}
+
+health_json() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS --max-time 1 "$URL/api/health" 2>/dev/null
+  elif [ -x "$VENV_PY" ]; then
+    "$VENV_PY" - "$URL/api/health" <<'PY' 2>/dev/null
+import sys, urllib.request
+try:
+    with urllib.request.urlopen(sys.argv[1], timeout=1) as r:
+        sys.stdout.write(r.read().decode("utf-8", "replace"))
+except Exception:
+    raise SystemExit(1)
+PY
+  else
+    return 1
+  fi
+}
+
+is_healthy() {
+  local payload
+  payload="$(health_json)" || return 1
+  [[ "$payload" =~ \"status\"[[:space:]]*:[[:space:]]*\"ok\" ]] || return 1
+  [[ "$payload" =~ \"surah_count\"[[:space:]]*:[[:space:]]*114 ]] || return 1
+  return 0
+}
+
+port_in_use() {
+  (exec 3<>"/dev/tcp/${CONNECT_HOST}/${PORT}") >/dev/null 2>&1
+}
+
+acquire_lock() {
+  mkdir -p "$RUN_DIR"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK_FILE"
+    flock -w 20 9 || {
+      notify_error "Another Tasmee3 launcher is still starting. Please try again."
+      exit 1
+    }
+  fi
+}
+
+release_lock() {
+  if command -v flock >/dev/null 2>&1; then
+    flock -u 9 2>/dev/null || true
+  fi
+  exec 9>&- 2>/dev/null || true
+}
+
+pid_is_our_server() {
+  local pid="$1"
+  [ -n "$pid" ] || return 1
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  local cmdline
+  cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+  [[ "$cmdline" == *"$VENV_PY"*"-m tasmee3"* ]]
+}
+
+find_server_pid() {
+  local pid=""
+  if [ -f "$PID_FILE" ]; then
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if pid_is_our_server "$pid"; then
+      echo "$pid"
+      return 0
+    fi
+  fi
+  # Fallback: find a server started for this port (e.g. from the CLI).
+  if command -v pgrep >/dev/null 2>&1; then
+    local candidate
+    for candidate in $(pgrep -f -- "$VENV_PY -m tasmee3" 2>/dev/null || true); do
+      local cmdline
+      cmdline="$(tr '\0' ' ' < "/proc/$candidate/cmdline" 2>/dev/null || true)"
+      if [[ "$cmdline" == *"-m tasmee3"* ]] && [[ "$cmdline" == *"--port $PORT "* || "$cmdline" == *"--port $PORT" ]]; then
+        echo "$candidate"
+        return 0
+      fi
+    done
+  fi
+  return 1
+}
+
+print_log_tail() {
+  if [ -f "$LOG_FILE" ]; then
+    tail -n 8 "$LOG_FILE" >&2 || true
+  fi
+}
+
+ensure_server() {
+  if is_healthy; then
+    return 0
+  fi
+
+  if [ ! -x "$VENV_PY" ]; then
+    notify_error "Tasmee3 is not installed (missing $VENV_PY). Re-run install.sh."
+    return 1
+  fi
+
+  acquire_lock
+  # Another instance may have started while we waited for the lock.
+  if is_healthy; then
+    release_lock
+    return 0
+  fi
+
+  local existing_pid=""
+  if existing_pid="$(find_server_pid)"; then
+    release_lock
+    local i
+    for i in $(seq 1 300); do
+      is_healthy && return 0
+      kill -0 "$existing_pid" 2>/dev/null || break
+      sleep 0.15
+    done
+    notify_error "Tasmee3 server is running (PID $existing_pid) but did not become healthy. See $LOG_FILE."
+    return 1
+  fi
+
+  if port_in_use; then
+    release_lock
+    notify_error "Port $PORT is already used by another application. Close it or start Tasmee3 with TASMEE3_PORT=8766 tasmee3-desktop."
+    return 1
+  fi
+
+  mkdir -p "$RUN_DIR"
+  (
+    cd "${HOME:-$RUN_DIR}" 2>/dev/null || cd "$RUN_DIR"
+    nohup "$VENV_PY" -m tasmee3 --host "$HOST" --port "$PORT" --no-browser \
+      >>"$LOG_FILE" 2>&1 </dev/null 9>&- &
+    echo "$!" > "$PID_FILE"
+  )
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+
+  local i
+  for i in $(seq 1 400); do
+    if is_healthy; then
+      release_lock
+      return 0
+    fi
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      break
+    fi
+    sleep 0.15
+  done
+
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+  fi
+  rm -f "$PID_FILE"
+  release_lock
+  notify_error "Tasmee3 failed to start. See $LOG_FILE for details."
+  print_log_tail
+  return 1
+}
+
+find_chromium() {
+  local candidate
+  for candidate in google-chrome google-chrome-stable chromium chromium-browser brave-browser microsoft-edge; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      command -v "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+ensure_profile_prefs() {
+  mkdir -p "$PROFILE_DIR/Default" || return 0
+  local py="$VENV_PY"
+  [ -x "$py" ] || py="$(command -v python3 2>/dev/null || true)"
+  [ -n "$py" ] || return 0
+  "$py" - "$PROFILE_DIR/Default/Preferences" <<'PY' >/dev/null 2>&1 || true
+import json, os, sys
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        data = {}
+except Exception:
+    data = {}
+changed = False
+if data.get("translate", {}).get("enabled") is not False:
+    data.setdefault("translate", {})["enabled"] = False
+    changed = True
+if data.get("intl", {}).get("accept_languages") != "ar":
+    data.setdefault("intl", {})["accept_languages"] = "ar"
+    changed = True
+if changed:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+PY
+}
+
+focus_existing_window() {
+  if ! command -v wmctrl >/dev/null 2>&1; then
+    return 1
+  fi
+  local wid
+  wid="$(wmctrl -lx 2>/dev/null | awk 'tolower($3) ~ /tasmee3/ {print $1; exit}')"
+  if [ -n "$wid" ]; then
+    wmctrl -i -a "$wid" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
+open_window() {
+  if [ "${TASMEE3_NO_WINDOW:-0}" = "1" ]; then
+    return 0
+  fi
+
+  if [ "${TASMEE3_BROWSER:-app}" != "default" ]; then
+    local chrome
+    if chrome="$(find_chromium)"; then
+      if focus_existing_window; then
+        return 0
+      fi
+      mkdir -p "$PROFILE_DIR"
+      ensure_profile_prefs
+      local extra_args=()
+      if [ -n "${TASMEE3_CHROME_DEBUG_PORT:-}" ]; then
+        extra_args+=(--remote-debugging-port="${TASMEE3_CHROME_DEBUG_PORT}")
+      fi
+      nohup "$chrome" \
+        --app="$URL" \
+        --user-data-dir="$PROFILE_DIR" \
+        --class=Tasmee3 \
+        --name=Tasmee3 \
+        --no-first-run \
+        --no-default-browser-check \
+        --disable-translate \
+        --disable-features=Translate,TranslateUI \
+        --lang=ar \
+        --accept-lang=ar \
+        --password-store=basic \
+        --window-size=1280,900 \
+        "${extra_args[@]}" \
+        >>"$BROWSER_LOG" 2>&1 </dev/null &
+      return 0
+    fi
+  fi
+
+  if command -v xdg-open >/dev/null 2>&1; then
+    nohup xdg-open "$URL" >/dev/null 2>&1 </dev/null &
+  elif [ -x "$VENV_PY" ]; then
+    nohup "$VENV_PY" -m webbrowser "$URL" >/dev/null 2>&1 </dev/null &
+  else
+    notify_error "No browser launcher found. Open $URL manually."
+    return 1
+  fi
+}
+
+stop_app() {
+  local stopped=0
+  local pid=""
+  if pid="$(find_server_pid)"; then
+    kill "$pid" 2>/dev/null || true
+    local i
+    for i in $(seq 1 30); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+    stopped=1
+  fi
+  rm -f "$PID_FILE"
+
+  # Close only windows using the dedicated Tasmee3 Chrome profile.
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -TERM -f -- "--user-data-dir=$PROFILE_DIR( |$)" 2>/dev/null || true
+  fi
+
+  if is_healthy; then
+    notify_error "A Tasmee3 server is still responding at $URL, but its process could not be identified."
+    return 1
+  fi
+  if [ "$stopped" = "1" ]; then
+    notify_info "تم إيقاف Tasmee3 — server stopped. Your data is saved."
+  fi
+  return 0
+}
+
+show_status() {
+  local pid=""
+  if is_healthy; then
+    pid="$(find_server_pid || true)"
+    echo "Tasmee3 is running at $URL${pid:+ (PID $pid)}"
+    local model_status
+    model_status="$(health_json | sed -n 's/.*"model_status":"\([^"]*\)".*/\1/p')"
+    [ -n "$model_status" ] && echo "Model status: $model_status"
+    echo "Data directory: ${TASMEE3_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/tasmee3}"
+    return 0
+  fi
+  echo "Tasmee3 is not running."
+  return 1
+}
+
+usage() {
+  cat <<'EOF'
+Usage: tasmee3-desktop [--stop|--status|--restart|--no-window|--help]
+
+  (no args)     Start the server if needed, wait until healthy, open app window
+  --stop        Stop the Tasmee3 server and close its app windows
+  --status      Show whether Tasmee3 is running and model status
+  --restart     Stop, then start the server and open the app window
+  --no-window   Ensure the server is running without opening a window
+  --help        Show this help
+EOF
+}
+
+case "${1:-}" in
+  --help|-h)
+    usage
+    exit 0
+    ;;
+  --stop|stop)
+    stop_app
+    exit $?
+    ;;
+  --status|status)
+    show_status
+    exit $?
+    ;;
+  --restart|restart)
+    stop_app || true
+    ensure_server || exit 1
+    open_window
+    exit 0
+    ;;
+  --no-window)
+    ensure_server
+    exit $?
+    ;;
+  --open|open)
+    ensure_server || exit 1
+    open_window
+    exit 0
+    ;;
+  "")
+    ensure_server || exit 1
+    open_window
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

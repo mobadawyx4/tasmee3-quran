@@ -9,7 +9,7 @@ from pathlib import Path
 APP_NAME = "tasmee3"
 PACKAGE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = PACKAGE_DIR.parent
-BUNDLED_DATA_DIR = PROJECT_ROOT / "data"
+BUNDLED_DATA_DIR = PACKAGE_DIR / "data"
 
 QURAN_UTHMANI_XML = BUNDLED_DATA_DIR / "quran-uthmani.xml"
 QURAN_METADATA_XML = BUNDLED_DATA_DIR / "quran-data.xml"

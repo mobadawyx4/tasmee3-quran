@@ -62,6 +62,6 @@ def test_corrupted_xml_fails_loudly(tmp_path: Path):
         '<quran><sura index="1" name="الفاتحة"><aya index="1" text="بسم الله"/></sura></quran>',
         encoding="utf-8",
     )
-    meta = Path(__file__).resolve().parent.parent / "data" / "quran-data.xml"
+    meta = Path(__file__).resolve().parent.parent / "tasmee3" / "data" / "quran-data.xml"
     with pytest.raises(QuranDataIntegrityError):
         load_quran_corpus(bad_uthmani, meta)

@@ -3,8 +3,8 @@
 ## 1. Quranic Text (Bundled)
 - **Source:** [Tanzil Project](https://tanzil.net)
 - **Files:**
-  - `data/quran-uthmani.xml` — Tanzil Quran Text (Uthmani, Version 1.1), downloaded verbatim from `https://tanzil.net/pub/download/index.php?quranType=uthmani&outType=xml&marks=true&sajdah=true&rub=true&agree=true`
-  - `data/quran-data.xml` — Tanzil Quran Metadata (Version 1.0), downloaded verbatim from `https://tanzil.net/res/text/metadata/quran-data.xml`
+  - `tasmee3/data/quran-uthmani.xml` — Tanzil Quran Text (Uthmani, Version 1.1), downloaded verbatim from `https://tanzil.net/pub/download/index.php?quranType=uthmani&outType=xml&marks=true&sajdah=true&rub=true&agree=true`
+  - `tasmee3/data/quran-data.xml` — Tanzil Quran Metadata (Version 1.0), downloaded verbatim from `https://tanzil.net/res/text/meta/quran-data.xml`
 - **Copyright:** Copyright (C) 2007–2026 Tanzil Project
 - **License:** Creative Commons Attribution 3.0 Unported (CC BY 3.0)
 - **Terms:** Distributed verbatim without modification. For updates and verification, visit [https://tanzil.net/updates/](https://tanzil.net/updates/).
@@ -28,6 +28,6 @@
 
 ## 5. Adhkar Text — Hisn al-Muslim («حصن المسلم», Bundled Verbatim)
 - **Source:** [`asellam/HisnElMuslim`](https://github.com/asellam/HisnElMuslim) (`hisn.json`, commit `872764ca013116c905f7fc9c3dc972c27cd37d4a`, 2021-08-03), containing all 133 chapters (302 adhkar with diacritics, repeat counts, and hadith references) of the book *حصن المسلم* (Hisn al-Muslim) by Sheikh Sa'id bin Ali bin Wahf al-Qahtani.
-- **Bundled File:** `data/hisn-al-muslim.json` (193,750 bytes, distributed verbatim without altering any dhikr text).
+- **Bundled File:** `tasmee3/data/hisn-al-muslim.json` (193,750 bytes, distributed verbatim without altering any dhikr text).
 - **Copyright:** Copyright (c) 2021 Abdellah SELLAM
 - **License:** MIT License (`https://github.com/asellam/HisnElMuslim/blob/main/LICENSE.md`).

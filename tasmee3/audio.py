@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import shutil
 import subprocess
 import tempfile
@@ -97,10 +98,35 @@ def load_audio_float32(audio_path: Path) -> np.ndarray:
     return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
 
 
+def _read_pcm16_wav_bytes(raw_bytes: bytes) -> Optional[np.ndarray]:
+    """Read 16 kHz mono 16-bit PCM WAV bytes directly without touching disk."""
+    if len(raw_bytes) < 44 or raw_bytes[:4] != b"RIFF" or raw_bytes[8:12] != b"WAVE":
+        return None
+    try:
+        with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+            if (
+                wf.getnchannels() == AUDIO_CHANNELS
+                and wf.getsampwidth() == 2
+                and wf.getframerate() == AUDIO_SAMPLE_RATE
+                and wf.getcomptype() == "NONE"
+            ):
+                raw = wf.readframes(wf.getnframes())
+                if not raw:
+                    return np.zeros(0, dtype=np.float32)
+                return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    except (wave.Error, EOFError, OSError, ValueError):
+        return None
+    return None
+
+
 def load_audio_bytes_float32(raw_bytes: bytes, suffix: str = ".wav") -> np.ndarray:
-    """Decode raw uploaded audio bytes via a temporary file that is always deleted."""
+    """Decode raw uploaded audio bytes; fast-path in-memory WAV, else temp file + ffmpeg."""
     if not raw_bytes:
         raise AudioProcessingError("Received empty audio payload.")
+
+    direct = _read_pcm16_wav_bytes(raw_bytes)
+    if direct is not None:
+        return direct
 
     safe_suffix = suffix if suffix.startswith(".") else f".{suffix}"
     tmp_path: Optional[Path] = None

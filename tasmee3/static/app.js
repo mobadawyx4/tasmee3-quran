@@ -60,11 +60,17 @@
     quranPageCache: new Map(),
     quranPageInflight: new Map(),
     quranPrefetchedFor: null,
+    quranJumpsDirty: true,
     quranBookmarkQueue: Promise.resolve(),
     quranSelectedAyah: null,
     quranFontSize: 1.65,
     quranReminderTimer: null,
     adhkarCategories: [],
+    adhkarLoadedDay: "",
+    adhkarGridRendered: false,
+    adhkarCategoriesPromise: null,
+    adhkarDetailCache: new Map(),
+    adhkarDetailInflight: new Map(),
     adhkarWird: {
       day_date: "",
       morning_done: false,
@@ -416,7 +422,7 @@
       refreshHomeCards();
     } else if (target === "adhkar") {
       if (state.adhkarSubView === "categories") {
-        loadAdhkarCategories();
+        ensureAdhkarCategoriesForView();
       }
     } else if (target === "quran") {
       if (!skipQuranLoad) {
@@ -434,8 +440,10 @@
         }
       }
     } else if (target === "mistakes") {
+      if (state.mistakesData) renderMistakesList();
       loadMistakes();
     } else if (target === "history") {
+      if (state.recentHistory && state.recentHistory.length) renderHistoryList(state.recentHistory);
       loadHistory();
     }
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -2102,7 +2110,7 @@
   els.btnAdhkarBack.addEventListener("click", () => {
     if (state.adhkarSubView !== "categories") {
       setAdhkarSubView("categories");
-      loadAdhkarCategories();
+      ensureAdhkarCategoriesForView();
     } else {
       showView("home", { pushPrev: false });
     }
@@ -2150,12 +2158,8 @@
     updateSlot(els.btnWirdEvening, els.wirdEveningBadge, eveningDone, eveningCat, !isMorningTime);
   }
 
-  function renderAdhkarCategories(payload) {
-    if (!payload) return;
-    state.adhkarCategories = payload.categories || [];
-    state.adhkarWird = payload.wird || state.adhkarWird;
-
-    const wird = state.adhkarWird;
+  function renderAdhkarCategoriesGrid() {
+    const wird = state.adhkarWird || {};
     const streak = Number(wird.streak_days) || 0;
     els.adhkarStreakText.textContent = `سلسلة الالتزام: ${formatStreakAr(streak)}`;
 
@@ -2195,19 +2199,83 @@
       btn.addEventListener("click", () => openAdhkarCategory(cat.id));
       els.adhkarGrid.appendChild(btn);
     });
+    state.adhkarGridRendered = true;
+  }
 
+  function applyAdhkarCategories(payload, { renderGrid = state.currentView === "adhkar" } = {}) {
+    if (!payload) return;
+    state.adhkarCategories = payload.categories || [];
+    state.adhkarWird = payload.wird || state.adhkarWird;
+    state.adhkarLoadedDay = payload.day_date || state.adhkarLoadedDay || "";
+    state.adhkarGridRendered = false;
+    if (renderGrid) renderAdhkarCategoriesGrid();
     refreshHomeWirdCard();
   }
 
-  async function loadAdhkarCategories() {
+  function renderAdhkarCategories(payload) {
+    applyAdhkarCategories(payload, { renderGrid: true });
+  }
+
+  function ensureAdhkarCategoriesForView() {
+    if (!state.adhkarCategories.length) return loadAdhkarCategories();
+    if (!state.adhkarGridRendered) renderAdhkarCategoriesGrid();
+    if (state.adhkarLoadedDay !== localDayStr()) return loadAdhkarCategories();
+    return Promise.resolve();
+  }
+
+  async function loadAdhkarCategories({ force = false } = {}) {
     const day = localDayStr();
-    const res = await fetch(`/api/adhkar/categories?day=${encodeURIComponent(day)}`);
-    if (res.ok) {
-      renderAdhkarCategories(await res.json());
+    if (!force && state.adhkarLoadedDay === day && state.adhkarCategories.length) {
+      if (state.currentView === "adhkar" && !state.adhkarGridRendered) renderAdhkarCategoriesGrid();
+      return;
     }
+    if (state.adhkarCategoriesPromise) return state.adhkarCategoriesPromise;
+    const request = (async () => {
+      try {
+        const res = await fetch(`/api/adhkar/categories?day=${encodeURIComponent(day)}`);
+        if (res.ok) {
+          applyAdhkarCategories(await res.json(), { renderGrid: state.currentView === "adhkar" });
+        }
+      } catch (_) {
+      } finally {
+        state.adhkarCategoriesPromise = null;
+      }
+    })();
+    state.adhkarCategoriesPromise = request;
+    return request;
+  }
+
+  function adhkarDetailKey(categoryId, day = localDayStr()) {
+    return `${day}:${categoryId}`;
+  }
+
+  function prefetchAdhkarCategory(categoryId, day = localDayStr()) {
+    if (!categoryId) return Promise.resolve(null);
+    const key = adhkarDetailKey(categoryId, day);
+    if (state.adhkarDetailCache.has(key)) {
+      return Promise.resolve(state.adhkarDetailCache.get(key));
+    }
+    if (state.adhkarDetailInflight.has(key)) {
+      return state.adhkarDetailInflight.get(key);
+    }
+    const request = fetch(`/api/adhkar/category/${encodeURIComponent(categoryId)}?day=${encodeURIComponent(day)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) state.adhkarDetailCache.set(key, data);
+        return data;
+      })
+      .catch(() => null)
+      .finally(() => {
+        state.adhkarDetailInflight.delete(key);
+      });
+    state.adhkarDetailInflight.set(key, request);
+    return request;
   }
 
   function applyAdhkarDetailPayload(data, { overrideIndex = null } = {}) {
+    if (!data || !data.category || !data.progress) return;
+    const cacheKey = adhkarDetailKey(data.category.id, data.progress.day_date || localDayStr());
+    state.adhkarDetailCache.set(cacheKey, data);
     state.adhkarActiveCategory = data.category;
     state.adhkarActiveProgress = {
       day_date: data.progress.day_date || localDayStr(),
@@ -2236,9 +2304,14 @@
   async function openAdhkarCategory(categoryId, { overrideIndex = null } = {}) {
     const day = localDayStr();
     showView("adhkar");
-    const res = await fetch(`/api/adhkar/category/${encodeURIComponent(categoryId)}?day=${encodeURIComponent(day)}`);
-    if (!res.ok) return;
-    applyAdhkarDetailPayload(await res.json(), { overrideIndex });
+    const cached = state.adhkarDetailCache.get(adhkarDetailKey(categoryId, day));
+    if (cached) {
+      applyAdhkarDetailPayload(cached, { overrideIndex });
+      return;
+    }
+    const data = await prefetchAdhkarCategory(categoryId, day);
+    if (!data) return;
+    applyAdhkarDetailPayload(data, { overrideIndex });
   }
 
   function countCompletedItemsInActive() {
@@ -2328,6 +2401,12 @@
     if (!res.ok) return null;
     const data = await res.json();
     state.adhkarActiveProgress = data.progress;
+    const detailCacheKey = adhkarDetailKey(cat.id, data.progress.day_date || localDayStr());
+    const cachedDetail = state.adhkarDetailCache.get(detailCacheKey);
+    if (cachedDetail) {
+      cachedDetail.progress = data.progress;
+      if (data.wird) cachedDetail.wird = data.wird;
+    }
     if (data.wird) {
       state.adhkarWird = data.wird;
       refreshHomeWirdCard();
@@ -2340,6 +2419,7 @@
       summary.completed = Boolean(data.progress.completed);
       summary.in_progress = !summary.completed && (doneItems > 0 || Object.values(data.progress.counts || {}).some((v) => v > 0));
       summary.current_index = data.progress.current_index;
+      state.adhkarGridRendered = false;
       refreshHomeWirdCard();
     }
     return data;
@@ -2479,10 +2559,16 @@
     if (!res.ok) return;
     const data = await res.json();
     state.adhkarActiveProgress = data.progress;
+    const detailCacheKey = adhkarDetailKey(cat.id, data.progress.day_date || localDayStr());
+    const cachedDetail = state.adhkarDetailCache.get(detailCacheKey);
+    if (cachedDetail) {
+      cachedDetail.progress = data.progress;
+      if (data.wird) cachedDetail.wird = data.wird;
+    }
     if (data.wird) state.adhkarWird = data.wird;
     setAdhkarSubView("reader");
     renderCurrentDhikrCard();
-    loadAdhkarCategories();
+    loadAdhkarCategories({ force: true });
   }
 
   els.btnDhikrCount.addEventListener("click", handleDhikrCountTap);
@@ -2799,6 +2885,12 @@
 
   function populateQuranJumps() {
     const surahs = state.surahs || [];
+    const needsBuild =
+      state.quranJumpsDirty ||
+      !els.quranJumpSurahList ||
+      !els.quranJumpJuzList ||
+      els.quranJumpSurahList.children.length === 0;
+    if (needsBuild) {
     if (els.quranJumpSurahList) {
       els.quranJumpSurahList.innerHTML = surahs
         .filter((s) => s.start_page)
@@ -2819,6 +2911,8 @@
             `<button type="button" class="quran-juz-chip" data-page="${j.page}" data-juz="${j.juz}" title="الجزء ${toArabicDigits(j.juz)} — صفحة ${toArabicDigits(j.page)}"><span>الجزء ${toArabicDigits(j.juz)}</span><small>صفحة ${toArabicDigits(j.page)}</small></button>`
         )
         .join("");
+    }
+    state.quranJumpsDirty = false;
     }
     if (state.quranPage) {
       syncQuranJumpActive(state.quranPage.start ? state.quranPage.start.surah : 1, state.quranPage.juz || 1);
@@ -2943,7 +3037,7 @@
       const res = await fetch(`/api/quran/wird?day=${encodeURIComponent(day)}`);
       if (!res.ok) return;
       state.quranWird = await res.json();
-      populateQuranJumps();
+      state.quranJumpsDirty = true;
       refreshQuranDashboard();
       refreshHomeQuranCard();
       if (state.quranPage) refreshQuranPageControls();
@@ -3138,7 +3232,7 @@
         els.quranPageRibbon.textContent = `العلامة • ${bmName} ${toArabicDigits(bm.surah || 1)}:${toArabicDigits(bm.ayah || 1)}`;
       }
     }
-    syncQuranJumpActive(currentSurah, data.juz || 1);
+    if (!state.quranJumpsDirty) syncQuranJumpActive(currentSurah, data.juz || 1);
 
     const todayPages = (state.quranWird && state.quranWird.today && state.quranWird.today.pages) || [];
     const isRead = todayPages.includes(data.page);
@@ -3249,7 +3343,7 @@
       });
       if (!res.ok) return;
       state.quranWird = await res.json();
-      populateQuranJumps();
+      state.quranJumpsDirty = true;
       refreshQuranDashboard();
       refreshHomeQuranCard();
       refreshQuranPageControls();
@@ -3280,7 +3374,7 @@
       });
       if (!res.ok) return;
       state.quranWird = await res.json();
-      populateQuranJumps();
+      state.quranJumpsDirty = true;
       refreshQuranDashboard();
       refreshHomeQuranCard();
       if (state.quranPage) refreshQuranPageControls();
@@ -3299,7 +3393,7 @@
       });
       if (!res.ok) return;
       state.quranWird = await res.json();
-      populateQuranJumps();
+      state.quranJumpsDirty = true;
       refreshQuranDashboard();
       refreshHomeQuranCard();
       if (state.quranPage) loadQuranPage(1, { saveBookmark: false });
@@ -3500,8 +3594,8 @@
   }
 
   // ---------- Mistakes («أخطائي») & Drill Mode ----------
-  function renderMistakesData(data) {
-    state.mistakesData = data;
+  function renderMistakesList(data = state.mistakesData) {
+    if (!data) return;
     const groups = data.groups || [];
     if (groups.length === 0) {
       els.mistakesSummary.classList.add("hidden");
@@ -3564,6 +3658,11 @@
       });
       els.mistakesList.appendChild(card);
     });
+  }
+
+  function renderMistakesData(data) {
+    state.mistakesData = data;
+    renderMistakesList(data);
   }
 
   async function loadMistakes() {
@@ -3716,18 +3815,19 @@
       populateSurahSelect();
       if (bootData.settings) applySettingsToUI(bootData.settings);
       if (bootData.model_status) applyModelStatus(bootData.model_status);
-      if (bootData.history) renderHistoryList(bootData.history);
-      if (bootData.mistakes) renderMistakesData(bootData.mistakes);
-      if (bootData.adhkar) renderAdhkarCategories(bootData.adhkar);
+      if (bootData.history) state.recentHistory = bootData.history || [];
+      if (bootData.mistakes) state.mistakesData = bootData.mistakes;
+      if (bootData.adhkar) applyAdhkarCategories(bootData.adhkar, { renderGrid: false });
 
       if (bootData.quran_wird) {
         state.quranWird = bootData.quran_wird;
-        populateQuranJumps();
+        state.quranJumpsDirty = true;
         refreshQuranDashboard();
         refreshHomeQuranCard();
       }
       if (bootData.initial_quran_page_data) {
         state.quranPage = bootData.initial_quran_page_data;
+        state.quranPageCache.set(Number(bootData.initial_quran_page_data.page), bootData.initial_quran_page_data);
         state.quranSelectedAyah = null;
         renderQuranPage();
         refreshQuranPageControls();
@@ -3783,6 +3883,7 @@
       if (!bootData.quran_wird || bootData.quran_wird.day_date !== localDayStr()) {
         loadQuranWird();
       }
+      prefetchBootResources();
       return;
     }
 
@@ -3802,12 +3903,12 @@
     }
     if (setRes.ok) applySettingsToUI(await setRes.json());
     if (mRes.ok) applyModelStatus(await mRes.json());
-    if (hRes.ok) renderHistoryList((await hRes.json()).sessions || []);
-    if (mistRes.ok) renderMistakesData(await mistRes.json());
-    if (adhRes.ok) renderAdhkarCategories(await adhRes.json());
+    if (hRes.ok) state.recentHistory = (await hRes.json()).sessions || [];
+    if (mistRes.ok) state.mistakesData = await mistRes.json();
+    if (adhRes.ok) applyAdhkarCategories(await adhRes.json(), { renderGrid: false });
     if (qurRes.ok) {
       state.quranWird = await qurRes.json();
-      populateQuranJumps();
+      state.quranJumpsDirty = true;
       refreshQuranDashboard();
       refreshHomeQuranCard();
     }
@@ -3819,6 +3920,27 @@
     await loadSelectedAyat();
     setHiddenMode(state.settings.hide_text_default);
     showView("home", { pushPrev: false });
+    refreshHomeCards();
+    prefetchBootResources();
+  }
+
+  function prefetchBootResources() {
+    try {
+      const bookmarkPage = Number(
+        (state.quranWird && state.quranWird.bookmark && state.quranWird.bookmark.page) || 1
+      );
+      if (bookmarkPage >= 1 && (!state.quranPage || Number(state.quranPage.page) !== bookmarkPage)) {
+        fetchQuranPageData(bookmarkPage).catch(() => {});
+      }
+      const day = state.adhkarLoadedDay || localDayStr();
+      if (day === localDayStr() && state.adhkarCategories.length) {
+        const firstId = state.adhkarCategories[0] && state.adhkarCategories[0].id;
+        if (firstId) prefetchAdhkarCategory(firstId, day);
+        if (state.adhkarCategories.some((c) => c.id === "morning")) {
+          prefetchAdhkarCategory("morning", day);
+        }
+      }
+    } catch (_) {}
   }
 
   boot();

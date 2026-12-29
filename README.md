@@ -20,6 +20,84 @@
 
 ---
 
+## التثبيت السريع — One-Command Quick Start
+
+Choose your system, paste **one command**, and Tasmee3 installs itself, downloads the ~78 MiB speech model once (with progress + SHA-256 verification), and adds a desktop shortcut named **«سمّع»**. No account, no cloud, no manual setup.
+
+### Linux & macOS — Terminal
+```bash
+curl -fsSL https://raw.githubusercontent.com/mobadawyx4/tasmee3-quran/main/install.sh | bash
+```
+
+### Windows — PowerShell
+```powershell
+powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/mobadawyx4/tasmee3-quran/main/install.ps1 | iex"
+```
+*(Or download `install.bat` from the repository and double-click it.)*
+
+### Windows — Portable Standalone (no Python needed)
+Download **`Tasmee3-Windows-x64.zip`** from the [latest GitHub release](https://github.com/mobadawyx4/tasmee3-quran/releases/latest/download/Tasmee3-Windows-x64.zip), unzip it, and double-click `Tasmee3.exe`. On first launch, click **«تحميل النموذج»** in the browser banner if the model is not downloaded yet.
+
+### Linux Mint / Ubuntu — Native Desktop App
+The one-command installer above sets up a full desktop app on Linux Mint / Ubuntu / Cinnamon:
+- **Menu entry:** «سمّع (Tasmee3)» under Education (`~/.local/share/applications/tasmee3.desktop`, category `Education;`), with the brown/gold logo installed in `~/.local/share/icons/hicolor/` at 512/192/128/64/48/32/16 px.
+- **Desktop shortcut:** trusted/executable `~/Desktop/سمّع.desktop` (pin it to the panel or keep it on the desktop).
+- **App window:** clicking the icon checks `http://127.0.0.1:8765`, starts the local server if needed (otherwise reuses it — never starts duplicates), waits until it is healthy, then opens the app in its own window using Chrome/Chromium `--app` mode with a dedicated profile. If Chrome/Chromium is not installed, it falls back to your default browser.
+- **Closing the window does not stop the server or delete data.** Stop it cleanly with right-click on the menu/desktop entry → **«إيقاف Tasmee3 (Stop)»**, or run:
+  ```bash
+  tasmee3-desktop --stop    # stop server + close app windows
+  tasmee3-desktop --status  # check server/model status
+  ```
+  If you have the repo cloned, `./install.sh` does the same installer. Re-running it is safe and updates in place.
+- **First launch:** if the speech model is not cached yet, the app shows a **«تحميل النموذج»** banner and downloads it once with progress. When you first click record/recite, allow the microphone prompt once; the dedicated app profile remembers the permission.
+
+<p align="center">
+  <img src="docs/screenshots/launcher-menu.png" alt="Tasmee3 (سمّع) entry in the Linux Mint application menu with the brown/gold app icon" width="360" />
+  <img src="docs/screenshots/linux-desktop-app.png" alt="Tasmee3 running in its own desktop app window" width="620" />
+</p>
+<p align="center"><em>Left: «سمّع (Tasmee3)» in the Cinnamon/Mint menu. Right: the native app window opened by the launcher.</em></p>
+<p align="center">
+  <img src="docs/screenshots/linux-first-run-model-prompt.png" alt="First launch from the desktop icon prompts to download the offline speech model once" width="700" />
+</p>
+<p align="center"><em>First launch from the desktop icon with no cached model: the «تحميل النموذج» prompt appears once, then the app works fully offline.</em></p>
+
+### Windows — Desktop & Start Menu Shortcut
+The PowerShell installer above creates trusted **Desktop** and **Start Menu** shortcuts named **«سمّع»** (`سمّع.lnk`) that launch Tasmee3 and its local server, plus `%LOCALAPPDATA%\Tasmee3\tasmee3.cmd` for terminal use. Right-click the shortcut to pin it to Start or the taskbar. Portable `Tasmee3.exe` users can right-click the exe → **Send to → Desktop (create shortcut)** and rename it **سمّع**. First launch shows the same **«تحميل النموذج»** prompt if the model is missing.
+
+### Advanced: pip / pipx (Python 3.11+ already installed)
+```bash
+pipx install git+https://github.com/mobadawyx4/tasmee3-quran.git
+tasmee3
+# or: pip install git+https://github.com/mobadawyx4/tasmee3-quran.git && tasmee3
+```
+`tasmee3 --download-model` downloads/verifies the model from the terminal (the installers above run this automatically). Open **http://127.0.0.1:8765** — the app runs entirely on your device. Re-running an installer is safe; it updates in place and skips an already-verified model.
+
+<p align="center">
+  <img src="docs/screenshots/first-run-model-download.png" alt="First-run installer downloading and verifying the offline Tasmee3 speech model (~78 MiB) with progress bar" width="820" />
+</p>
+<p align="center"><em>First run: the installer downloads the offline speech model once with a live progress bar, then verifies its SHA-256 checksum.</em></p>
+
+### Troubleshooting
+
+- **“Python 3.11 or newer was not found”**
+  - **Ubuntu/Debian:** `sudo apt update && sudo apt install python3 python3-venv python3-pip`
+  - **Fedora:** `sudo dnf install python3 python3-pip`
+  - **macOS:** `brew install python@3.12` (or download from [python.org](https://www.python.org/downloads/))
+  - **Windows:** install from [python.org/downloads](https://www.python.org/downloads/windows/) (tick **“Add python.exe to PATH”**) or run `winget install Python.Python.3.12`, then re-run the one-line installer. Alternatively use the portable `Tasmee3.exe` above, which needs no Python.
+- **Microphone does not work / permission denied**
+  - In the desktop app window (or Chrome/Edge/Firefox), click the lock/site-settings icon next to `127.0.0.1:8765` and set **Microphone → Allow**, then reload the page. The browser only asks after you click the record/recite button; the app window's dedicated profile remembers Allow.
+  - On Linux you can also open `chrome://settings/content/microphone` in another Chrome tab and allow `http://127.0.0.1:8765`.
+  - **macOS:** System Settings → Privacy & Security → Microphone → enable your browser.
+  - **Windows:** Settings → Privacy & security → Microphone → allow desktop apps to access your microphone. Close other apps that may be holding the microphone (calls, meeting apps).
+  - Make sure you opened `http://127.0.0.1:8765` over `localhost`/`127.0.0.1`; browsers block microphones on insecure non-local addresses.
+- **Port 8765 is already in use / “address already in use”**
+  - If another Tasmee3 desktop instance already owns the port, the launcher simply reuses it. If an unrelated app owns it, close that app or choose another port: `TASMEE3_PORT=8766 tasmee3-desktop` (or `tasmee3 --port 8766`; then open `http://127.0.0.1:8766`). Stop a stale Tasmee3 server with `tasmee3-desktop --stop`.
+  - Windows standalone: `Tasmee3.exe --port 8766`.
+- **Model download failed / offline computer**
+  - Re-run the installer or `tasmee3 --download-model`; partial downloads are discarded and retried from a mirror. The model is cached at `~/.cache/tasmee3/models/` (Linux/macOS) or `%LOCALAPPDATA%\tasmee3\models\` (Windows) and verified by SHA-256.
+
+---
+
 ## لقطات من التطبيق / Screenshots
 
 | الصفحة الرئيسية (Home — Light) | صفحة المصحف (Mushaf Page — Light) |
@@ -73,7 +151,7 @@
 
 ## Key Features (English)
 
-- **Live Recitation Mode («الوضع المباشر»):** Streams overlapping pause-cut audio chunks (`~3–5s`, blind transcription, `~1.5s` mean CPU chunk latency) with progressive warm-brown word reveal in place while unreached words stay hidden with exact layout & ayah medallions preserved. Mistakes underline red with a single soft WebAudio beep and keep going without blocking (or lock pointer in `strict` mode); repetition and self-correction stay unpenalized; final reports reconcile chunk-boundary cuts against the RAM-only full recording before wiping audio immediately.
+- **Live Recitation Mode («الوضع المباشر»):** Streams overlapping pause-cut audio chunks (`~3–5s`, blind transcription, `~1.3s` mean CPU chunk latency measured locally on CPU) with progressive warm-brown word reveal in place while unreached words stay hidden with exact layout & ayah medallions preserved. Mistakes underline red with a single soft WebAudio beep and keep going without blocking (or lock pointer in `strict` mode); repetition and self-correction stay unpenalized; final reports reconcile chunk-boundary cuts against the RAM-only full recording before wiping audio immediately.
 - **Strictly Blind ASR:** Runs `tarteel-ai/whisper-base-ar-quran` (GGML `q8_0`, ~78 MiB via `whisper.cpp` / `pywhispercpp`) locally on CPU with `initial_prompt=""` — never leaking the expected ayah to the model.
 - **Two-Layer Comparison Engine:**
   1. **Layer 1 (Words):** Normalizes diacritics, Quranic waqf/annotation marks, letter forms, and Uthmani vs. Imla'i spellings (`الرحمن`/`الرحمان`, `الصلوة`/`الصلاة`, `يَـٰٓأَيُّهَا`/`يا أيها`, `فِى مَا`/`فِيمَا`, medial hamza `ـٔ`, Basmala/Isti'adha handling), then runs global dynamic-programming alignment (`correct`, `missing`, `extra`, `substituted`).
@@ -87,34 +165,38 @@
 
 ---
 
-## Installation & Quick Start
+## Manual Setup & Developer Install
 
 ### Requirements
-- Python 3.11+ (tested on Python 3.12 on Linux Mint / Ubuntu; Windows compatible)
+- Python 3.11+ (tested on Python 3.11/3.12 on Linux; macOS and Windows supported)
 - Optional: `ffmpeg` (only needed if uploading MP3/WebM/OGG files; live microphone recording encodes 16 kHz mono PCM WAV directly in the browser)
 
-### Setup & Run
+### Setup & Run from a Clone
 ```bash
 git clone https://github.com/mobadawyx4/tasmee3-quran.git
 cd tasmee3-quran
 
 python3 -m venv .venv
 source .venv/bin/activate        # On Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -e .
 
-python -m tasmee3
+tasmee3 --download-model
+tasmee3
 ```
 
-This starts the local server at `http://127.0.0.1:8765` and opens your browser.
+This starts the local server at `http://127.0.0.1:8765` and opens your browser. Available CLI options: `--port`, `--host`, `--no-browser`, `--download-model`.
 
 ### First-Run Model Download (No Account or Token Needed)
-Model weights are **not** committed to this repository. On first launch, click **«تحميل النموذج»** in the top banner: Tasmee3 downloads the public ~78 MiB GGML `q8_0` conversion of `tarteel-ai/whisper-base-ar-quran` from Hugging Face with a live progress bar, verifies its SHA-256 checksum (`72194195f7d280adebec57acf2c6e01e209484322ec1cec21c275a3c0b1e3d77`), caches it locally, and runs completely offline thereafter.
+Model weights are **not** committed to this repository. Installers run `tasmee3 --download-model` automatically; if you launch without it, click **«تحميل النموذج»** in the app's top banner. Tasmee3 downloads the public ~78 MiB GGML `q8_0` conversion of `tarteel-ai/whisper-base-ar-quran` from Hugging Face with a live progress bar, verifies its SHA-256 checksum (`72194195f7d280adebec57acf2c6e01e209484322ec1cec21c275a3c0b1e3d77`), caches it locally, and runs completely offline thereafter.
 
 ### Running Tests
 ```bash
 pip install -r requirements-dev.txt
 pytest -v
 ```
+
+### Windows Standalone Build (Maintainers)
+The portable `Tasmee3.exe` is built on GitHub Actions (`windows-latest`) with PyInstaller using `packaging/tasmee3-windows.spec`; see `.github/workflows/windows.yml` (manual dispatch or `v*` tag). The workflow smoke-tests both the frozen executable and `install.ps1` on a clean Windows runner.
 
 ---
 
@@ -163,4 +245,4 @@ Tested across **12 passages** (Surahs 1, 2:1–5, 2:255 Ayat al-Kursi, 93, 103, 
 - **Adhkar Text:** [*Hisn al-Muslim* (`حصن المسلم`) JSON dataset](https://github.com/asellam/HisnElMuslim) (`asellam/HisnElMuslim`, commit `872764c`, **MIT License**), distributed verbatim without modification.
 - **Speech Recognition Model:** [`tarteel-ai/whisper-base-ar-quran`](https://huggingface.co/tarteel-ai/whisper-base-ar-quran) by **Tarteel AI** (**Apache License 2.0**), GGML `q8_0` conversion hosted publicly on Hugging Face and executed via [`whisper.cpp`](https://github.com/ggml-org/whisper.cpp) / [`pywhispercpp`](https://github.com/absadiki/pywhispercpp) (MIT).
 - **Quranic Font:** [Amiri Quran](https://github.com/aliftype/amiri) by Khaled Hosny / The Amiri Project Authors (**SIL Open Font License 1.1**).
-- Full attribution details are in [data/ATTRIBUTION.md](data/ATTRIBUTION.md).
+- Full attribution details are in [tasmee3/data/ATTRIBUTION.md](tasmee3/data/ATTRIBUTION.md).

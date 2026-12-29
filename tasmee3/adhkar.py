@@ -74,7 +74,7 @@ class AdhkarCategory:
 
 
 # Ordered mapping of the 12 core Hisn al-Muslim categories to exact verbatim chapter keys
-# in data/hisn-al-muslim.json (asellam/HisnElMuslim, MIT License).
+# in tasmee3/data/hisn-al-muslim.json (asellam/HisnElMuslim, MIT License).
 CATEGORY_SPECS: tuple[dict[str, Any], ...] = (
     {
         "id": "morning",

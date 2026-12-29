@@ -14,7 +14,7 @@
 ## Gate 1 — Proof of Model
 - **Status:** Completed & Verified (100% offline execution proven)
 - **What was built & verified:**
-  - Bundled official Tanzil Uthmani XML v1.1 (`data/quran-uthmani.xml`) and metadata (`data/quran-data.xml`), strictly validated at 114 surahs / 6,236 ayat (`tests/test_quran_text.py`: 3/3 passed).
+  - Bundled official Tanzil Uthmani XML v1.1 (`tasmee3/data/quran-uthmani.xml`) and metadata (`tasmee3/data/quran-data.xml`), strictly validated at 114 surahs / 6,236 ayat (`tests/test_quran_text.py`: 3/3 passed).
   - Implemented `tasmee3/model_manager.py` downloading `ggml-whisper-base-ar-quran-q8_0.bin` (81,768,585 bytes) from Hugging Face (no token) and verifying SHA-256 `72194195f7d280adebec57acf2c6e01e209484322ec1cec21c275a3c0b1e3d77`.
   - Implemented `tasmee3/asr.py` with strictly blind `whisper.cpp` inference (`initial_prompt=""`, `no_context=True`, `no_timestamps=True`) and UTF-8 byte-stream token-probability reassembly via `_pywhispercpp`.
   - **Key finding & fix:** On >20s multi-ayah audio, default Whisper timestamp decoding skipped segments (e.g., skipping Al-Fatiha 1:1 and 1:3) because the fine-tuned model was trained on single-ayah utterances without timestamp tokens. Adding pure-NumPy RMS pause-based chunking (`split_audio_on_pauses`, 3–12s chunks at natural silent pauses) + `no_timestamps=True` resolved this cleanly.
@@ -81,7 +81,7 @@
     - `docs/screenshots/results-light.png` (Light Mode results view)
 - **Publish Readiness:**
   - Bilingual Arabic + English `README.md` with honest Gate 4 evaluation numbers and explicit no-tajweed disclaimer.
-  - `LICENSE` (MIT), `data/ATTRIBUTION.md` (Tanzil CC BY 3.0, Tarteel AI Apache-2.0, Amiri Quran OFL 1.1), `.gitignore`, pinned `requirements.txt` & `requirements-dev.txt`, and `.github/workflows/ci.yml`.
+  - `LICENSE` (MIT), `tasmee3/data/ATTRIBUTION.md` (Tanzil CC BY 3.0, Tarteel AI Apache-2.0, Amiri Quran OFL 1.1), `.gitignore`, pinned `requirements.txt` & `requirements-dev.txt`, and `.github/workflows/ci.yml`.
   - All 23 unit & API tests pass offline.
 - **Stopped here for user approval** before any Git initialization, commit, or GitHub push.
 
@@ -136,7 +136,7 @@
 - **Status:** Completed & Verified (`pytest`: **46/46 passed**; `simulate_live_mode.py`: **passed 100%**; `evaluate.py`: **re-run & verified**; all brand assets & final screenshots captured and inspected)
 - **Quran.com-Inspired Modern Reader & Clean Home Screen:**
   - Single centered `720px` flowing Mushaf column, large `Amiri Quran` (`2.25rem`, `line-height: 2.55`), justified lines, inline medallions glued via `.ayah-end-pair { white-space: nowrap; }`, zero boxes/chips around words.
-  - Authentic Tanzil Juz & Madinah Mushaf Page metadata (`1..30`, `1..604`) parsed from `data/quran-data.xml` and shown in the minimal sticky topbar alongside the Surah/Ayah dropdown and 3 clean icon buttons (Hide/Show, Theme, Settings).
+  - Authentic Tanzil Juz & Madinah Mushaf Page metadata (`1..30`, `1..604`) parsed from `tasmee3/data/quran-data.xml` and shown in the minimal sticky topbar alongside the Surah/Ayah dropdown and 3 clean icon buttons (Hide/Show, Theme, Settings).
   - Clean Home screen with brand lockup, single live Surah search/pick bar + quick chips, "Continue where you left off" card, and conditional "Today's review" card.
   - Slim floating bottom bar (`تلميح`, big round red `سمّع/إيقاف`, `لمّح لي`, `تخطي`, `قلت / التالية`).
 - **Logo Design & Full Brand Integration:**
@@ -164,8 +164,8 @@
 
 ## Adhkar («الأذكار») & Daily Wird Integration
 - **Status:** Completed & Verified (`pytest`: **50/50 passed**; `node --check`: clean; all 11 Light/Dark screenshots captured & visually inspected)
-- **Authentic Open-Source Content (`data/hisn-al-muslim.json`, 189 KB):**
-  - Bundled verbatim from [`asellam/HisnElMuslim`](https://github.com/asellam/HisnElMuslim) (`commit 872764c`, **MIT License**), recorded in `data/ATTRIBUTION.md` and `README.md`. Zero invented or altered text.
+- **Authentic Open-Source Content (`tasmee3/data/hisn-al-muslim.json`, 189 KB):**
+  - Bundled verbatim from [`asellam/HisnElMuslim`](https://github.com/asellam/HisnElMuslim) (`commit 872764c`, **MIT License**), recorded in `tasmee3/data/ATTRIBUTION.md` and `README.md`. Zero invented or altered text.
   - `tasmee3/adhkar.py` strictly validates all **12 curated Hisn al-Muslim categories** (**154 adhkar** from 133 source chapters): أذكار الصباح (24), أذكار المساء (22), أذكار النوم (15), أذكار الاستيقاظ (4), أذكار بعد الصلاة (8), المسجد والبيت والخلاء (12), أذكار السفر (10), أذكار الطعام (8), أذكار الوضوء (4), أدعية الكرب والهم (10), الرقية الشرعية (8), وأذكار متنوعة (29).
 - **Experience & Persistence:**
   - Clean 12-category grid (`docs/screenshots/adhkar-categories-{light,dark}.png`) in the warm brown/gold/cream identity.
@@ -198,3 +198,19 @@
 - **Screenshots:** Regenerated `docs/screenshots/quran-wird-{light,dark}.png` (1240×900) and added `docs/screenshots/quran-wird-mobile-{light,dark}.png` (390×844); refresh of `home-*` and `settings-*` kept in sync. All optimized to 128-color palette PNGs (~43–77 KB each; screenshots total ~1.1 MB, tracked repo ~6.3 MB).
 - **Verification:** `pytest` 54/54 passed; `node --check` clean; visually inspected desktop light/dark, mobile light/dark, short page 604, page 2, jump modal (desktop + mobile dark), and wird summary modal; temporary visual-check hook removed before commit.
 - **Backend:** Unchanged (all existing endpoints, SQLite schema, and tests preserved).
+
+## Performance, One-Command Installers & Native Desktop App
+- **Status:** Completed & Verified (`pytest`: **58/58 passed**; `node --check`: clean; Linux desktop launched from the installed `.desktop` entry; Windows packaging/installer workflow added for CI)
+- **Honest Before/After Performance (same machine, same model, ASR remains strictly blind — no expected-text prompt):**
+  - Backend startup time-to-health median: **3865.1 ms → 1118.6 ms** (6 alternating runs, `/tmp/opencode/bench_ttfhealth.py`).
+  - Live simulation mean per-chunk latency: **1528.2 ms → 1338.4 ms** (same final score 89.7).
+  - Browser benchmark (median of 5 runs): transfer **91 KB → 19 KB**, DOM nodes **1463 → 857**, Quran open **416 → 379 ms**, FCP **236 → 220 ms**, boot interactive **260 → 254 ms**, adhkar open **80 → 66 ms**; page turns unchanged within noise. Implemented via lazy `SimilarVerseIndex`, fast slip guard, model warm-up daemon thread, in-memory PCM16 WAV fast path, backend caches, gzip, and versioned immutable static assets.
+- **Packaging & Install Routes Verified:**
+  - `install.sh` (Linux/macOS): Python 3.11+ discovery, isolated venv at `~/.local/share/tasmee3/venv`, deps, model download/SHA-256 verification with progress, `tasmee3` + `tasmee3-desktop` commands, colored hicolor icons (16/32/48/64/128/192/512), menu entry «سمّع (Tasmee3)» (`Categories=Education;`), trusted executable desktop shortcut. Re-running is idempotent.
+  - Clean `pip install <repo>` and `pipx install <repo>` verified in fresh environments (`tasmee3 --help`, server health, gzip root, versioned assets, fonts/API all reachable).
+  - Windows: `install.ps1` / `install.bat` create venv, model download, `tasmee3.cmd`, Desktop + Start Menu shortcut `سمّع.lnk`; `.github/workflows/windows.yml` builds `Tasmee3.exe` with PyInstaller, smoke-tests it, zips `Tasmee3-Windows-x64.zip`, and attaches it to tagged releases. Executed on `windows-latest` CI.
+- **Linux Desktop App Verified on Real Cinnamon/Mint Session:**
+  - Installed into real home: menu entry in `~/.local/share/applications/tasmee3.desktop` (validated with `desktop-file-validate`), desktop shortcut `~/Desktop/سمّع.desktop` executable with `metadata::trusted=true`, icons at all 7 hicolor sizes.
+  - Launched via `gtk-launch tasmee3`: starts server only if `/api/health` is not already healthy, reuses existing healthy server on repeat launch (no duplicate process/window), opens dedicated Chrome `--app` window with its own profile and `StartupWMClass=Tasmee3`, no browser chrome and no translate popup. Closing the window leaves server and SQLite data intact; `tasmee3-desktop --stop` / desktop Stop action cleanly stops server + app windows.
+  - End-to-end UI verified in the real app window via CDP with zero console errors: model ready banner hidden, adhkar 12 categories loaded, Quran wird page rendered (1187 chars on page 5), Al-Fatiha reader rendered (50 word spans), microphone permission granted and `getUserMedia` live on a real input device, live recitation started. Missing-model first-run path verified with isolated `TASMEE3_MODEL_DIR` on port 8766: banner and «تحميل النموذج» button shown, record disabled.
+  - Screenshots: `docs/screenshots/launcher-menu.png`, `docs/screenshots/linux-desktop-app.png`, `docs/screenshots/linux-first-run-model-prompt.png`.

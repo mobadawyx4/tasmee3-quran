@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional
 
 import anyio
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -23,12 +26,27 @@ from tasmee3.config import PACKAGE_DIR, get_recitation_cache_dir, get_saved_reco
 from tasmee3.engine.compare import compare_recitation
 from tasmee3.engine.live import LiveSessionManager
 from tasmee3.engine.normalize import tokenize_reference_ayat
-from tasmee3.engine.similar_verse import get_similar_verse_index
+from tasmee3.engine.similar_verse import SimilarVerseIndex, get_similar_verse_index
 from tasmee3.model_manager import ModelManager
 from tasmee3.quran_text import QuranCorpus, get_quran_corpus
 from tasmee3.storage import LocalStorage
 
 STATIC_DIR = PACKAGE_DIR / "static"
+
+
+class CachedStaticFiles(StaticFiles):
+    """StaticFiles with explicit cache headers (ETag/Last-Modified are built in)."""
+
+    async def get_response(self, path: str, scope) -> object:
+        response = await super().get_response(path, scope)
+        cache_control = "public, max-age=86400"
+        # Versioned asset URLs (e.g. /static/app.js?v=...) can be cached forever.
+        if b"v=" in scope.get("query_string", b""):
+            cache_control = "public, max-age=31536000, immutable"
+        elif path.startswith("fonts/"):
+            cache_control = "public, max-age=604800"
+        response.headers.setdefault("Cache-Control", cache_control)
+        return response
 
 
 class SettingsPatch(BaseModel):
@@ -104,7 +122,28 @@ def create_app(
     asr = transcriber or QuranTranscriber(model_path=mm.model_path)
     db = storage or LocalStorage()
     live_manager = LiveSessionManager()
-    similar_index = get_similar_verse_index(quran)
+
+    # The similar-verse index scans all 6,236 ayat (~0.5-0.7s). Build it lazily
+    # only when a report actually has enough errors to need slip detection, so
+    # app startup and clean recitations stay fast.
+    similar_index_cache: list[SimilarVerseIndex] = []
+
+    def _detect_similar_verse_slip(
+        expected_ayat: list,
+        transcribed_text: str,
+        report_score: float,
+        word_error_count: int,
+    ) -> Optional[dict[str, Any]]:
+        if word_error_count < 2 or report_score >= 88.0:
+            return None
+        if not similar_index_cache:
+            similar_index_cache.append(get_similar_verse_index(quran))
+        return similar_index_cache[0].detect_slip(
+            expected_ayat=expected_ayat,
+            transcribed_text=transcribed_text,
+            report_score=report_score,
+            word_error_count=word_error_count,
+        )
 
     def _build_adhkar_categories_payload(day_date: Optional[str] = None) -> dict[str, Any]:
         day_progress = db.get_adhkar_day_progress(day_date)
@@ -170,6 +209,7 @@ def create_app(
     def _build_quran_wird_payload(day_date: Optional[str] = None) -> dict[str, Any]:
         return _enrich_quran_wird(db.get_quran_wird_status(day_date))
 
+    @lru_cache(maxsize=640)
     def _build_quran_page_payload(page_number: int) -> dict[str, Any]:
         if page_number < 1 or page_number > quran.page_count:
             raise ValueError(f"Invalid Mushaf page: {page_number}.")
@@ -223,16 +263,47 @@ def create_app(
         description="Offline Quran recitation checker (words & possible diacritics only).",
         version=__version__,
     )
+    app.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=6)
 
     if STATIC_DIR.exists():
-        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+        app.mount("/static", CachedStaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/favicon.ico", include_in_schema=False)
     def serve_favicon():
         ico = STATIC_DIR / "brand" / "favicon.ico"
         if not ico.exists():
             raise HTTPException(status_code=404, detail="Favicon not found.")
-        return FileResponse(ico, media_type="image/x-icon")
+        return FileResponse(
+            ico,
+            media_type="image/x-icon",
+            headers={"Cache-Control": "public, max-age=604800"},
+        )
+
+    surahs_payload: dict[str, Any] = {"surahs": quran.list_surahs()}
+    index_template: Optional[str] = None
+
+    def _asset_url(rel_path: str) -> str:
+        asset = STATIC_DIR / rel_path
+        try:
+            stat = asset.stat()
+            digest = hashlib.sha1(f"{rel_path}:{stat.st_size}:{stat.st_mtime_ns}".encode()).hexdigest()[:10]
+            return f"/static/{rel_path}?v={digest}"
+        except OSError:
+            return f"/static/{rel_path}"
+
+    def _get_index_template() -> Optional[str]:
+        nonlocal index_template
+        index_file = STATIC_DIR / "index.html"
+        if index_template is None:
+            if not index_file.exists():
+                return None
+            index_source = index_file.read_text(encoding="utf-8")
+            index_template = index_source.replace(
+                'href="/static/styles.css"', f'href="{_asset_url("styles.css")}"'
+            ).replace(
+                'src="/static/app.js"', f'src="{_asset_url("app.js")}"'
+            )
+        return index_template
 
     def _serialize_ayat_words(ayat_list: list, start_word_offset: int = 0) -> list[dict[str, Any]]:
         refs = tokenize_reference_ayat(ayat_list)
@@ -250,6 +321,7 @@ def create_app(
             for idx, rw in enumerate(refs)
         ]
 
+    @lru_cache(maxsize=512)
     def _build_ayat_payload(
         surah_num: int,
         start_ayah: int,
@@ -297,10 +369,10 @@ def create_app(
         start_ayah: Optional[int] = Query(None, ge=1),
         end_ayah: Optional[int] = Query(None, ge=1),
     ):
-        index_file = STATIC_DIR / "index.html"
-        if not index_file.exists():
+        template = _get_index_template()
+        if template is None:
             raise HTTPException(status_code=404, detail="Frontend assets not found.")
-        html = index_file.read_text(encoding="utf-8")
+        html = template
 
         # Determine initial view: home by default unless direct link targets reader/session/live/tab
         resolved_view = "home"
@@ -394,7 +466,7 @@ def create_app(
         safe_json = json.dumps(boot, ensure_ascii=False).replace("</", "<\\/")
         boot_tag = f"<script>window.__TASMEE3_BOOT__ = {safe_json};</script>"
         html = html.replace("<!-- __BOOT_DATA__ -->", boot_tag, 1)
-        return HTMLResponse(content=html)
+        return HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
@@ -413,7 +485,7 @@ def create_app(
 
     @app.get("/api/surahs")
     def list_surahs() -> dict[str, Any]:
-        return {"surahs": quran.list_surahs()}
+        return surahs_payload
 
     @app.get("/api/ayat")
     def get_ayat(
@@ -519,13 +591,12 @@ def create_app(
             + report.counts["substituted"]
             + report.counts["extra"]
         )
-        slip = similar_index.detect_slip(
-            expected_ayat=ayat,
-            transcribed_text=report.transcribed_text,
-            report_score=report.score,
-            word_error_count=err_cnt,
+        report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
+            ayat,
+            report.transcribed_text,
+            report.score,
+            err_cnt,
         )
-        report_dict["similar_verse_slip"] = slip
 
         saved_audio_path: Optional[str] = None
         if should_save:
@@ -736,11 +807,11 @@ def create_app(
             + report.counts["substituted"]
             + report.counts["extra"]
         )
-        report_dict["similar_verse_slip"] = similar_index.detect_slip(
-            expected_ayat=sess.ayat,
-            transcribed_text=report.transcribed_text,
-            report_score=report.score,
-            word_error_count=err_cnt,
+        report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
+            sess.ayat,
+            report.transcribed_text,
+            report.score,
+            err_cnt,
         )
 
         mean_lat = (

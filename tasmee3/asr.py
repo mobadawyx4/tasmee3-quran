@@ -205,6 +205,14 @@ def _extract_words_from_ctx(ctx) -> list[TranscribedWord]:
     return words
 
 
+# Split chunks are at most 20s (hard cap in split_audio_on_pauses). Using a
+# 1024-token audio context (~20.5s) avoids padding every chunk to whisper.cpp's
+# full 30s window while preserving exact transcriptions on the 12-passage
+# recitation evaluation corpus (validated to produce identical words at 1024
+# vs. the default 1500-token window).
+WHISPER_AUDIO_CTX = 1024
+
+
 class QuranTranscriber:
     """Thread-safe wrapper around pywhispercpp for strictly blind Arabic Quran ASR."""
 
@@ -217,6 +225,20 @@ class QuranTranscriber:
         self._n_threads = n_threads or max(1, min(6, (os.cpu_count() or 4) - 1))
         self._model: Optional[Model] = None
         self._lock = threading.Lock()
+
+    def warm_up(self) -> bool:
+        """Preload the model (and verify its checksum) in the background.
+
+        Returns True when the model is ready. Never raises: if the model is
+        missing or corrupted, the first real transcription request will surface
+        the usual actionable error.
+        """
+        try:
+            with self._lock:
+                self._ensure_loaded()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
 
     def _ensure_loaded(self) -> Model:
         if self._model is None:
@@ -276,6 +298,7 @@ class QuranTranscriber:
                     no_timestamps=True,
                     temperature=0.0,
                     extract_probability=True,
+                    audio_ctx=WHISPER_AUDIO_CTX,
                 )
                 chunk_words = _extract_words_from_ctx(model._ctx)
                 if chunk_words:

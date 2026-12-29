@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 # Standard Arabic tashkeel / short vowels + shadda + sukun
 FATHATAN = "\u064b"
@@ -332,6 +333,7 @@ def _expand_uthmani_phonetic(word: str) -> str:
     return "".join(out)
 
 
+@lru_cache(maxsize=65536)
 def normalize_word(word: str) -> str:
     """Return primary normalized skeleton for a single Arabic/Uthmani word."""
     w = NON_ARABIC_NOISE_RE.sub("", word)
@@ -341,6 +343,7 @@ def normalize_word(word: str) -> str:
     return _unify_letters(expanded)
 
 
+@lru_cache(maxsize=65536)
 def word_norm_forms(word: str) -> frozenset[str]:
     """Return the set of acceptable Layer 1 normalized skeletons for a word.
 

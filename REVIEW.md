@@ -9,7 +9,7 @@ A full end-to-end review of every source file, engine module, API route, storage
 - **Core & Infrastructure:** `tasmee3/config.py`, `tasmee3/quran_text.py`, `tasmee3/model_manager.py`, `tasmee3/audio.py`, `tasmee3/asr.py`, `tasmee3/storage.py`, `tasmee3/__main__.py`
 - **Comparison & Live Engine:** `tasmee3/engine/normalize.py`, `tasmee3/engine/align.py`, `tasmee3/engine/diacritics.py`, `tasmee3/engine/compare.py`, `tasmee3/engine/similar_verse.py`, `tasmee3/engine/live.py`
 - **Web API & Frontend:** `tasmee3/api/app.py`, `tasmee3/static/index.html`, `tasmee3/static/styles.css`, `tasmee3/static/app.js`
-- **Brand, Scripts & Config:** `requirements.txt`, `requirements-dev.txt`, `pyproject.toml`, `.gitignore`, `.github/workflows/ci.yml`, `data/ATTRIBUTION.md`, `README.md`, `scripts/*`, `tests/*`
+- **Brand, Scripts & Config:** `requirements.txt`, `requirements-dev.txt`, `pyproject.toml`, `.gitignore`, `.github/workflows/ci.yml`, `tasmee3/data/ATTRIBUTION.md`, `README.md`, `scripts/*`, `tests/*`
 
 ---
 
@@ -48,7 +48,7 @@ A full end-to-end review of every source file, engine module, API route, storage
 ## 4. Honesty & Attribution Audit
 
 - **No Tajweed Claims:** Verified UI footer, Settings strictness cards, and `README.md` plainly state Tasmee3 checks words and possible diacritics only, never judges tajweed rules, and does not replace a teacher.
-- **Attribution:** Verified `data/ATTRIBUTION.md` and `README.md` accurately credit Tanzil Project (Uthmani v1.1 + metadata v1.0, CC BY 3.0), Tarteel AI (`tarteel-ai/whisper-base-ar-quran`, Apache-2.0), `whisper.cpp` / `pywhispercpp` (MIT), and Amiri Quran (SIL OFL 1.1).
+- **Attribution:** Verified `tasmee3/data/ATTRIBUTION.md` and `README.md` accurately credit Tanzil Project (Uthmani v1.1 + metadata v1.0, CC BY 3.0), Tarteel AI (`tarteel-ai/whisper-base-ar-quran`, Apache-2.0), `whisper.cpp` / `pywhispercpp` (MIT), and Amiri Quran (SIL OFL 1.1).
 - **Evaluation Numbers:** All numbers in `README.md` and `PROGRESS.md` come verbatim from offline `scripts/evaluate.py`, and non-professional human microphone benchmarks in noisy rooms remain honestly listed as *"not measured yet"*.
 
 ---

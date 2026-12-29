@@ -30,6 +30,18 @@ tasmee3 = "tasmee3.__main__:main"
 [tool.setuptools.packages.find]
 include = ["tasmee3*"]
 
+[tool.setuptools.package-data]
+tasmee3 = [
+    "static/*.html",
+    "static/*.css",
+    "static/*.js",
+    "static/brand/*",
+    "static/fonts/*",
+    "data/*.xml",
+    "data/*.json",
+    "data/*.md",
+]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
