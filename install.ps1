@@ -129,13 +129,19 @@ try {
     foreach ($dir in $shortcutTargets) {
         if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         $lnkPath = Join-Path $dir "سمّع.lnk"
-        $shortcut = $shell.CreateShortcut($lnkPath)
+        # WScript.Shell is ANSI-only and cannot save a Unicode filename on a
+        # non-Arabic Windows locale, so save under an ASCII temp name and rename.
+        $tmpLnkPath = Join-Path $dir "tasmee3-shortcut.lnk"
+        if (Test-Path -LiteralPath $tmpLnkPath) { Remove-Item -LiteralPath $tmpLnkPath -Force }
+        $shortcut = $shell.CreateShortcut($tmpLnkPath)
         $shortcut.TargetPath = $pythonw
         $shortcut.Arguments = "-m tasmee3"
         $shortcut.WorkingDirectory = $InstallDir
         if (Test-Path $iconDest) { $shortcut.IconLocation = "$iconDest,0" }
-        $shortcut.Description = "مصحف التسميع الشخصي — Offline Quran recitation checker"
+        $shortcut.Description = "Tasmee3 - Offline Quran recitation checker"
         $shortcut.Save()
+        if (Test-Path -LiteralPath $lnkPath) { Remove-Item -LiteralPath $lnkPath -Force }
+        Move-Item -LiteralPath $tmpLnkPath -Destination $lnkPath -Force
         Write-Step "Created shortcut: $lnkPath"
     }
 

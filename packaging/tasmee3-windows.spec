@@ -2,11 +2,13 @@
 # Build on Windows:  pyinstaller --noconfirm packaging\tasmee3-windows.spec
 # Output:            dist\Tasmee3.exe
 
+from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
 
+ROOT = Path(SPECPATH).resolve().parent
 datas = [
-    ("tasmee3/static", "tasmee3/static"),
-    ("tasmee3/data", "tasmee3/data"),
+    (str(ROOT / "tasmee3" / "static"), "tasmee3/static"),
+    (str(ROOT / "tasmee3" / "data"), "tasmee3/data"),
 ]
 binaries = []
 hiddenimports = [
@@ -24,8 +26,8 @@ for pkg in ("pywhispercpp", "uvicorn"):
     hiddenimports += pkg_hidden
 
 a = Analysis(
-    ["tasmee3/__main__.py"],
-    pathex=["."],
+    [str(ROOT / "tasmee3" / "__main__.py")],
+    pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
@@ -57,5 +59,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon="tasmee3/static/brand/favicon.ico",
+    icon=str(ROOT / "tasmee3" / "static" / "brand" / "favicon.ico"),
 )
