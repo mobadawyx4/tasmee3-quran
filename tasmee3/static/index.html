@@ -582,112 +582,167 @@
   <!-- ===================================================================
        VIEW 2C: QURAN DAILY WIRD («الورد القرآني») — Mushaf by 604 Pages
        =================================================================== -->
-  <section id="view-quran" class="app-view hidden" aria-label="الورد القرآني">
-    <header class="subpage-topbar">
-      <div class="subpage-topbar-inner">
-        <button id="btn-quran-back" class="back-link-btn" type="button">
-          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-          <span>العودة</span>
-        </button>
-        <h2 id="quran-topbar-title" class="subpage-title">الورد القرآني</h2>
-        <div class="subpage-topbar-tools">
-          <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
-            <span class="theme-icon-slot" aria-hidden="true"></span>
+  <section id="view-quran" class="app-view quran-view hidden" aria-label="الورد القرآني">
+    <header class="quran-topbar">
+      <div class="quran-topbar-inner">
+        <div class="quran-topbar-side">
+          <button id="btn-quran-back" class="icon-btn quran-topbar-btn" type="button" aria-label="العودة" title="العودة">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           </button>
-          <button id="btn-quran-settings" class="icon-btn" type="button" aria-label="إعدادات الورد القرآني" title="إعدادات الورد القرآني">
+        </div>
+        <div class="quran-topbar-center">
+          <h2 id="quran-topbar-title" class="quran-topbar-surah">سورة الفاتحة</h2>
+          <div class="quran-topbar-meta">
+            <span id="quran-page-indicator" class="quran-page-indicator">صفحة ١ من ٦٠٤</span>
+            <span class="quran-meta-dot" aria-hidden="true">•</span>
+            <span id="quran-juz-label" class="quran-juz-label">الجزء ١</span>
+          </div>
+        </div>
+        <div class="quran-topbar-side quran-topbar-tools">
+          <button id="btn-quran-jump-open" class="quran-jump-btn" type="button" aria-haspopup="dialog" aria-controls="quran-jump-sheet">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="17" cy="16" r="3"/><path d="m21 20-1.8-1.8"/></svg>
+            <span>الانتقال</span>
+          </button>
+          <button id="btn-quran-settings" class="icon-btn quran-topbar-btn" type="button" aria-label="إعدادات الورد القرآني" title="إعدادات الورد القرآني">
             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          </button>
+          <button class="icon-btn quran-topbar-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر" title="تبديل المظهر">
+            <span class="theme-icon-slot" aria-hidden="true"></span>
           </button>
         </div>
       </div>
     </header>
 
-    <main class="subpage-column quran-column">
-      <section class="quran-dashboard" aria-label="ملخص الورد القرآني">
-        <div class="quran-dash-card">
-          <div class="quran-dash-head">
-            <span class="home-card-eyebrow eyebrow-gold">ورد اليوم</span>
-            <span id="quran-streak-badge" class="streak-pill">
-              <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              <span id="quran-streak-text">سلسلة: ٠ أيام</span>
+    <main class="quran-reader-main">
+      <section id="quran-reader-stage" class="quran-reader-stage" aria-label="المصحف">
+        <div class="quran-page-frame">
+          <div id="quran-page-bookmark-ribbon" class="quran-page-ribbon hidden" aria-hidden="true"></div>
+          <button id="btn-quran-prev" class="quran-edge-zone quran-edge-prev" type="button" aria-label="الصفحة السابقة" title="الصفحة السابقة (→)">
+            <span class="quran-edge-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
+          </button>
+          <div id="quran-page-sheet" class="quran-page-sheet">
+            <div id="quran-page-surahs" class="quran-page-surahs"></div>
+            <p class="quran-page-hint">اضغط على أي آية لحفظ موضع التوقف بدقة في الصفحة والآية.</p>
+          </div>
+          <button id="btn-quran-next" class="quran-edge-zone quran-edge-next" type="button" aria-label="الصفحة التالية" title="الصفحة التالية (←)">
+            <span class="quran-edge-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg></span>
+          </button>
+        </div>
+        <div id="quran-toast" class="quran-toast" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="quran-bottom-bar" aria-label="شريط القراءة">
+        <div class="quran-bottom-inner">
+          <button id="quran-progress-trigger" class="quran-today-progress" type="button" aria-haspopup="dialog" aria-controls="quran-wird-sheet" title="عرض ملخص الورد والختمة">
+            <span class="quran-today-progress-head">
+              <strong id="quran-today-bar-text">٠ من ٥ صفحات</strong>
+              <span id="quran-today-bar-state" class="quran-today-bar-state">ورد اليوم</span>
             </span>
-          </div>
-          <div class="quran-today-numbers">
-            <strong id="quran-today-count">٠ / ٥</strong>
-            <span id="quran-today-label">صفحات اليوم</span>
-          </div>
-          <div class="quran-progress-track"><div id="quran-today-progress-bar" class="quran-progress-fill" style="width: 0%"></div></div>
-          <div class="quran-today-actions">
-            <button id="btn-quran-complete" class="btn btn-primary btn-sm" type="button">أكملت ورد اليوم</button>
-            <span id="quran-today-state" class="quran-state-note">لم يبدأ ورد اليوم بعد</span>
-          </div>
-        </div>
-
-        <div class="quran-dash-card">
-          <div class="quran-dash-head">
-            <span class="home-card-eyebrow eyebrow-gold">الختمة الحالية</span>
-            <span id="quran-khatmah-count-badge" class="adhkar-meta-pill">ختمات مكتملة: ٠</span>
-          </div>
-          <div class="quran-khatmah-top">
-            <strong id="quran-khatmah-percent">٠٪</strong>
-            <span id="quran-khatmah-goal-label">هدف ٣٠ يوماً • ٢١ صفحة/يوم</span>
-          </div>
-          <div class="quran-progress-track"><div id="quran-khatmah-progress-bar" class="quran-progress-fill is-gold" style="width: 0%"></div></div>
-          <p id="quran-khatmah-meta" class="quran-khatmah-meta">متبقٍ ٦٠٤ صفحات • الوتيرة: ٠ صفحة/يوم • الختمة المتوقعة: —</p>
-          <div class="quran-khatmah-actions">
-            <button id="btn-quran-new-khatmah" class="btn btn-ghost btn-sm hidden" type="button">ابدأ ختمة جديدة</button>
-          </div>
+            <span class="quran-bottom-track" aria-hidden="true"><span id="quran-today-progress-bar-mini" class="quran-progress-fill" style="width: 0%"></span></span>
+          </button>
+          <button id="btn-quran-mark-read" class="btn btn-primary quran-mark-btn" type="button">علّم الصفحة كمقروءة</button>
         </div>
       </section>
-
-      <section class="quran-mushaf-card" aria-label="المصحف">
-        <div class="quran-reader-toolbar">
-          <div class="quran-page-nav">
-            <button id="btn-quran-prev" class="btn btn-ghost btn-sm" type="button">الصفحة السابقة</button>
-            <span id="quran-page-indicator" class="quran-page-indicator">صفحة ١ من ٦٠٤</span>
-            <button id="btn-quran-next" class="btn btn-ghost btn-sm" type="button">الصفحة التالية</button>
-          </div>
-          <div class="quran-font-controls" role="group" aria-label="حجم خط المصحف">
-            <button id="btn-quran-font-dec" class="icon-btn" type="button" title="تصغير الخط" aria-label="تصغير الخط">أ−</button>
-            <button id="btn-quran-font-inc" class="icon-btn" type="button" title="تكبير الخط" aria-label="تكبير الخط">أ+</button>
-          </div>
-        </div>
-
-        <div class="quran-meta-row">
-          <span id="quran-juz-label" class="quran-meta-chip">الجزء ١</span>
-          <span id="quran-bookmark-status" class="quran-bookmark-chip">موضع التوقف: الفاتحة ١:١ • صفحة ١ • الجزء ١</span>
-        </div>
-
-        <div class="quran-jump-row">
-          <label class="quran-jump-field">
-            <span>الانتقال إلى سورة</span>
-            <select id="quran-jump-surah"></select>
-          </label>
-          <label class="quran-jump-field">
-            <span>الجزء</span>
-            <select id="quran-jump-juz"></select>
-          </label>
-          <label class="quran-jump-field quran-jump-page-field">
-            <span>صفحة</span>
-            <input id="quran-jump-page-input" type="number" min="1" max="604" value="1" inputmode="numeric" />
-          </label>
-          <button id="btn-quran-jump-page" class="btn btn-ghost btn-sm" type="button">انتقال</button>
-        </div>
-
-        <div id="quran-page-sheet" class="quran-page-sheet">
-          <div id="quran-page-surahs" class="quran-page-surahs"></div>
-          <p class="quran-page-hint">اضغط على أي آية لحفظ موضع التوقف بدقة في الصفحة والآية.</p>
-        </div>
-
-        <div class="quran-page-actions">
-          <button id="btn-quran-mark-read" class="btn btn-primary" type="button">علّم الصفحة كمقروءة</button>
-          <span id="quran-page-action-note" class="quran-state-note"></span>
-        </div>
-      </section>
-
-      <footer class="quiet-footer">
-        <p>نص المصحف برواية حفص عن عاصم من مشروع تنزيل (Tanzil) بترقيم صفحات مصحف المدينة — يُحفظ تقدّمك وموضع توقفك على جهازك فقط.</p>
-      </footer>
     </main>
+
+    <div id="quran-jump-sheet" class="quran-sheet-backdrop hidden">
+      <div class="quran-sheet" role="dialog" aria-modal="true" aria-labelledby="quran-jump-sheet-title">
+        <div class="quran-sheet-head">
+          <h3 id="quran-jump-sheet-title" class="quran-sheet-title">الانتقال في المصحف</h3>
+          <button class="icon-btn quran-sheet-close" type="button" data-quran-sheet-close aria-label="إغلاق">✕</button>
+        </div>
+        <div class="quran-sheet-body">
+          <label class="quran-search-box">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+            <input id="quran-jump-search" type="search" placeholder="ابحث باسم السورة أو رقم الصفحة أو الجزء" autocomplete="off" />
+          </label>
+          <div id="quran-jump-search-results" class="quran-search-results hidden"></div>
+          <div id="quran-jump-browse" class="quran-jump-browse">
+            <div class="quran-jump-section">
+              <div class="quran-jump-section-head">
+                <span>الأجزاء</span>
+                <span class="quran-jump-hint">٣٠ جزءاً</span>
+              </div>
+              <div id="quran-jump-juz-list" class="quran-juz-grid"></div>
+            </div>
+            <div class="quran-jump-section">
+              <div class="quran-jump-section-head">
+                <span>السور</span>
+                <span id="quran-jump-surah-count" class="quran-jump-hint">١١٤ سورة</span>
+              </div>
+              <div id="quran-jump-surah-list" class="quran-surah-grid"></div>
+            </div>
+            <div class="quran-jump-page-row">
+              <label class="quran-jump-page-field">
+                <span>رقم الصفحة (١ – ٦٠٤)</span>
+                <input id="quran-jump-page-input" type="number" min="1" max="604" value="1" inputmode="numeric" />
+              </label>
+              <button id="btn-quran-jump-page" class="btn btn-primary btn-sm" type="button">انتقال</button>
+            </div>
+          </div>
+          <div class="quran-font-row" role="group" aria-label="حجم خط المصحف">
+            <div class="quran-font-copy">
+              <span class="quran-font-label">حجم الخط</span>
+              <span id="quran-font-size-label" class="quran-font-size-label">٢٫٠٥</span>
+            </div>
+            <div class="quran-font-controls">
+              <button id="btn-quran-font-dec" class="quran-font-btn" type="button" title="تصغير الخط" aria-label="تصغير الخط">أ−</button>
+              <button id="btn-quran-font-inc" class="quran-font-btn" type="button" title="تكبير الخط" aria-label="تكبير الخط">أ+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="quran-wird-sheet" class="quran-sheet-backdrop hidden">
+      <div class="quran-sheet" role="dialog" aria-modal="true" aria-labelledby="quran-wird-sheet-title">
+        <div class="quran-sheet-head">
+          <h3 id="quran-wird-sheet-title" class="quran-sheet-title">وردي القرآني</h3>
+          <button class="icon-btn quran-sheet-close" type="button" data-quran-sheet-close aria-label="إغلاق">✕</button>
+        </div>
+        <div class="quran-sheet-body">
+          <span id="quran-bookmark-status" class="quran-bookmark-chip quran-bookmark-sheet-line">موضع التوقف: الفاتحة ١:١ • صفحة ١ • الجزء ١</span>
+          <section class="quran-dashboard" aria-label="ملخص الورد القرآني">
+            <div class="quran-dash-card">
+              <div class="quran-dash-head">
+                <span class="home-card-eyebrow eyebrow-gold">ورد اليوم</span>
+                <span id="quran-streak-badge" class="streak-pill">
+                  <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  <span id="quran-streak-text">سلسلة: ٠ أيام</span>
+                </span>
+              </div>
+              <div class="quran-today-numbers">
+                <strong id="quran-today-count">٠ / ٥</strong>
+                <span id="quran-today-label">صفحات اليوم</span>
+              </div>
+              <div class="quran-progress-track"><div id="quran-today-progress-bar" class="quran-progress-fill" style="width: 0%"></div></div>
+              <div class="quran-today-actions">
+                <button id="btn-quran-complete" class="btn btn-primary btn-sm" type="button">أكملت ورد اليوم</button>
+                <span id="quran-today-state" class="quran-state-note">لم يبدأ ورد اليوم بعد</span>
+              </div>
+            </div>
+
+            <div class="quran-dash-card">
+              <div class="quran-dash-head">
+                <span class="home-card-eyebrow eyebrow-gold">الختمة الحالية</span>
+                <span id="quran-khatmah-count-badge" class="adhkar-meta-pill">ختمات مكتملة: ٠</span>
+              </div>
+              <div class="quran-khatmah-top">
+                <strong id="quran-khatmah-percent">٠٪</strong>
+                <span id="quran-khatmah-goal-label">هدف ٣٠ يوماً • ٢١ صفحة/يوم</span>
+              </div>
+              <div class="quran-progress-track"><div id="quran-khatmah-progress-bar" class="quran-progress-fill is-gold" style="width: 0%"></div></div>
+              <p id="quran-khatmah-meta" class="quran-khatmah-meta">متبقٍ ٦٠٤ صفحات • الوتيرة: ٠ صفحة/يوم • الختمة المتوقعة: —</p>
+              <div class="quran-khatmah-actions">
+                <button id="btn-quran-new-khatmah" class="btn btn-ghost btn-sm hidden" type="button">ابدأ ختمة جديدة</button>
+              </div>
+            </div>
+          </section>
+          <p id="quran-page-action-note" class="quran-state-note quran-sheet-note"></p>
+          <p class="quran-sheet-attribution">نص المصحف برواية حفص عن عاصم من مشروع تنزيل (Tanzil) بترقيم صفحات مصحف المدينة — يُحفظ تقدّمك وموضع توقفك على جهازك فقط.</p>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture light & dark screenshots for the Quran daily wird, Mushaf pages, home card & settings."""
+"""Capture light & dark desktop & mobile screenshots for the Quran reader, home card & settings."""
 
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def main() -> int:
     today_str = today.isoformat()
 
     # Seed 4 previous consecutive Quran wird days (pages 2..21) => 4-day streak,
-    # then read page 1 today -> 1/5 today, 21 pages of khatmah, bookmark advances to page 2 (2:1).
+    # then read page 1 today -> 1/5 today, 21 pages of khatmah, bookmark on page 50 (3:1).
     quran = load_quran_corpus()
     for back, pages in (
         (4, range(2, 7)),
@@ -118,7 +118,7 @@ def main() -> int:
         for p in pages:
             db.mark_quran_page_read(p, d)
     db.mark_quran_page_read(1, today_str)
-    bm_page = 2
+    bm_page = 50
     bm_surah, bm_ayah = quran.get_page_range(bm_page)[0]
     db.set_quran_bookmark(bm_page, bm_surah, bm_ayah)
 
@@ -154,9 +154,12 @@ def main() -> int:
             probe.unlink(missing_ok=True)
 
             shots = [
-                # Quran daily wird + Mushaf page view (Light & Dark)
-                (f"{BASE_URL}/?view=quran&page={bm_page}&theme=light", OUT_DIR / "quran-wird-light.png", 1060, 1320),
-                (f"{BASE_URL}/?view=quran&page={bm_page}&theme=dark", OUT_DIR / "quran-wird-dark.png", 1060, 1320),
+                # Mushaf reading view — desktop (Light & Dark)
+                (f"{BASE_URL}/?view=quran&page={bm_page}&theme=light", OUT_DIR / "quran-wird-light.png", 1240, 900),
+                (f"{BASE_URL}/?view=quran&page={bm_page}&theme=dark", OUT_DIR / "quran-wird-dark.png", 1240, 900),
+                # Mushaf reading view — mobile (Light & Dark)
+                (f"{BASE_URL}/?view=quran&page={bm_page}&theme=light", OUT_DIR / "quran-wird-mobile-light.png", 390, 844),
+                (f"{BASE_URL}/?view=quran&page={bm_page}&theme=dark", OUT_DIR / "quran-wird-mobile-dark.png", 390, 844),
                 # Updated Home Screen with both Daily Wird cards
                 (f"{BASE_URL}/?view=home&theme=light", OUT_DIR / "home-light.png", 1000, 1320),
                 (f"{BASE_URL}/?view=home&theme=dark", OUT_DIR / "home-dark.png", 1000, 1320),
