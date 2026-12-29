@@ -20,31 +20,25 @@
 
 ---
 
-## التثبيت السريع — One-Command Quick Start
+## Installation & Quick Start — التثبيت والتشغيل السريع
 
-Choose your system, paste **one command**, and Tasmee3 installs itself, downloads the ~78 MiB speech model once (with progress + SHA-256 verification), and adds a **«سمّع»** shortcut on your desktop. No account, no cloud, no manual setup.
+**Requirement:** Python 3.11+.
 
-### Linux & macOS — Terminal
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mobadawyx4/tasmee3-quran/main/install.sh | bash
+git clone https://github.com/mobadawyx4/tasmee3-quran.git
+cd tasmee3-quran
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m tasmee3
 ```
 
-### Windows — PowerShell
-```powershell
-powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/mobadawyx4/tasmee3-quran/main/install.ps1 | iex"
-```
-*(Or download `install.bat` from the repository and double-click it.)*
+Open **http://127.0.0.1:8765**. On first launch, click **«تحميل النموذج»** once (~78 MiB, SHA-256 verified); after that Tasmee3 works fully offline.
 
-### Advanced: pip / pipx (Python 3.11+ already installed)
-```bash
-pipx install git+https://github.com/mobadawyx4/tasmee3-quran.git
-tasmee3
-# or: pip install git+https://github.com/mobadawyx4/tasmee3-quran.git && tasmee3
-```
-`tasmee3 --download-model` downloads and verifies the model from the terminal; open **http://127.0.0.1:8765** — everything runs on your device.
+*Alternative: one-command installers are in the repository (`install.sh` for Linux/macOS, `install.ps1` / `install.bat` for Windows).*
 
 ### Troubleshooting
-- **No Python 3.11+?** Install it from [python.org](https://www.python.org/downloads/) (Windows: tick “Add python.exe to PATH”) or your package manager, then re-run the installer.
+- **No Python 3.11+?** Install it from [python.org](https://www.python.org/downloads/) (Windows: tick “Add python.exe to PATH”) or your package manager, then re-run the steps above.
 - **Microphone blocked?** Allow microphone access for `http://127.0.0.1:8765` in your browser, then reload the page.
 - **Port 8765 busy?** Close the other app or use another port: `tasmee3 --port 8766` (then open `http://127.0.0.1:8766`).
 
