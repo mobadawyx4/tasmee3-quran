@@ -55,6 +55,10 @@
   <section id="view-home" class="app-view">
     <header class="home-topbar">
       <div class="home-topbar-nav">
+        <button id="btn-home-quran" class="nav-pill-btn" type="button" title="الورد القرآني">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2H9a3 3 0 0 1 3 3v17a2.5 2.5 0 0 0-2.5-2.5H4.5A2.5 2.5 0 0 1 2 17z"/><path d="M22 4.5A2.5 2.5 0 0 0 19.5 2H15a3 3 0 0 0-3 3v17a2.5 2.5 0 0 1 2.5-2.5h5A2.5 2.5 0 0 0 22 17z"/></svg>
+          <span>الورد القرآني</span>
+        </button>
         <button id="btn-home-adhkar" class="nav-pill-btn" type="button" title="الأذكار">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M12 7v4"/><path d="M10 9h4"/></svg>
           <span>الأذكار</span>
@@ -131,38 +135,67 @@
           <button id="btn-home-continue" class="btn btn-primary" type="button">متابعة التسميع</button>
         </article>
 
-        <!-- Daily Adhkar Wird & Streak Card -->
-        <article id="home-wird-card" class="home-card home-card-wird">
-          <div class="wird-card-top">
-            <div>
-              <span class="home-card-eyebrow eyebrow-gold">الورد اليومي • الأذكار</span>
-              <h2 id="home-wird-title" class="home-card-title">أذكار اليوم</h2>
+        <!-- Daily Wird Row: Adhkar Status + Quran Daily Wird -->
+        <div class="home-wird-grid">
+          <!-- Daily Adhkar Wird & Streak Card -->
+          <article id="home-wird-card" class="home-card home-card-wird">
+            <div class="wird-card-top">
+              <div>
+                <span class="home-card-eyebrow eyebrow-gold">الورد اليومي • الأذكار</span>
+                <h2 id="home-wird-title" class="home-card-title">أذكار اليوم</h2>
+              </div>
+              <span id="home-wird-streak" class="streak-pill" title="أيام متتالية لإتمام أذكار الصباح والمساء">
+                <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span id="home-wird-streak-text">سلسلة: ٠ أيام</span>
+              </span>
             </div>
-            <span id="home-wird-streak" class="streak-pill" title="أيام متتالية لإتمام أذكار الصباح والمساء">
-              <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              <span id="home-wird-streak-text">سلسلة: ٠ أيام</span>
-            </span>
-          </div>
-          <div class="wird-slots">
-            <button id="btn-wird-morning" class="wird-slot-btn" type="button" data-cat="morning">
-              <span class="wird-slot-head">
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-                <strong>أذكار الصباح</strong>
+            <div class="wird-slots">
+              <button id="btn-wird-morning" class="wird-slot-btn" type="button" data-cat="morning">
+                <span class="wird-slot-head">
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                  <strong>أذكار الصباح</strong>
+                </span>
+                <span id="wird-morning-badge" class="wird-slot-status">لم تبدأ بعد</span>
+              </button>
+              <button id="btn-wird-evening" class="wird-slot-btn" type="button" data-cat="evening">
+                <span class="wird-slot-head">
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                  <strong>أذكار المساء</strong>
+                </span>
+                <span id="wird-evening-badge" class="wird-slot-status">لم تبدأ بعد</span>
+              </button>
+            </div>
+            <div class="wird-card-foot">
+              <button id="btn-home-all-adhkar" class="btn btn-ghost btn-sm" type="button">تصفّح كل الأذكار (١٢ فئة)</button>
+            </div>
+          </article>
+
+          <!-- Daily Quran Wird Card -->
+          <article id="home-quran-wird-card" class="home-card home-card-wird home-card-quran-wird">
+            <div class="wird-card-top">
+              <div>
+                <span class="home-card-eyebrow eyebrow-gold">الورد اليومي • القرآن</span>
+                <h2 id="home-quran-title" class="home-card-title">وردك القرآني اليوم</h2>
+              </div>
+              <span id="home-quran-streak" class="streak-pill" title="أيام متتالية لإتمام ورد القرآن">
+                <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span id="home-quran-streak-text">سلسلة: ٠ أيام</span>
               </span>
-              <span id="wird-morning-badge" class="wird-slot-status">لم تبدأ بعد</span>
-            </button>
-            <button id="btn-wird-evening" class="wird-slot-btn" type="button" data-cat="evening">
-              <span class="wird-slot-head">
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                <strong>أذكار المساء</strong>
-              </span>
-              <span id="wird-evening-badge" class="wird-slot-status">لم تبدأ بعد</span>
-            </button>
-          </div>
-          <div class="wird-card-foot">
-            <button id="btn-home-all-adhkar" class="btn btn-ghost btn-sm" type="button">تصفّح كل الأذكار (١٢ فئة)</button>
-          </div>
-        </article>
+            </div>
+            <div class="quran-home-progress">
+              <div class="quran-progress-head">
+                <span id="home-quran-goal-text">٠ / ٥ صفحات</span>
+                <span id="home-quran-status" class="quran-status-pill">لم يبدأ بعد</span>
+              </div>
+              <div class="quran-progress-track"><div id="home-quran-progress-bar" class="quran-progress-fill" style="width: 0%"></div></div>
+              <p id="home-quran-meta" class="home-card-meta">الختمة: ٠٪ • متبقٍ ٦٠٤ صفحات</p>
+            </div>
+            <div class="wird-card-foot quran-home-actions">
+              <button id="btn-home-quran-continue" class="btn btn-primary btn-sm" type="button">افتح المصحف</button>
+              <span id="home-quran-bookmark" class="quran-bookmark-mini">الفاتحة ١:١ • صفحة ١ • الجزء ١</span>
+            </div>
+          </article>
+        </div>
 
         <!-- Today's Review (shown only when user has mistakes to review) -->
         <article id="home-review-card" class="home-card home-card-review hidden">
@@ -547,6 +580,117 @@
   </section>
 
   <!-- ===================================================================
+       VIEW 2C: QURAN DAILY WIRD («الورد القرآني») — Mushaf by 604 Pages
+       =================================================================== -->
+  <section id="view-quran" class="app-view hidden" aria-label="الورد القرآني">
+    <header class="subpage-topbar">
+      <div class="subpage-topbar-inner">
+        <button id="btn-quran-back" class="back-link-btn" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          <span>العودة</span>
+        </button>
+        <h2 id="quran-topbar-title" class="subpage-title">الورد القرآني</h2>
+        <div class="subpage-topbar-tools">
+          <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
+            <span class="theme-icon-slot" aria-hidden="true"></span>
+          </button>
+          <button id="btn-quran-settings" class="icon-btn" type="button" aria-label="إعدادات الورد القرآني" title="إعدادات الورد القرآني">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="subpage-column quran-column">
+      <section class="quran-dashboard" aria-label="ملخص الورد القرآني">
+        <div class="quran-dash-card">
+          <div class="quran-dash-head">
+            <span class="home-card-eyebrow eyebrow-gold">ورد اليوم</span>
+            <span id="quran-streak-badge" class="streak-pill">
+              <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span id="quran-streak-text">سلسلة: ٠ أيام</span>
+            </span>
+          </div>
+          <div class="quran-today-numbers">
+            <strong id="quran-today-count">٠ / ٥</strong>
+            <span id="quran-today-label">صفحات اليوم</span>
+          </div>
+          <div class="quran-progress-track"><div id="quran-today-progress-bar" class="quran-progress-fill" style="width: 0%"></div></div>
+          <div class="quran-today-actions">
+            <button id="btn-quran-complete" class="btn btn-primary btn-sm" type="button">أكملت ورد اليوم</button>
+            <span id="quran-today-state" class="quran-state-note">لم يبدأ ورد اليوم بعد</span>
+          </div>
+        </div>
+
+        <div class="quran-dash-card">
+          <div class="quran-dash-head">
+            <span class="home-card-eyebrow eyebrow-gold">الختمة الحالية</span>
+            <span id="quran-khatmah-count-badge" class="adhkar-meta-pill">ختمات مكتملة: ٠</span>
+          </div>
+          <div class="quran-khatmah-top">
+            <strong id="quran-khatmah-percent">٠٪</strong>
+            <span id="quran-khatmah-goal-label">هدف ٣٠ يوماً • ٢١ صفحة/يوم</span>
+          </div>
+          <div class="quran-progress-track"><div id="quran-khatmah-progress-bar" class="quran-progress-fill is-gold" style="width: 0%"></div></div>
+          <p id="quran-khatmah-meta" class="quran-khatmah-meta">متبقٍ ٦٠٤ صفحات • الوتيرة: ٠ صفحة/يوم • الختمة المتوقعة: —</p>
+          <div class="quran-khatmah-actions">
+            <button id="btn-quran-new-khatmah" class="btn btn-ghost btn-sm hidden" type="button">ابدأ ختمة جديدة</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="quran-mushaf-card" aria-label="المصحف">
+        <div class="quran-reader-toolbar">
+          <div class="quran-page-nav">
+            <button id="btn-quran-prev" class="btn btn-ghost btn-sm" type="button">الصفحة السابقة</button>
+            <span id="quran-page-indicator" class="quran-page-indicator">صفحة ١ من ٦٠٤</span>
+            <button id="btn-quran-next" class="btn btn-ghost btn-sm" type="button">الصفحة التالية</button>
+          </div>
+          <div class="quran-font-controls" role="group" aria-label="حجم خط المصحف">
+            <button id="btn-quran-font-dec" class="icon-btn" type="button" title="تصغير الخط" aria-label="تصغير الخط">أ−</button>
+            <button id="btn-quran-font-inc" class="icon-btn" type="button" title="تكبير الخط" aria-label="تكبير الخط">أ+</button>
+          </div>
+        </div>
+
+        <div class="quran-meta-row">
+          <span id="quran-juz-label" class="quran-meta-chip">الجزء ١</span>
+          <span id="quran-bookmark-status" class="quran-bookmark-chip">موضع التوقف: الفاتحة ١:١ • صفحة ١ • الجزء ١</span>
+        </div>
+
+        <div class="quran-jump-row">
+          <label class="quran-jump-field">
+            <span>الانتقال إلى سورة</span>
+            <select id="quran-jump-surah"></select>
+          </label>
+          <label class="quran-jump-field">
+            <span>الجزء</span>
+            <select id="quran-jump-juz"></select>
+          </label>
+          <label class="quran-jump-field quran-jump-page-field">
+            <span>صفحة</span>
+            <input id="quran-jump-page-input" type="number" min="1" max="604" value="1" inputmode="numeric" />
+          </label>
+          <button id="btn-quran-jump-page" class="btn btn-ghost btn-sm" type="button">انتقال</button>
+        </div>
+
+        <div id="quran-page-sheet" class="quran-page-sheet">
+          <div id="quran-page-surahs" class="quran-page-surahs"></div>
+          <p class="quran-page-hint">اضغط على أي آية لحفظ موضع التوقف بدقة في الصفحة والآية.</p>
+        </div>
+
+        <div class="quran-page-actions">
+          <button id="btn-quran-mark-read" class="btn btn-primary" type="button">علّم الصفحة كمقروءة</button>
+          <span id="quran-page-action-note" class="quran-state-note"></span>
+        </div>
+      </section>
+
+      <footer class="quiet-footer">
+        <p>نص المصحف برواية حفص عن عاصم من مشروع تنزيل (Tanzil) بترقيم صفحات مصحف المدينة — يُحفظ تقدّمك وموضع توقفك على جهازك فقط.</p>
+      </footer>
+    </main>
+  </section>
+
+  <!-- ===================================================================
        VIEW 3: MISTAKES («أخطائي»)
        =================================================================== -->
   <section id="view-mistakes" class="app-view hidden" aria-label="أخطائي">
@@ -682,6 +826,48 @@
             <p class="setting-note">معطّل افتراضياً لحماية خصوصيتك؛ يُحذف صوتك فور انتهاء الفحص.</p>
           </div>
           <input id="setting-save-audio" type="checkbox" />
+        </div>
+
+        <div class="setting-block setting-block-quran">
+          <div class="setting-block-head">
+            <span class="home-card-eyebrow eyebrow-gold">الورد القرآني</span>
+            <p class="setting-note">اختر هدفك اليومي بعدد الصفحات أو بمدة ختمة كاملة — كل شيء محلي دون حساب.</p>
+          </div>
+          <div class="quran-settings-grid">
+            <label class="quran-setting-field">
+              <span class="setting-title">نوع الهدف</span>
+              <select id="setting-quran-mode">
+                <option value="pages">صفحات يومية</option>
+                <option value="khatmah">ختمة في مدة محددة</option>
+              </select>
+            </label>
+            <label id="setting-quran-goal-pages-wrap" class="quran-setting-field">
+              <span class="setting-title">صفحات الورد اليومي</span>
+              <input id="setting-quran-goal-pages" type="number" min="1" max="604" value="5" inputmode="numeric" />
+            </label>
+            <label id="setting-quran-khatmah-days-wrap" class="quran-setting-field">
+              <span class="setting-title">مدة الختمة</span>
+              <select id="setting-quran-khatmah-days">
+                <option value="30">٣٠ يوماً (٢١ صفحة/يوم)</option>
+                <option value="60">٦٠ يوماً (١١ صفحة/يوم)</option>
+                <option value="90">٩٠ يوماً (٧ صفحات/يوم)</option>
+              </select>
+            </label>
+          </div>
+          <div class="setting-row setting-row-plain quran-reminder-row">
+            <div class="setting-copy">
+              <label for="setting-quran-reminder" class="setting-title">تذكير محلي بالورد القرآني</label>
+              <p class="setting-note">إشعار متصفح محلي أثناء فتح التطبيق فقط — معطّل افتراضياً.</p>
+            </div>
+            <input id="setting-quran-reminder" type="checkbox" />
+          </div>
+          <div id="quran-reminder-time-row" class="reminder-times-row quran-reminder-time-row">
+            <label class="time-field">
+              <span>وقت التذكير</span>
+              <input id="setting-quran-reminder-time" type="time" value="18:00" />
+            </label>
+          </div>
+          <p id="quran-notif-status" class="setting-note hidden"></p>
         </div>
 
         <div class="setting-block setting-block-adhkar">

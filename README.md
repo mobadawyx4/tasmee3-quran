@@ -46,6 +46,10 @@
 | :---: | :---: |
 | ![إتمام أذكار الصباح - نهاري](docs/screenshots/adhkar-complete-light.png) | ![إتمام أذكار الصباح - ليلي](docs/screenshots/adhkar-complete-dark.png) |
 
+| الورد القرآني — المصحف بالصفحات (Quran Wird — Light) | الورد القرآني — الوضع الليلي (Quran Wird — Dark) |
+| :---: | :---: |
+| ![الورد القرآني - نهاري](docs/screenshots/quran-wird-light.png) | ![الورد القرآني - ليلي](docs/screenshots/quran-wird-dark.png) |
+
 ---
 
 ## المميزات الرئيسية (العربية)
@@ -58,6 +62,7 @@
 - **الصدق في درجة الثقة:** الكلمات التي تقل ثقة النموذج فيها تظهر باللون الأصفر «غير متأكد — استمع مجدداً» بدلاً من تظليلها كخطأ مؤكد.
 - **أدوات مراجعة الحفظ:** اضغط على أي كلمة خاطئة للاستماع للآية الصحيحة عند الطلب، وراجع أخطاءك المتكررة في صفحة **«أخطائي»** مع وضع **«تدرّب على أخطائي»** الذي يبدأ قبل كل خطأ ببضع كلمات، مع كشف ذكي عند الانتقال إلى آية متشابهة.
 - **قسم الأذكار والورد اليومي («الأذكار»):** 12 فئة من كتاب **حصن المسلم** (أذكار الصباح، المساء، النوم، الاستيقاظ، بعد الصلاة، المسجد والبيت والخلاء، السفر، الطعام، الوضوء، أدعية الكرب والهم، الرقية الشرعية، وأذكار متنوعة) بنصوصها ومصادرها وعدد تكراراتها دون أي تعديل؛ مع شاشة قراءة هادئة وزر عدّ دائري بحلقة تقدّم وحفظ محلي لاستئناف القراءة، ومؤشر للورد اليومي وسلسلة الأيام المتتالية (صباح + مساء)، وخيار تذكير محلي عبر إشعارات المتصفح (معطّل افتراضياً).
+- **الورد القرآني ومتابعة الختمة:** مصحف المدينة كامل (٦٠٤ صفحات، ٣٠ جزءاً) بنص تنزيل العثماني وخط أميري قرآن مع تنقّل بين الصفحات والانتقال المباشر إلى السورة أو الجزء أو رقم الصفحة والتحكم بحجم الخط (نهاري/ليلي محفوظ)؛ وهدف يومي بعدد الصفحات أو ختمة في ٣٠/٦٠/٩٠ يوماً، وتقدّم اليوم وحالة **«أكملت ورد اليوم»** وسلسلة الأيام المتتالية، وحفظ دقيق لموضع التوقف (الصفحة والآية) محلياً واستئنافه من بطاقة **«أكمل من حيث توقفت»** في الرئيسية مع انتقاله تلقائياً عند تعليم الصفحة كمقروءة، ونسبة الختمة والصفحات المتبقية وتاريخ الإتمام المتوقع وعدّاد الختمات المكتملة، وتذكير محلي اختياري عبر إشعارات المتصفح (معطّل افتراضياً) — كل ذلك محلياً دون حساب.
 - **خصوصية كاملة وعمل محلي دون إنترنت:** لا حسابات، لا سحابة، ولا تتبّع. يُحذف التسجيل الصوتي فور انتهاء الفحص تلقائياً. بعد تحميل النموذج لمرة واحدة فقط (~78 ميجابايت، بدون أي رمز أو حساب)، يعمل البرنامج بالكامل دون إنترنت (باستثناء الاستماع الاختياري لآية عند الضغط).
 
 ---
@@ -73,6 +78,7 @@
 - **Memorization Tools:** Tap any mistake to compare expected vs. heard and play the correct single ayah on demand (`/api/listen`), gold next-word hints (**«لمّح لي»** with transparent `-0.35` deduction), local **«أخطائي»** recurring-mistakes log with **«تدرّب على أخطائي»** lead-in drill mode, and high-precision **similar-verse slip detection** across all 6,236 ayat.
 - **Verified Full Quran Text:** Bundles official Tanzil Uthmani XML v1.1 (`114` surahs, `6,236` ayat) + Juz/Page metadata and verifies integrity on every startup, failing loudly if anything is missing.
 - **Offline Adhkar & Daily Wird («الأذكار»):** 12 curated categories from *Hisn al-Muslim* (Morning, Evening, Sleep, Waking, After Prayer, Mosque/Home/Restroom, Travel, Food, Wudu, Distress & Anxiety, Ruqyah, and Miscellaneous — 154 verbatim adhkar with repeat counts and hadith/virtue references). Includes a calm single-card reading screen with a circular tap-to-count progress ring, swipe/keyboard navigation, vibration-free completion state, local daily resume, a Home Daily Wird card with consecutive Morning+Evening streak tracking, and optional local-only browser notification reminders (OFF by default).
+- **Offline Quran Daily Wird & Khatmah («الورد القرآني»):** Complete Madinah Mushaf (604 pages, 30 juz) using bundled Tanzil Uthmani text and local `Amiri Quran` typography, with next/previous page, jump to surah/juz/page, and persisted font-size control. Track a daily pages goal (default 5) or a 30/60/90-day khatmah, today's progress and **«أكملت ورد اليوم»** state, consecutive-day streak, exact page + ayah bookmark restored on reopen and surfaced in the Home **«أكمل من حيث توقفت»** card (advanced automatically when a page is marked read), khatmah percentage, remaining pages, estimated finish date at actual pace, completed-khatmah counter, and optional local-only browser notification reminder (OFF by default). Everything stays on-device with no account.
 - **Privacy First & Offline:** Audio is processed locally and deleted immediately after checking unless explicitly enabled in settings. Zero external CDNs, trackers, or accounts. Starts in clean Light Mode (cream paper + warm brown) with Dark Mode remembered on toggle.
 
 ---
@@ -140,7 +146,7 @@ Tested across **12 passages** (Surahs 1, 2:1–5, 2:255 Ayat al-Kursi, 93, 103, 
 
 ## Project Architecture & Size Discipline
 
-- **Repository size:** ~5.7 MB (code, Tanzil XML text, Hisn al-Muslim JSON, local Amiri Quran font, brand SVGs, screenshots — no model weights or audio bundled).
+- **Repository size:** ~6.2 MB (code, Tanzil XML text, Hisn al-Muslim JSON, local Amiri Quran font, brand SVGs, screenshots — no model weights or audio bundled).
 - **Installed size (including ~78 MiB GGML model):** ~120–145 MB.
 - See [DECISIONS.md](DECISIONS.md) for stack, model, chunking, logo, palette, and comparison design notes, [REVIEW.md](REVIEW.md) for the full end-to-end self code review audit, and [PROGRESS.md](PROGRESS.md) for gate-by-gate verification logs.
 

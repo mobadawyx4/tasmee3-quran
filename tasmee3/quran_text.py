@@ -53,6 +53,9 @@ class QuranCorpus:
         self._juz_vals: list[int] = [idx for _, _, idx in (juz_starts or [])]
         self._page_keys: list[tuple[int, int]] = [(s, a) for s, a, _ in (page_starts or [])]
         self._page_vals: list[int] = [idx for _, _, idx in (page_starts or [])]
+        self._page_starts: dict[int, tuple[int, int]] = {
+            page_idx: key for page_idx, key in zip(self._page_vals, self._page_keys)
+        }
         self._validate()
 
     def _validate(self) -> None:
@@ -100,18 +103,31 @@ class QuranCorpus:
     def total_ayah_count(self) -> int:
         return sum(s.ayah_count for s in self._surahs)
 
+    @property
+    def page_count(self) -> int:
+        return len(self._page_vals)
+
+    @property
+    def juz_count(self) -> int:
+        return len(self._juz_vals)
+
     def list_surahs(self) -> list[dict]:
-        return [
-            {
-                "number": s.number,
-                "name_ar": s.name_ar,
-                "tname": s.tname,
-                "ename": s.ename,
-                "revelation_type": s.revelation_type,
-                "ayah_count": s.ayah_count,
-            }
-            for s in self._surahs
-        ]
+        out: list[dict] = []
+        for s in self._surahs:
+            start_juz, start_page = self.get_juz_and_page(s.number, 1)
+            out.append(
+                {
+                    "number": s.number,
+                    "name_ar": s.name_ar,
+                    "tname": s.tname,
+                    "ename": s.ename,
+                    "revelation_type": s.revelation_type,
+                    "ayah_count": s.ayah_count,
+                    "start_juz": start_juz,
+                    "start_page": start_page,
+                }
+            )
+        return out
 
     def get_surah(self, surah_number: int) -> Surah:
         if surah_number not in self._by_number:
@@ -141,6 +157,71 @@ class QuranCorpus:
             if pos >= 0:
                 page = self._page_vals[pos]
         return juz, page
+
+    def get_surah_start_page(self, surah_number: int) -> int:
+        """Return the Madinah Mushaf page where the given surah begins."""
+        self.get_surah(surah_number)
+        _, page = self.get_juz_and_page(surah_number, 1)
+        if page is None:
+            raise ValueError("Mushaf page metadata is not available.")
+        return page
+
+    def _previous_ayah(self, surah_number: int, ayah_number: int) -> tuple[int, int]:
+        if ayah_number > 1:
+            return surah_number, ayah_number - 1
+        if surah_number <= 1:
+            raise ValueError("No ayah precedes 1:1.")
+        prev_surah = self._by_number[surah_number - 1]
+        return prev_surah.number, prev_surah.ayah_count
+
+    def get_page_range(self, page_number: int) -> tuple[tuple[int, int], tuple[int, int]]:
+        """Return inclusive ((start_surah, start_ayah), (end_surah, end_ayah)) for a Mushaf page."""
+        if page_number not in self._page_starts:
+            raise ValueError(
+                f"Invalid Mushaf page number: {page_number} (must be 1..{self.page_count})."
+            )
+        start = self._page_starts[page_number]
+        next_start = self._page_starts.get(page_number + 1)
+        if next_start is not None:
+            end = self._previous_ayah(*next_start)
+        else:
+            last_surah = self._surahs[-1]
+            end = (last_surah.number, last_surah.ayah_count)
+        return start, end
+
+    def get_ayah_page(self, surah_number: int, ayah_number: int) -> int:
+        """Return the Madinah Mushaf page containing a specific ayah."""
+        self.get_ayat(surah_number, ayah_number, ayah_number)
+        _, page = self.get_juz_and_page(surah_number, ayah_number)
+        if page is None:
+            raise ValueError("Mushaf page metadata is not available.")
+        return page
+
+    def get_page_ayat(self, page_number: int) -> list[Ayah]:
+        """Return every ayah printed on a Madinah Mushaf page in reading order."""
+        start, end = self.get_page_range(page_number)
+        start_surah, start_ayah = start
+        end_surah, end_ayah = end
+        out: list[Ayah] = []
+        for surah_num in range(start_surah, end_surah + 1):
+            surah = self.get_surah(surah_num)
+            a_start = start_ayah if surah_num == start_surah else 1
+            a_end = end_ayah if surah_num == end_surah else surah.ayah_count
+            out.extend(surah.ayat[a_start - 1 : a_end])
+        return out
+
+    def list_juz_start_pages(self) -> list[int]:
+        """Return the Mushaf start page for each juz (index 0 = Juz 1)."""
+        pairs = sorted(
+            (idx, key) for key, idx in zip(self._juz_keys, self._juz_vals)
+        )
+        pages: list[int] = []
+        for _, key in pairs:
+            _, page = self.get_juz_and_page(*key)
+            if page is None:
+                raise ValueError("Mushaf page metadata is not available.")
+            pages.append(page)
+        return pages
 
 
 def load_quran_corpus(

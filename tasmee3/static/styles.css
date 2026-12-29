@@ -1531,10 +1531,80 @@ select:focus { border-color: var(--accent); }
 /* =========================================================================
    DAILY WIRD HOME CARD & ADHKAR SECTION («الأذكار»)
    ========================================================================= */
+.home-wird-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+  margin-bottom: 14px;
+}
 .home-card-wird {
   flex-direction: column;
   align-items: stretch;
   gap: 14px;
+}
+.home-card-quran-wird {
+  border-color: var(--accent-border);
+}
+.quran-home-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.quran-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.quran-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.quran-status-pill.is-progress {
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+}
+.quran-status-pill.is-done {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.quran-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.quran-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+  transition: width 0.25s ease;
+}
+.quran-progress-fill.is-gold {
+  background: linear-gradient(90deg, var(--gold), var(--accent));
+}
+.quran-home-actions {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+.quran-bookmark-mini {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 .wird-card-top {
   display: flex;
@@ -2000,6 +2070,314 @@ select:focus { border-color: var(--accent); }
   gap: 10px;
 }
 
+/* =========================================================================
+   QURAN DAILY WIRD VIEW («الورد القرآني») — Mushaf by 604 Pages
+   ========================================================================= */
+.quran-column {
+  max-width: 920px;
+}
+.quran-dashboard {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.quran-dash-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.quran-dash-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quran-today-numbers {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quran-today-numbers strong {
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: var(--accent-text);
+  line-height: 1.2;
+}
+.quran-today-numbers span {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.quran-today-actions,
+.quran-khatmah-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quran-state-note {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.quran-khatmah-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quran-khatmah-top strong {
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: var(--gold);
+  line-height: 1.2;
+}
+.quran-khatmah-top span {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.quran-khatmah-meta {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.75;
+}
+.quran-mushaf-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px 22px;
+  box-shadow: var(--shadow);
+}
+.quran-reader-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quran-page-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quran-page-nav .btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.quran-page-indicator {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+}
+.quran-font-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.quran-font-controls .icon-btn {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+.quran-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.quran-meta-chip,
+.quran-bookmark-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.quran-meta-chip {
+  color: var(--gold-ink);
+  background: var(--gold-soft);
+}
+.quran-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.quran-jump-field,
+.quran-setting-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 150px;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.quran-jump-field select,
+.quran-jump-field input,
+.quran-setting-field select,
+.quran-setting-field input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+.quran-jump-field select:focus,
+.quran-jump-field input:focus,
+.quran-setting-field select:focus,
+.quran-setting-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.quran-jump-field input[type="number"],
+.quran-setting-field input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.quran-jump-field input[type="number"]::-webkit-outer-spin-button,
+.quran-jump-field input[type="number"]::-webkit-inner-spin-button,
+.quran-setting-field input[type="number"]::-webkit-outer-spin-button,
+.quran-setting-field input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.quran-jump-page-field {
+  flex: 0 0 104px;
+}
+.quran-page-sheet {
+  margin-top: 14px;
+  padding: 24px 26px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(180deg, var(--bg), var(--surface));
+  overflow: hidden;
+}
+.quran-surah-block + .quran-surah-block {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border-strong);
+}
+.quran-surah-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  margin-bottom: 8px;
+}
+.quran-surah-name {
+  font-family: var(--font-quran);
+  font-size: 1.4rem;
+  line-height: 1.5;
+  color: var(--accent-text);
+}
+.quran-surah-sub {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.quran-bismillah {
+  text-align: center;
+  font-family: var(--font-quran);
+  font-size: 1.7rem;
+  line-height: 1.95;
+  color: var(--text);
+  margin: 2px 0 8px;
+}
+.quran-ayat-flow {
+  margin: 0;
+  direction: rtl;
+  text-align: justify;
+  text-align-last: center;
+  font-family: var(--font-quran);
+  font-size: var(--quran-font-size, 2.05rem);
+  line-height: 2.55;
+  word-spacing: 3px;
+  color: var(--text);
+}
+.quran-ayah {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 2px 1px;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.quran-ayah:hover {
+  background: var(--beige-hl);
+}
+.quran-ayah.is-bookmarked {
+  background: var(--gold-hl);
+  box-shadow: 0 0 0 1px rgba(180, 132, 40, 0.32);
+}
+.quran-ayah.is-selected {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1.5px var(--accent-border);
+}
+.quran-page-hint {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+.quran-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.quran-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px 0 14px;
+}
+.quran-setting-field {
+  flex: initial;
+}
+.setting-block-quran {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.setting-block-head {
+  margin-bottom: 10px;
+}
+.quran-reminder-row {
+  padding: 4px 0 10px;
+}
+.quran-reminder-time-row {
+  grid-template-columns: minmax(0, 220px);
+  margin-bottom: 8px;
+}
+
 /* ---------- Quiet Footer ---------- */
 .quiet-footer {
   max-width: 720px;
@@ -2022,6 +2400,7 @@ select:focus { border-color: var(--accent); }
 
 @media (max-width: 820px) {
   .adhkar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-wird-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 680px) {
@@ -2031,7 +2410,11 @@ select:focus { border-color: var(--accent); }
   .reader-meta-info { display: none; }
   .popover-grid { grid-template-columns: 1fr 1fr; }
   .field-surah { grid-column: 1 / -1; }
-  .mode-cards, .slip-grid, .wird-slots, .adhkar-grid, .reminder-times-row { grid-template-columns: 1fr; }
+  .mode-cards, .slip-grid, .wird-slots, .adhkar-grid, .reminder-times-row, .quran-dashboard, .quran-settings-grid { grid-template-columns: 1fr; }
+  .quran-reminder-time-row { grid-template-columns: 1fr; }
   .dhikr-card { padding: 22px 18px 20px; }
   .dhikr-text { font-size: 1.5rem; line-height: 2.25; }
+  .quran-page-sheet { padding: 18px 16px 16px; }
+  .quran-ayat-flow { line-height: 2.35; }
+  .quran-jump-page-field { flex: 1 1 100px; }
 }

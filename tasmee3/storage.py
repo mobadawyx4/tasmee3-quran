@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 import threading
@@ -13,6 +14,8 @@ from typing import Any, Optional
 from tasmee3.config import DEFAULT_UNCERTAIN_THRESHOLD, get_db_path
 
 _HHMM_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+TOTAL_MUSHAF_PAGES = 604
+ALLOWED_QURAN_KHATMAH_DAYS = (30, 60, 90)
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "mode": "normal",  # "light" | "normal" | "strict"
@@ -23,6 +26,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "adhkar_reminders_enabled": False,
     "adhkar_morning_time": "06:00",
     "adhkar_evening_time": "17:00",
+    "quran_wird_mode": "pages",  # "pages" | "khatmah"
+    "quran_daily_goal_pages": 5,
+    "quran_khatmah_days": 30,
+    "quran_reminder_enabled": False,
+    "quran_reminder_time": "18:00",
 }
 
 
@@ -105,6 +113,42 @@ class LocalStorage:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS quran_daily_progress (
+                    day_date TEXT PRIMARY KEY,
+                    pages_json TEXT NOT NULL DEFAULT '[]',
+                    completed INTEGER NOT NULL DEFAULT 0,
+                    manual_complete INTEGER NOT NULL DEFAULT 0,
+                    completed_at TEXT,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS quran_bookmark (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    page INTEGER NOT NULL,
+                    surah INTEGER NOT NULL,
+                    ayah INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS quran_khatmah (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    start_date TEXT NOT NULL,
+                    goal_days INTEGER NOT NULL,
+                    pages_json TEXT NOT NULL DEFAULT '[]',
+                    completed INTEGER NOT NULL DEFAULT 0,
+                    completed_at TEXT,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
             conn.commit()
 
     def get_settings(self) -> dict[str, Any]:
@@ -150,6 +194,34 @@ class LocalStorage:
             if not _HHMM_RE.match(t_val):
                 raise ValueError("adhkar_evening_time must be in HH:MM 24-hour format.")
             cleaned["adhkar_evening_time"] = t_val
+        if "quran_wird_mode" in updates:
+            q_mode = str(updates["quran_wird_mode"]).strip()
+            if q_mode not in ("pages", "khatmah"):
+                raise ValueError("quran_wird_mode must be 'pages' or 'khatmah'.")
+            cleaned["quran_wird_mode"] = q_mode
+        if "quran_daily_goal_pages" in updates:
+            try:
+                goal_pages = int(updates["quran_daily_goal_pages"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("quran_daily_goal_pages must be an integer.") from exc
+            if goal_pages < 1 or goal_pages > TOTAL_MUSHAF_PAGES:
+                raise ValueError(f"quran_daily_goal_pages must be between 1 and {TOTAL_MUSHAF_PAGES}.")
+            cleaned["quran_daily_goal_pages"] = goal_pages
+        if "quran_khatmah_days" in updates:
+            try:
+                k_days = int(updates["quran_khatmah_days"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("quran_khatmah_days must be one of 30, 60, or 90.") from exc
+            if k_days not in ALLOWED_QURAN_KHATMAH_DAYS:
+                raise ValueError("quran_khatmah_days must be one of 30, 60, or 90.")
+            cleaned["quran_khatmah_days"] = k_days
+        if "quran_reminder_enabled" in updates:
+            cleaned["quran_reminder_enabled"] = bool(updates["quran_reminder_enabled"])
+        if "quran_reminder_time" in updates:
+            r_time = str(updates["quran_reminder_time"]).strip()
+            if not _HHMM_RE.match(r_time):
+                raise ValueError("quran_reminder_time must be in HH:MM 24-hour format.")
+            cleaned["quran_reminder_time"] = r_time
 
         if cleaned:
             with self._lock, self._connect() as conn:
@@ -158,6 +230,11 @@ class LocalStorage:
                         "INSERT INTO settings (key, value) VALUES (?, ?) "
                         "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                         (key, json.dumps(value)),
+                    )
+                if "quran_khatmah_days" in cleaned:
+                    conn.execute(
+                        "UPDATE quran_khatmah SET goal_days = ? WHERE completed = 0",
+                        (cleaned["quran_khatmah_days"],),
                     )
                 conn.commit()
         return self.get_settings()
@@ -583,4 +660,384 @@ class LocalStorage:
             "streak_days": streak_days,
             "best_streak_days": best_streak,
             "completed_categories_today": sorted(r["category_id"] for r in today_completed_rows),
+        }
+
+    # ---------- Quran Daily Wird, Bookmark & Khatmah ----------
+    @staticmethod
+    def _quran_target_pages(settings: dict[str, Any], khatmah_goal_days: Optional[int] = None) -> int:
+        mode = settings.get("quran_wird_mode", "pages")
+        if mode == "khatmah":
+            days = int(khatmah_goal_days or settings.get("quran_khatmah_days", 30))
+            return max(1, int(math.ceil(TOTAL_MUSHAF_PAGES / max(1, days))))
+        return max(1, int(settings.get("quran_daily_goal_pages", 5)))
+
+    @staticmethod
+    def _parse_pages_json(raw: Optional[str]) -> list[int]:
+        if not raw:
+            return []
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return []
+        if not isinstance(data, list):
+            return []
+        out: set[int] = set()
+        for v in data:
+            try:
+                p = int(v)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= p <= TOTAL_MUSHAF_PAGES:
+                out.add(p)
+        return sorted(out)
+
+    def _get_or_create_quran_khatmah(self, day_str: str) -> dict[str, Any]:
+        """Return the latest khatmah (active or most recently completed), creating the first one lazily."""
+        settings = self.get_settings()
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM quran_khatmah ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if row is None:
+                goal_days = int(settings.get("quran_khatmah_days", 30))
+                now = datetime.now(timezone.utc).isoformat()
+                cur = conn.execute(
+                    """
+                    INSERT INTO quran_khatmah (start_date, goal_days, pages_json, completed, completed_at, created_at)
+                    VALUES (?, ?, '[]', 0, NULL, ?)
+                    """,
+                    (day_str, goal_days, now),
+                )
+                conn.commit()
+                row = conn.execute(
+                    "SELECT * FROM quran_khatmah WHERE id = ?", (int(cur.lastrowid),)
+                ).fetchone()
+        assert row is not None
+        return {
+            "id": int(row["id"]),
+            "start_date": row["start_date"],
+            "goal_days": int(row["goal_days"]),
+            "pages": self._parse_pages_json(row["pages_json"]),
+            "completed": bool(row["completed"]),
+            "completed_at": row["completed_at"],
+        }
+
+    def _get_quran_daily_row(self, day_str: str) -> dict[str, Any]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM quran_daily_progress WHERE day_date = ?", (day_str,)
+            ).fetchone()
+        if row is None:
+            return {
+                "day_date": day_str,
+                "pages": [],
+                "completed": False,
+                "manual_complete": False,
+                "completed_at": None,
+                "updated_at": None,
+            }
+        return {
+            "day_date": day_str,
+            "pages": self._parse_pages_json(row["pages_json"]),
+            "completed": bool(row["completed"]),
+            "manual_complete": bool(row["manual_complete"]),
+            "completed_at": row["completed_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def get_quran_bookmark(self) -> dict[str, Any]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM quran_bookmark WHERE id = 1").fetchone()
+        if row is None:
+            return {
+                "page": 1,
+                "surah": 1,
+                "ayah": 1,
+                "has_bookmark": False,
+                "updated_at": None,
+            }
+        return {
+            "page": int(row["page"]),
+            "surah": int(row["surah"]),
+            "ayah": int(row["ayah"]),
+            "has_bookmark": True,
+            "updated_at": row["updated_at"],
+        }
+
+    def set_quran_bookmark(self, page: int, surah: int, ayah: int) -> dict[str, Any]:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO quran_bookmark (id, page, surah, ayah, updated_at)
+                VALUES (1, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    page = excluded.page,
+                    surah = excluded.surah,
+                    ayah = excluded.ayah,
+                    updated_at = excluded.updated_at
+                """,
+                (int(page), int(surah), int(ayah), now),
+            )
+            conn.commit()
+        return {
+            "page": int(page),
+            "surah": int(surah),
+            "ayah": int(ayah),
+            "has_bookmark": True,
+            "updated_at": now,
+        }
+
+    def mark_quran_page_read(
+        self,
+        page: int,
+        day_date: Optional[str] = None,
+        *,
+        read: bool = True,
+    ) -> dict[str, Any]:
+        day_str = self._validate_day(day_date)
+        page_num = int(page)
+        if page_num < 1 or page_num > TOTAL_MUSHAF_PAGES:
+            raise ValueError(f"Page must be between 1 and {TOTAL_MUSHAF_PAGES}.")
+        settings = self.get_settings()
+        khatmah = self._get_or_create_quran_khatmah(day_str)
+        target = self._quran_target_pages(settings, khatmah["goal_days"])
+        now = datetime.now(timezone.utc).isoformat()
+        day_stamp = f"{day_str}T{now.split('T', 1)[-1]}"
+
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM quran_daily_progress WHERE day_date = ?", (day_str,)
+            ).fetchone()
+            pages = set(self._parse_pages_json(row["pages_json"])) if row else set()
+            manual_complete = bool(row["manual_complete"]) if row else False
+            completed_at = row["completed_at"] if row else None
+            if read:
+                pages.add(page_num)
+            else:
+                pages.discard(page_num)
+            pages_sorted = sorted(pages)
+            completed = manual_complete or len(pages_sorted) >= target
+            if completed and not completed_at:
+                completed_at = day_stamp
+            if not completed:
+                completed_at = None
+            conn.execute(
+                """
+                INSERT INTO quran_daily_progress (
+                    day_date, pages_json, completed, manual_complete, completed_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(day_date) DO UPDATE SET
+                    pages_json = excluded.pages_json,
+                    completed = excluded.completed,
+                    manual_complete = excluded.manual_complete,
+                    completed_at = excluded.completed_at,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    day_str,
+                    json.dumps(pages_sorted),
+                    1 if completed else 0,
+                    1 if manual_complete else 0,
+                    completed_at,
+                    now,
+                ),
+            )
+            # Only the current (non-completed) khatmah accumulates newly read pages.
+            if read and not khatmah["completed"]:
+                khat_pages = set(khatmah["pages"])
+                khat_pages.add(page_num)
+                khat_pages_sorted = sorted(khat_pages)
+                khat_done = len(khat_pages_sorted) >= TOTAL_MUSHAF_PAGES
+                conn.execute(
+                    """
+                    UPDATE quran_khatmah
+                    SET pages_json = ?,
+                        completed = ?,
+                        completed_at = CASE WHEN ? = 1 AND (completed_at IS NULL OR completed_at = '') THEN ? ELSE completed_at END
+                    WHERE id = ?
+                    """,
+                    (
+                        json.dumps(khat_pages_sorted),
+                        1 if khat_done else 0,
+                        1 if khat_done else 0,
+                        day_stamp,
+                        khatmah["id"],
+                    ),
+                )
+            conn.commit()
+
+        return self.get_quran_wird_status(day_str)
+
+    def complete_quran_day(
+        self,
+        day_date: Optional[str] = None,
+        page: Optional[int] = None,
+    ) -> dict[str, Any]:
+        day_str = self._validate_day(day_date)
+        if page is not None:
+            self.mark_quran_page_read(page, day_str, read=True)
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM quran_daily_progress WHERE day_date = ?", (day_str,)
+            ).fetchone()
+            pages = self._parse_pages_json(row["pages_json"]) if row else []
+            day_stamp = f"{day_str}T{now.split('T', 1)[-1]}"
+            completed_at = row["completed_at"] if row and row["completed_at"] else day_stamp
+            conn.execute(
+                """
+                INSERT INTO quran_daily_progress (
+                    day_date, pages_json, completed, manual_complete, completed_at, updated_at
+                ) VALUES (?, ?, 1, 1, ?, ?)
+                ON CONFLICT(day_date) DO UPDATE SET
+                    completed = 1,
+                    manual_complete = 1,
+                    completed_at = excluded.completed_at,
+                    updated_at = excluded.updated_at
+                """,
+                (day_str, json.dumps(pages), completed_at, now),
+            )
+            conn.commit()
+        return self.get_quran_wird_status(day_str)
+
+    def start_new_quran_khatmah(
+        self,
+        goal_days: Optional[int] = None,
+        day_date: Optional[str] = None,
+    ) -> dict[str, Any]:
+        day_str = self._validate_day(day_date)
+        settings = self.get_settings()
+        days = int(goal_days if goal_days is not None else settings.get("quran_khatmah_days", 30))
+        if days not in ALLOWED_QURAN_KHATMAH_DAYS:
+            raise ValueError("Khatmah days must be one of 30, 60, or 90.")
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO quran_khatmah (start_date, goal_days, pages_json, completed, completed_at, created_at)
+                VALUES (?, ?, '[]', 0, NULL, ?)
+                """,
+                (day_str, days, now),
+            )
+            conn.execute(
+                """
+                INSERT INTO quran_bookmark (id, page, surah, ayah, updated_at)
+                VALUES (1, 1, 1, 1, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    page = 1, surah = 1, ayah = 1, updated_at = excluded.updated_at
+                """,
+                (now,),
+            )
+            conn.commit()
+        return self.get_quran_wird_status(day_str)
+
+    def get_quran_wird_status(self, day_date: Optional[str] = None) -> dict[str, Any]:
+        """Return today's Quran reading progress, streak, bookmark, and khatmah math."""
+        day_str = self._validate_day(day_date)
+        today_obj = date.fromisoformat(day_str)
+        settings = self.get_settings()
+        khatmah = self._get_or_create_quran_khatmah(day_str)
+        daily = self._get_quran_daily_row(day_str)
+        target_pages = self._quran_target_pages(settings, khatmah["goal_days"])
+
+        pages_read_today = len(daily["pages"])
+        today_completed = bool(daily["completed"] or pages_read_today >= target_pages)
+        today_progress_percent = min(
+            100, int(round((pages_read_today / max(1, target_pages)) * 100))
+        )
+
+        with self._lock, self._connect() as conn:
+            day_rows = conn.execute(
+                "SELECT day_date, completed FROM quran_daily_progress"
+            ).fetchall()
+            completed_rows = conn.execute(
+                "SELECT COUNT(*) AS c FROM quran_khatmah WHERE completed = 1"
+            ).fetchone()
+
+        completed_days: set[date] = set()
+        for r in day_rows:
+            if int(r["completed"]) != 1:
+                continue
+            try:
+                completed_days.add(date.fromisoformat(r["day_date"]))
+            except ValueError:
+                continue
+        if today_completed:
+            completed_days.add(today_obj)
+
+        cursor = today_obj if today_completed else (today_obj - timedelta(days=1))
+        streak_days = 0
+        while cursor in completed_days:
+            streak_days += 1
+            cursor -= timedelta(days=1)
+
+        best_streak = 0
+        if completed_days:
+            sorted_days = sorted(completed_days)
+            run = 1
+            best_streak = 1
+            for i in range(1, len(sorted_days)):
+                if (sorted_days[i] - sorted_days[i - 1]).days == 1:
+                    run += 1
+                else:
+                    run = 1
+                if run > best_streak:
+                    best_streak = run
+
+        khat_pages_read = len(khatmah["pages"])
+        remaining_pages = max(0, TOTAL_MUSHAF_PAGES - khat_pages_read)
+        percent = round((khat_pages_read / TOTAL_MUSHAF_PAGES) * 100, 1)
+        start_obj = date.fromisoformat(khatmah["start_date"])
+        elapsed_days = max(1, (today_obj - start_obj).days + 1)
+        daily_pace = round(khat_pages_read / elapsed_days, 2)
+        if remaining_pages == 0:
+            if khatmah["completed_at"]:
+                try:
+                    estimated = date.fromisoformat(str(khatmah["completed_at"])[:10]).isoformat()
+                except ValueError:
+                    estimated = day_str
+            else:
+                estimated = day_str
+        else:
+            pace_for_estimate = daily_pace if daily_pace > 0 else float(target_pages)
+            days_needed = max(1, int(math.ceil(remaining_pages / pace_for_estimate)))
+            estimated = (today_obj + timedelta(days=days_needed)).isoformat()
+
+        khatmah_completed = bool(khatmah["completed"] or remaining_pages == 0)
+        return {
+            "day_date": day_str,
+            "today": {
+                "day_date": day_str,
+                "pages": daily["pages"],
+                "pages_read": pages_read_today,
+                "target_pages": target_pages,
+                "remaining_pages": max(0, target_pages - pages_read_today),
+                "progress_percent": today_progress_percent,
+                "completed": today_completed,
+                "completed_at": daily["completed_at"],
+            },
+            "streak_days": streak_days,
+            "best_streak_days": best_streak,
+            "bookmark": self.get_quran_bookmark(),
+            "khatmah": {
+                "id": khatmah["id"],
+                "start_date": khatmah["start_date"],
+                "goal_days": khatmah["goal_days"],
+                "target_pages": max(1, int(math.ceil(TOTAL_MUSHAF_PAGES / max(1, khatmah["goal_days"])))),
+                "pages_read": khat_pages_read,
+                "total_pages": TOTAL_MUSHAF_PAGES,
+                "remaining_pages": remaining_pages,
+                "percent": percent,
+                "daily_pace": daily_pace,
+                "estimated_finish_date": estimated,
+                "completed": khatmah_completed,
+                "completed_at": khatmah["completed_at"],
+                "completed_count": int(completed_rows["c"]) if completed_rows else 0,
+            },
+            "settings": {
+                "mode": settings.get("quran_wird_mode", "pages"),
+                "daily_goal_pages": int(settings.get("quran_daily_goal_pages", 5)),
+                "khatmah_days": int(settings.get("quran_khatmah_days", 30)),
+            },
         }

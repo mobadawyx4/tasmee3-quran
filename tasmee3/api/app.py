@@ -40,6 +40,11 @@ class SettingsPatch(BaseModel):
     adhkar_reminders_enabled: Optional[bool] = None
     adhkar_morning_time: Optional[str] = None
     adhkar_evening_time: Optional[str] = None
+    quran_wird_mode: Optional[str] = None
+    quran_daily_goal_pages: Optional[int] = None
+    quran_khatmah_days: Optional[int] = None
+    quran_reminder_enabled: Optional[bool] = None
+    quran_reminder_time: Optional[str] = None
 
 
 class AdhkarProgressPatch(BaseModel):
@@ -50,6 +55,29 @@ class AdhkarProgressPatch(BaseModel):
 
 class AdhkarResetRequest(BaseModel):
     day: Optional[str] = None
+
+
+class QuranBookmarkRequest(BaseModel):
+    page: int = Field(..., ge=1, le=604)
+    surah: Optional[int] = Field(None, ge=1, le=114)
+    ayah: Optional[int] = Field(None, ge=1)
+    day: Optional[str] = None
+
+
+class QuranReadRequest(BaseModel):
+    page: int = Field(..., ge=1, le=604)
+    day: Optional[str] = None
+    read: bool = True
+
+
+class QuranCompleteRequest(BaseModel):
+    day: Optional[str] = None
+    page: Optional[int] = Field(None, ge=1, le=604)
+
+
+class QuranKhatmahNewRequest(BaseModel):
+    day: Optional[str] = None
+    goal_days: Optional[int] = None
 
 
 class LiveStartRequest(BaseModel):
@@ -114,6 +142,81 @@ def create_app(
             except ValueError:
                 g["ayah_text"] = ""
         return data
+
+    def _enrich_quran_bookmark(bookmark: dict[str, Any]) -> dict[str, Any]:
+        out = dict(bookmark)
+        try:
+            surah_obj = quran.get_surah(int(out["surah"]))
+            juz, page = quran.get_juz_and_page(int(out["surah"]), int(out["ayah"]))
+            out["surah_name_ar"] = surah_obj.name_ar
+            out["juz"] = juz
+            if page is not None:
+                out["page"] = page
+        except (ValueError, KeyError, TypeError):
+            out.setdefault("surah_name_ar", "")
+            out.setdefault("juz", None)
+        return out
+
+    def _enrich_quran_wird(data: dict[str, Any]) -> dict[str, Any]:
+        data["bookmark"] = _enrich_quran_bookmark(data.get("bookmark", {}))
+        data["juz_start_pages"] = [
+            {"juz": idx + 1, "page": page_num}
+            for idx, page_num in enumerate(quran.list_juz_start_pages())
+        ]
+        data["page_count"] = quran.page_count
+        data["juz_count"] = quran.juz_count
+        return data
+
+    def _build_quran_wird_payload(day_date: Optional[str] = None) -> dict[str, Any]:
+        return _enrich_quran_wird(db.get_quran_wird_status(day_date))
+
+    def _build_quran_page_payload(page_number: int) -> dict[str, Any]:
+        if page_number < 1 or page_number > quran.page_count:
+            raise ValueError(f"Invalid Mushaf page: {page_number}.")
+        start, end = quran.get_page_range(page_number)
+        start_surah, start_ayah = start
+        end_surah, end_ayah = end
+        surah_groups: list[dict[str, Any]] = []
+        for surah_num in range(start_surah, end_surah + 1):
+            surah_obj = quran.get_surah(surah_num)
+            a_start = start_ayah if surah_num == start_surah else 1
+            a_end = end_ayah if surah_num == end_surah else surah_obj.ayah_count
+            ayat = quran.get_ayat(surah_num, a_start, a_end)
+            show_bismillah = bool(a_start == 1 and surah_num != 1 and surah_num != 9 and ayat[0].bismillah)
+            surah_groups.append(
+                {
+                    "surah": surah_num,
+                    "name_ar": surah_obj.name_ar,
+                    "ayah_count": surah_obj.ayah_count,
+                    "start_ayah": a_start,
+                    "end_ayah": a_end,
+                    "show_bismillah": show_bismillah,
+                    "bismillah": ayat[0].bismillah if show_bismillah else None,
+                    "ayat": [
+                        {"surah": a.surah, "ayah": a.ayah, "text": a.text}
+                        for a in ayat
+                    ],
+                }
+            )
+        juz_start, _ = quran.get_juz_and_page(start_surah, start_ayah)
+        juz_end, _ = quran.get_juz_and_page(end_surah, end_ayah)
+        return {
+            "page": page_number,
+            "page_count": quran.page_count,
+            "juz": juz_start,
+            "juz_end": juz_end,
+            "start": {"surah": start_surah, "ayah": start_ayah},
+            "end": {"surah": end_surah, "ayah": end_ayah},
+            "surahs": surah_groups,
+        }
+
+    def _advance_bookmark_after_read(page_number: int) -> dict[str, Any]:
+        if page_number < quran.page_count:
+            next_start, _ = quran.get_page_range(page_number + 1)
+            return db.set_quran_bookmark(page_number + 1, next_start[0], next_start[1])
+        last_surah = quran.get_surah(114)
+        last_ayah = last_surah.ayat[-1]
+        return db.set_quran_bookmark(quran.page_count, 114, last_ayah.ayah)
 
     app = FastAPI(
         title="Tasmee3 (سمّع)",
@@ -189,6 +292,7 @@ def create_app(
         view: Optional[str] = Query(None),
         adhkar_cat: Optional[str] = Query(None),
         day: Optional[str] = Query(None),
+        page: Optional[int] = Query(None, ge=1, le=604),
         surah: Optional[int] = Query(None, ge=1, le=114),
         start_ayah: Optional[int] = Query(None, ge=1),
         end_ayah: Optional[int] = Query(None, ge=1),
@@ -200,12 +304,14 @@ def create_app(
 
         # Determine initial view: home by default unless direct link targets reader/session/live/tab
         resolved_view = "home"
-        if view in ("home", "reader", "adhkar", "mistakes", "history", "settings"):
+        if view in ("home", "reader", "adhkar", "quran", "mistakes", "history", "settings"):
             resolved_view = view
         elif adhkar_cat:
             resolved_view = "adhkar"
-        elif tab in ("adhkar", "mistakes", "history", "settings"):
+        elif tab in ("adhkar", "quran", "mistakes", "history", "settings"):
             resolved_view = tab
+        elif page is not None:
+            resolved_view = "quran"
         elif tab == "recite" or session is not None or live_session is not None or surah is not None:
             resolved_view = "reader"
 
@@ -219,6 +325,20 @@ def create_app(
             adhkar_boot = _build_adhkar_categories_payload(day)
         except ValueError:
             adhkar_boot = _build_adhkar_categories_payload(None)
+
+        try:
+            quran_wird_boot = _build_quran_wird_payload(day)
+        except ValueError:
+            quran_wird_boot = _build_quran_wird_payload(None)
+
+        initial_quran_page = page or int(quran_wird_boot["bookmark"].get("page") or 1)
+        initial_quran_page_data = None
+        if resolved_view == "quran":
+            try:
+                initial_quran_page_data = _build_quran_page_payload(initial_quran_page)
+            except ValueError:
+                initial_quran_page = 1
+                initial_quran_page_data = _build_quran_page_payload(1)
 
         initial_adhkar_detail = None
         if adhkar_cat:
@@ -242,6 +362,9 @@ def create_app(
             "history": db.list_sessions(limit=50),
             "adhkar": adhkar_boot,
             "initial_adhkar_detail": initial_adhkar_detail,
+            "quran_wird": quran_wird_boot,
+            "initial_quran_page": initial_quran_page,
+            "initial_quran_page_data": initial_quran_page_data,
             "initial_ayat": _build_ayat_payload(init_s, init_start, init_end),
             "session": db.get_session(session) if session is not None else None,
             "live_session": None,
@@ -280,6 +403,8 @@ def create_app(
             "version": __version__,
             "surah_count": quran.surah_count,
             "total_ayah_count": quran.total_ayah_count,
+            "page_count": quran.page_count,
+            "juz_count": quran.juz_count,
             "adhkar_category_count": adhkar.category_count,
             "adhkar_item_count": adhkar.total_items,
             "ffmpeg_available": is_ffmpeg_available(),
@@ -834,6 +959,83 @@ def create_app(
             "progress": reset_state,
             "wird": wird,
         }
+
+    # ---------- Quran Daily Wird, Mushaf Page & Khatmah Endpoints ----------
+    @app.get("/api/quran/wird")
+    def quran_wird_status(day: Optional[str] = Query(None)) -> dict[str, Any]:
+        try:
+            return _build_quran_wird_payload(day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="تنسيق التاريخ غير صالح (YYYY-MM-DD).") from exc
+
+    @app.get("/api/quran/page/{page_number}")
+    def quran_get_page(page_number: int) -> dict[str, Any]:
+        try:
+            return _build_quran_page_payload(page_number)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="رقم صفحة المصحف غير صالح.") from exc
+
+    @app.post("/api/quran/bookmark")
+    def quran_save_bookmark(req: QuranBookmarkRequest) -> dict[str, Any]:
+        if (req.surah is None) != (req.ayah is None):
+            raise HTTPException(status_code=400, detail="يجب تحديد السورة والآية معاً.")
+        try:
+            if req.surah is not None and req.ayah is not None:
+                quran.get_ayat(req.surah, req.ayah, req.ayah)
+                actual_page = quran.get_ayah_page(req.surah, req.ayah)
+                if actual_page != req.page:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="الآية المحددة لا تقع في صفحة المصحف المطلوبة.",
+                    )
+                surah_num, ayah_num = req.surah, req.ayah
+            else:
+                start, _ = quran.get_page_range(req.page)
+                surah_num, ayah_num = start
+            saved = db.set_quran_bookmark(req.page, surah_num, ayah_num)
+            wird = _build_quran_wird_payload(req.day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="موضع التوقف أو التاريخ غير صالح.") from exc
+        return {"bookmark": _enrich_quran_bookmark(saved), "wird": wird}
+
+    @app.post("/api/quran/read")
+    def quran_mark_page_read(req: QuranReadRequest) -> dict[str, Any]:
+        try:
+            db.mark_quran_page_read(req.page, req.day, read=req.read)
+            if req.read:
+                _advance_bookmark_after_read(req.page)
+            return _build_quran_wird_payload(req.day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="رقم الصفحة أو التاريخ غير صالح.") from exc
+
+    @app.post("/api/quran/complete")
+    def quran_complete_day(req: QuranCompleteRequest) -> dict[str, Any]:
+        try:
+            if req.page is not None:
+                db.mark_quran_page_read(req.page, req.day, read=True)
+                _advance_bookmark_after_read(req.page)
+            db.complete_quran_day(req.day)
+            return _build_quran_wird_payload(req.day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="رقم الصفحة أو التاريخ غير صالح.") from exc
+
+    @app.post("/api/quran/khatmah/new")
+    def quran_start_new_khatmah(req: QuranKhatmahNewRequest) -> dict[str, Any]:
+        if req.goal_days is not None and req.goal_days not in (30, 60, 90):
+            raise HTTPException(status_code=400, detail="مدة الختمة يجب أن تكون 30 أو 60 أو 90 يوماً.")
+        try:
+            current = db.get_quran_wird_status(req.day)
+            if not current["khatmah"]["completed"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="أكمل الختمة الحالية أولاً ثم ابدأ ختمة جديدة.",
+                )
+            db.start_new_quran_khatmah(req.goal_days, req.day)
+            if req.goal_days is not None:
+                db.update_settings({"quran_khatmah_days": req.goal_days})
+            return _build_quran_wird_payload(req.day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="التاريخ غير صالح (YYYY-MM-DD).") from exc
 
     @app.get("/api/listen")
     def listen_ayah(

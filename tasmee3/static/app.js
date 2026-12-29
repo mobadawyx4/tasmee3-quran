@@ -47,7 +47,18 @@
       adhkar_reminders_enabled: false,
       adhkar_morning_time: "06:00",
       adhkar_evening_time: "17:00",
+      quran_wird_mode: "pages",
+      quran_daily_goal_pages: 5,
+      quran_khatmah_days: 30,
+      quran_reminder_enabled: false,
+      quran_reminder_time: "18:00",
     },
+    quranWird: null,
+    quranPage: null,
+    quranPageLoading: false,
+    quranSelectedAyah: null,
+    quranFontSize: 2.05,
+    quranReminderTimer: null,
     adhkarCategories: [],
     adhkarWird: {
       day_date: "",
@@ -102,6 +113,7 @@
     viewHome: $("view-home"),
     viewReader: $("view-reader"),
     viewAdhkar: $("view-adhkar"),
+    viewQuran: $("view-quran"),
     viewMistakes: $("view-mistakes"),
     viewHistory: $("view-history"),
     viewSettings: $("view-settings"),
@@ -117,6 +129,7 @@
     modelProgressPct: $("model-progress-pct"),
     modelErrorMsg: $("model-error-msg"),
     // Home
+    btnHomeQuran: $("btn-home-quran"),
     btnHomeAdhkar: $("btn-home-adhkar"),
     btnHomeMistakes: $("btn-home-mistakes"),
     homeMistakesBadge: $("home-mistakes-badge"),
@@ -136,6 +149,14 @@
     btnWirdEvening: $("btn-wird-evening"),
     wirdEveningBadge: $("wird-evening-badge"),
     btnHomeAllAdhkar: $("btn-home-all-adhkar"),
+    homeQuranTitle: $("home-quran-title"),
+    homeQuranStreakText: $("home-quran-streak-text"),
+    homeQuranGoalText: $("home-quran-goal-text"),
+    homeQuranStatus: $("home-quran-status"),
+    homeQuranProgressBar: $("home-quran-progress-bar"),
+    homeQuranMeta: $("home-quran-meta"),
+    btnHomeQuranContinue: $("btn-home-quran-continue"),
+    homeQuranBookmark: $("home-quran-bookmark"),
     homeReviewCard: $("home-review-card"),
     homeReviewTitle: $("home-review-title"),
     homeReviewMeta: $("home-review-meta"),
@@ -174,6 +195,35 @@
     btnCompleteToCats: $("btn-complete-to-cats"),
     btnCompleteRepeat: $("btn-complete-repeat"),
     btnCompleteHome: $("btn-complete-home"),
+    // Quran view
+    btnQuranBack: $("btn-quran-back"),
+    btnQuranSettings: $("btn-quran-settings"),
+    quranStreakText: $("quran-streak-text"),
+    quranTodayCount: $("quran-today-count"),
+    quranTodayLabel: $("quran-today-label"),
+    quranTodayProgressBar: $("quran-today-progress-bar"),
+    btnQuranComplete: $("btn-quran-complete"),
+    quranTodayState: $("quran-today-state"),
+    quranKhatmahCountBadge: $("quran-khatmah-count-badge"),
+    quranKhatmahPercent: $("quran-khatmah-percent"),
+    quranKhatmahGoalLabel: $("quran-khatmah-goal-label"),
+    quranKhatmahProgressBar: $("quran-khatmah-progress-bar"),
+    quranKhatmahMeta: $("quran-khatmah-meta"),
+    btnQuranNewKhatmah: $("btn-quran-new-khatmah"),
+    btnQuranPrev: $("btn-quran-prev"),
+    btnQuranNext: $("btn-quran-next"),
+    quranPageIndicator: $("quran-page-indicator"),
+    btnQuranFontDec: $("btn-quran-font-dec"),
+    btnQuranFontInc: $("btn-quran-font-inc"),
+    quranJuzLabel: $("quran-juz-label"),
+    quranBookmarkStatus: $("quran-bookmark-status"),
+    quranJumpSurah: $("quran-jump-surah"),
+    quranJumpJuz: $("quran-jump-juz"),
+    quranJumpPageInput: $("quran-jump-page-input"),
+    btnQuranJumpPage: $("btn-quran-jump-page"),
+    quranPageSurahs: $("quran-page-surahs"),
+    btnQuranMarkRead: $("btn-quran-mark-read"),
+    quranPageActionNote: $("quran-page-action-note"),
     // Reader topbar
     btnReaderHome: $("btn-reader-home"),
     btnSurahTrigger: $("btn-surah-trigger"),
@@ -266,6 +316,15 @@
     settingAdhkarMorningTime: $("setting-adhkar-morning-time"),
     settingAdhkarEveningTime: $("setting-adhkar-evening-time"),
     adhkarNotifStatus: $("adhkar-notif-status"),
+    settingQuranMode: $("setting-quran-mode"),
+    settingQuranGoalPagesWrap: $("setting-quran-goal-pages-wrap"),
+    settingQuranGoalPages: $("setting-quran-goal-pages"),
+    settingQuranKhatmahDaysWrap: $("setting-quran-khatmah-days-wrap"),
+    settingQuranKhatmahDays: $("setting-quran-khatmah-days"),
+    settingQuranReminder: $("setting-quran-reminder"),
+    quranReminderTimeRow: $("quran-reminder-time-row"),
+    settingQuranReminderTime: $("setting-quran-reminder-time"),
+    quranNotifStatus: $("quran-notif-status"),
     btnSaveSettings: $("btn-save-settings"),
     settingsSavedMsg: $("settings-saved-msg"),
   };
@@ -309,13 +368,13 @@
   );
 
   // ---------- View Routing ----------
-  function showView(viewName, { pushPrev = true } = {}) {
-    const valid = ["home", "reader", "adhkar", "mistakes", "history", "settings"];
+  function showView(viewName, { pushPrev = true, skipQuranLoad = false } = {}) {
+    const valid = ["home", "reader", "adhkar", "quran", "mistakes", "history", "settings"];
     const target = valid.includes(viewName) ? viewName : "home";
     if (
       pushPrev &&
       state.currentView !== target &&
-      (state.currentView === "home" || state.currentView === "reader" || state.currentView === "adhkar")
+      (state.currentView === "home" || state.currentView === "reader" || state.currentView === "adhkar" || state.currentView === "quran")
     ) {
       state.prevView = state.currentView;
     }
@@ -323,6 +382,7 @@
     els.viewHome.classList.toggle("hidden", target !== "home");
     els.viewReader.classList.toggle("hidden", target !== "reader");
     els.viewAdhkar.classList.toggle("hidden", target !== "adhkar");
+    els.viewQuran.classList.toggle("hidden", target !== "quran");
     els.viewMistakes.classList.toggle("hidden", target !== "mistakes");
     els.viewHistory.classList.toggle("hidden", target !== "history");
     els.viewSettings.classList.toggle("hidden", target !== "settings");
@@ -334,6 +394,21 @@
       if (state.adhkarSubView === "categories") {
         loadAdhkarCategories();
       }
+    } else if (target === "quran") {
+      if (!skipQuranLoad) {
+        if (state.quranWird) refreshQuranDashboard();
+        if (state.quranPage) {
+          refreshQuranPageControls();
+        } else {
+          loadQuranPage((state.quranWird && state.quranWird.bookmark && state.quranWird.bookmark.page) || 1, {
+            saveBookmark: false,
+            restoreBookmark: true,
+          });
+        }
+        if (state.quranWird && state.quranWird.day_date !== localDayStr()) {
+          loadQuranWird();
+        }
+      }
     } else if (target === "mistakes") {
       loadMistakes();
     } else if (target === "history") {
@@ -342,6 +417,7 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  els.btnHomeQuran.addEventListener("click", () => openQuranView());
   els.btnHomeAdhkar.addEventListener("click", () => {
     setAdhkarSubView("categories");
     showView("adhkar");
@@ -350,6 +426,8 @@
   els.btnHomeHistory.addEventListener("click", () => showView("history"));
   els.btnHomeSettings.addEventListener("click", () => showView("settings"));
   els.btnAdhkarSettings.addEventListener("click", () => showView("settings"));
+  els.btnQuranBack.addEventListener("click", () => showView(state.prevView || "home", { pushPrev: false }));
+  els.btnQuranSettings.addEventListener("click", () => showView("settings"));
   els.btnReaderHome.addEventListener("click", () => {
     if (state.isRecording) return;
     setResultsViewActive(false);
@@ -546,7 +624,10 @@
     }
 
     refreshHomeWirdCard();
+    refreshHomeQuranCard();
   }
+
+  els.btnHomeQuranContinue.addEventListener("click", () => openQuranView());
 
   els.btnHomeContinue.addEventListener("click", () => {
     const cont = getContinueTarget();
@@ -1803,9 +1884,17 @@
     els.settingAdhkarReminders.checked = Boolean(s.adhkar_reminders_enabled);
     els.settingAdhkarMorningTime.value = s.adhkar_morning_time || "06:00";
     els.settingAdhkarEveningTime.value = s.adhkar_evening_time || "17:00";
+    els.settingQuranMode.value = s.quran_wird_mode === "khatmah" ? "khatmah" : "pages";
+    els.settingQuranGoalPages.value = String(s.quran_daily_goal_pages || 5);
+    els.settingQuranKhatmahDays.value = String(s.quran_khatmah_days || 30);
+    els.settingQuranReminder.checked = Boolean(s.quran_reminder_enabled);
+    els.settingQuranReminderTime.value = s.quran_reminder_time || "18:00";
     syncAdhkarReminderInputs();
+    syncQuranSettingsInputs();
+    syncQuranReminderInputs();
     syncLiveSoundButton();
     syncAdhkarReminderScheduler();
+    syncQuranReminderScheduler();
   }
 
   function syncAdhkarReminderInputs() {
@@ -1824,23 +1913,50 @@
     }
   });
 
-  function updateAdhkarNotifStatusNote() {
+  function notifPermissionMessage() {
     if (!("Notification" in window)) {
-      els.adhkarNotifStatus.textContent = "هذا المتصفح لا يدعم الإشعارات المحلية.";
-      els.adhkarNotifStatus.classList.remove("hidden");
-      return;
+      return "هذا المتصفح لا يدعم الإشعارات المحلية.";
     }
     if (Notification.permission === "denied") {
-      els.adhkarNotifStatus.textContent = "إذن الإشعارات محجوب في المتصفح؛ فعّله من إعدادات الموقع ليصلك التذكير.";
-      els.adhkarNotifStatus.classList.remove("hidden");
-    } else if (Notification.permission === "granted") {
-      els.adhkarNotifStatus.textContent = "الإشعارات المحلية مفعّلة على هذا المتصفح (تعمل أثناء فتح التطبيق فقط).";
-      els.adhkarNotifStatus.classList.remove("hidden");
-    } else {
-      els.adhkarNotifStatus.textContent = "عند الحفظ سيطلب المتصفح إذن الإشعارات المحلي.";
-      els.adhkarNotifStatus.classList.remove("hidden");
+      return "إذن الإشعارات محجوب في المتصفح؛ فعّله من إعدادات الموقع ليصلك التذكير.";
     }
+    if (Notification.permission === "granted") {
+      return "الإشعارات المحلية مفعّلة على هذا المتصفح (تعمل أثناء فتح التطبيق فقط).";
+    }
+    return "عند الحفظ سيطلب المتصفح إذن الإشعارات المحلي.";
   }
+
+  function updateAdhkarNotifStatusNote() {
+    els.adhkarNotifStatus.textContent = notifPermissionMessage();
+    els.adhkarNotifStatus.classList.remove("hidden");
+  }
+
+  function syncQuranSettingsInputs() {
+    const mode = els.settingQuranMode.value === "khatmah" ? "khatmah" : "pages";
+    els.settingQuranGoalPagesWrap.classList.toggle("hidden", mode !== "pages");
+    els.settingQuranKhatmahDaysWrap.classList.toggle("hidden", mode !== "khatmah");
+  }
+
+  function syncQuranReminderInputs() {
+    const enabled = Boolean(els.settingQuranReminder.checked);
+    els.quranReminderTimeRow.classList.toggle("is-disabled", !enabled);
+    els.settingQuranReminderTime.disabled = !enabled;
+  }
+
+  function updateQuranNotifStatusNote() {
+    els.quranNotifStatus.textContent = notifPermissionMessage();
+    els.quranNotifStatus.classList.remove("hidden");
+  }
+
+  els.settingQuranMode.addEventListener("change", () => syncQuranSettingsInputs());
+  els.settingQuranReminder.addEventListener("change", () => {
+    syncQuranReminderInputs();
+    if (els.settingQuranReminder.checked) {
+      updateQuranNotifStatusNote();
+    } else {
+      els.quranNotifStatus.classList.add("hidden");
+    }
+  });
 
   els.settingThreshold.addEventListener("input", () => {
     els.thresholdDisplay.textContent = `${Math.round(parseFloat(els.settingThreshold.value) * 100)}%`;
@@ -1850,11 +1966,13 @@
 
   els.btnSaveSettings.addEventListener("click", async () => {
     const remindersOn = Boolean(els.settingAdhkarReminders.checked);
-    if (remindersOn && "Notification" in window && Notification.permission === "default") {
+    const quranReminderOn = Boolean(els.settingQuranReminder.checked);
+    if ((remindersOn || quranReminderOn) && "Notification" in window && Notification.permission === "default") {
       try {
         await Notification.requestPermission();
       } catch (_) {}
       updateAdhkarNotifStatusNote();
+      if (quranReminderOn) updateQuranNotifStatusNote();
     }
     const payload = {
       mode: getModeRadio(),
@@ -1865,6 +1983,11 @@
       adhkar_reminders_enabled: remindersOn,
       adhkar_morning_time: els.settingAdhkarMorningTime.value || "06:00",
       adhkar_evening_time: els.settingAdhkarEveningTime.value || "17:00",
+      quran_wird_mode: els.settingQuranMode.value || "pages",
+      quran_daily_goal_pages: Math.max(1, parseInt(els.settingQuranGoalPages.value, 10) || 5),
+      quran_khatmah_days: parseInt(els.settingQuranKhatmahDays.value, 10) || 30,
+      quran_reminder_enabled: quranReminderOn,
+      quran_reminder_time: els.settingQuranReminderTime.value || "18:00",
     };
     const res = await fetch("/api/settings", {
       method: "PATCH",
@@ -1874,6 +1997,8 @@
     if (res.ok) {
       applySettingsToUI(await res.json());
       if (remindersOn) updateAdhkarNotifStatusNote();
+      if (quranReminderOn) updateQuranNotifStatusNote();
+      if (state.quranWird) await loadQuranWird();
       els.settingsSavedMsg.classList.remove("hidden");
       setTimeout(() => els.settingsSavedMsg.classList.add("hidden"), 2500);
     }
@@ -2453,6 +2578,520 @@
     state.adhkarReminderTimer = setInterval(checkAdhkarLocalReminders, 30000);
   }
 
+  // ---------- Quran Daily Wird, Mushaf Pages & Khatmah ----------
+  function formatPagesAr(n) {
+    const num = Number(n) || 0;
+    if (num === 1) return "صفحة واحدة";
+    if (num === 2) return "صفحتان";
+    if (num >= 3 && num <= 10) return `${toArabicDigits(num)} صفحات`;
+    return `${toArabicDigits(num)} صفحة`;
+  }
+
+  function formatQuranPercentAr(value) {
+    const n = Number(value) || 0;
+    const rounded = Math.round(n * 10) / 10;
+    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return `${toArabicDigits(text).replace(".", "٫")}٪`;
+  }
+
+  function formatQuranDateAr(iso) {
+    if (!iso) return "—";
+    try {
+      const d = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+      if (Number.isNaN(d.getTime())) return String(iso);
+      return d.toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" });
+    } catch (_) {
+      return String(iso);
+    }
+  }
+
+  function formatQuranBookmarkLabel(bm) {
+    if (!bm) return "لم تحدد موضع توقف بعد";
+    const surahName = bm.surah_name_ar || `سورة ${toArabicDigits(bm.surah || 1)}`;
+    const juzPart = bm.juz ? ` • الجزء ${toArabicDigits(bm.juz)}` : "";
+    return `${surahName} ${toArabicDigits(bm.surah || 1)}:${toArabicDigits(bm.ayah || 1)} • صفحة ${toArabicDigits(bm.page || 1)}${juzPart}`;
+  }
+
+  function initQuranFontSize() {
+    try {
+      const saved = parseFloat(localStorage.getItem("tasmee3_quran_font_size"));
+      if (Number.isFinite(saved)) {
+        state.quranFontSize = Math.min(3.2, Math.max(1.45, saved));
+      }
+    } catch (_) {}
+  }
+
+  function applyQuranFontSize() {
+    if (!els.quranPageSurahs) return;
+    els.quranPageSurahs.style.setProperty("--quran-font-size", `${state.quranFontSize}rem`);
+  }
+
+  function changeQuranFontSize(delta) {
+    state.quranFontSize = Math.min(3.2, Math.max(1.45, Number((state.quranFontSize + delta).toFixed(2))));
+    try {
+      localStorage.setItem("tasmee3_quran_font_size", String(state.quranFontSize));
+    } catch (_) {}
+    applyQuranFontSize();
+  }
+
+  function openQuranView() {
+    const bmPage = state.quranWird && state.quranWird.bookmark && state.quranWird.bookmark.page;
+    showView("quran", { skipQuranLoad: true });
+    refreshQuranDashboard();
+    if (bmPage) {
+      loadQuranPage(bmPage, { saveBookmark: false });
+    } else if (!state.quranPage) {
+      loadQuranPage(1, { saveBookmark: false });
+    } else {
+      refreshQuranPageControls();
+    }
+    if (state.quranWird && state.quranWird.day_date !== localDayStr()) {
+      loadQuranWird();
+    }
+  }
+
+  function populateQuranJumps() {
+    if (els.quranJumpSurah && state.surahs.length) {
+      const cur = els.quranJumpSurah.value;
+      els.quranJumpSurah.innerHTML = state.surahs
+        .map((s) => `<option value="${s.number}">${escapeHtml(s.name_ar)}</option>`)
+        .join("");
+      if (cur) els.quranJumpSurah.value = cur;
+    }
+    const juzPages = (state.quranWird && state.quranWird.juz_start_pages) || [];
+    if (els.quranJumpJuz && juzPages.length) {
+      const cur = els.quranJumpJuz.value;
+      els.quranJumpJuz.innerHTML = juzPages
+        .map((j) => `<option value="${j.juz}">الجزء ${toArabicDigits(j.juz)}</option>`)
+        .join("");
+      if (cur) els.quranJumpJuz.value = cur;
+    }
+  }
+
+  async function loadQuranWird() {
+    try {
+      const day = localDayStr();
+      const res = await fetch(`/api/quran/wird?day=${encodeURIComponent(day)}`);
+      if (!res.ok) return;
+      state.quranWird = await res.json();
+      populateQuranJumps();
+      refreshQuranDashboard();
+      refreshHomeQuranCard();
+      if (state.quranPage) refreshQuranPageControls();
+    } catch (_) {}
+  }
+
+  function refreshHomeQuranCard() {
+    const w = state.quranWird;
+    if (!w) {
+      els.homeQuranTitle.textContent = "وردك القرآني اليوم";
+      els.homeQuranStreakText.textContent = "سلسلة: ٠ أيام";
+      els.homeQuranGoalText.textContent = "٠ / ٥ صفحات";
+      els.homeQuranStatus.textContent = "لم يبدأ بعد";
+      els.homeQuranStatus.classList.remove("is-done", "is-progress");
+      els.homeQuranProgressBar.style.width = "0%";
+      els.homeQuranMeta.textContent = "الختمة: ٠٪ • متبقٍ ٦٠٤ صفحة";
+      els.homeQuranBookmark.textContent = "الفاتحة ١:١ • صفحة ١ • الجزء ١";
+      els.btnHomeQuranContinue.textContent = "افتح المصحف";
+      return;
+    }
+    const today = w.today || {};
+    const kh = w.khatmah || {};
+    const bm = w.bookmark || {};
+    const pagesRead = Number(today.pages_read) || 0;
+    const target = Number(today.target_pages) || 5;
+    const completed = Boolean(today.completed);
+
+    els.homeQuranStreakText.textContent = `سلسلة: ${formatStreakAr(w.streak_days)}`;
+    els.homeQuranTitle.textContent = completed
+      ? "أتممت وردك القرآني اليوم ✓"
+      : bm.has_bookmark
+        ? "وردك القرآني اليوم"
+        : "ابدأ وردك القرآني";
+
+    els.homeQuranGoalText.textContent = `${toArabicDigits(pagesRead)} / ${toArabicDigits(target)} صفحة`;
+    els.homeQuranStatus.classList.toggle("is-done", completed);
+    els.homeQuranStatus.classList.toggle("is-progress", !completed && pagesRead > 0);
+    els.homeQuranStatus.textContent = completed
+      ? "مكتمل ✓"
+      : pagesRead > 0
+        ? "قيد القراءة"
+        : "لم يبدأ بعد";
+    els.homeQuranProgressBar.style.width = `${Math.max(0, Math.min(100, Number(today.progress_percent) || 0))}%`;
+    if (kh.completed) {
+      els.homeQuranMeta.textContent = `ختمة مكتملة ✓ • ${toArabicDigits(kh.completed_count || 0)} ختمة`;
+    } else {
+      els.homeQuranMeta.textContent = `الختمة: ${formatQuranPercentAr(kh.percent)} • متبقٍ ${formatPagesAr(kh.remaining_pages)}`;
+    }
+    els.homeQuranBookmark.textContent = bm.has_bookmark
+      ? `موضع التوقف: ${formatQuranBookmarkLabel(bm)}`
+      : "لم تحدد موضع توقف — تبدأ من صفحة ١";
+    els.btnHomeQuranContinue.textContent = bm.has_bookmark ? "أكمل من حيث توقفت" : "افتح المصحف";
+  }
+
+  function refreshQuranDashboard() {
+    const w = state.quranWird;
+    if (!w) return;
+    const today = w.today || {};
+    const kh = w.khatmah || {};
+    const pagesRead = Number(today.pages_read) || 0;
+    const target = Number(today.target_pages) || 5;
+    const completed = Boolean(today.completed);
+
+    els.quranStreakText.textContent = `سلسلة: ${formatStreakAr(w.streak_days)}`;
+    els.quranTodayCount.textContent = `${toArabicDigits(pagesRead)} / ${toArabicDigits(target)}`;
+    els.quranTodayLabel.textContent =
+      w.settings && w.settings.mode === "khatmah"
+        ? "صفحات اليوم (هدف الختمة)"
+        : "صفحات اليوم";
+    els.quranTodayProgressBar.style.width = `${Math.max(0, Math.min(100, Number(today.progress_percent) || 0))}%`;
+
+    els.btnQuranComplete.disabled = completed;
+    els.btnQuranComplete.textContent = completed ? "تم إتمام ورد اليوم ✓" : "أكملت ورد اليوم";
+    if (completed) {
+      els.quranTodayState.textContent = w.streak_days
+        ? `أحسنت! ورد اليوم مكتمل — سلسلتك ${formatStreakAr(w.streak_days)}.`
+        : "أحسنت! ورد اليوم مكتمل.";
+    } else if (pagesRead > 0) {
+      els.quranTodayState.textContent = `بقيت ${formatPagesAr(Math.max(0, target - pagesRead))} لإتمام ورد اليوم.`;
+    } else {
+      els.quranTodayState.textContent = `لم يبدأ ورد اليوم بعد — الهدف ${formatPagesAr(target)}.`;
+    }
+
+    els.quranKhatmahCountBadge.textContent = `ختمات مكتملة: ${toArabicDigits(kh.completed_count || 0)}`;
+    els.quranKhatmahPercent.textContent = formatQuranPercentAr(kh.percent);
+    els.quranKhatmahGoalLabel.textContent = `هدف ${formatStreakAr(kh.goal_days || 30)} • ${formatPagesAr(kh.target_pages || 21)}/يوم`;
+    els.quranKhatmahProgressBar.style.width = `${Math.max(0, Math.min(100, Number(kh.percent) || 0))}%`;
+    if (kh.completed) {
+      els.quranKhatmahMeta.textContent = `أتممت الختمة ✓ — ${toArabicDigits(kh.completed_count || 0)} ختمة مكتملة. ابدأ ختمة جديدة لمتابعة الورد.`;
+    } else {
+      const pace = Number(kh.daily_pace) || 0;
+      const paceText = Number.isInteger(pace) ? String(pace) : pace.toFixed(1);
+      els.quranKhatmahMeta.textContent =
+        `أنجزت ${formatPagesAr(kh.pages_read)} • متبقٍ ${formatPagesAr(kh.remaining_pages)} • الوتيرة: ${toArabicDigits(paceText)} صفحة/يوم • الإتمام المتوقع: ${formatQuranDateAr(kh.estimated_finish_date)}`;
+    }
+    els.btnQuranNewKhatmah.classList.toggle("hidden", !kh.completed);
+  }
+
+  function updateQuranAyahSelection() {
+    const data = state.quranPage;
+    if (!data || !els.quranPageSurahs) return;
+    const bm = (state.quranWird && state.quranWird.bookmark) || {};
+    const bmOnPage = bm.has_bookmark && Number(bm.page) === Number(data.page);
+    const selected = state.quranSelectedAyah;
+    els.quranPageSurahs.querySelectorAll(".quran-ayah").forEach((el) => {
+      const s = Number(el.dataset.surah);
+      const a = Number(el.dataset.ayah);
+      el.classList.toggle("is-bookmarked", bmOnPage && Number(bm.surah) === s && Number(bm.ayah) === a);
+      el.classList.toggle("is-selected", Boolean(selected && selected.surah === s && selected.ayah === a));
+    });
+  }
+
+  function renderQuranPage() {
+    const data = state.quranPage;
+    const host = els.quranPageSurahs;
+    if (!host) return;
+    if (!data) {
+      host.innerHTML = "";
+      return;
+    }
+    const bm = (state.quranWird && state.quranWird.bookmark) || {};
+    const bmOnPage = bm.has_bookmark && Number(bm.page) === Number(data.page);
+    const selected = state.quranSelectedAyah;
+    let html = "";
+    for (const g of data.surahs || []) {
+      html += `<section class="quran-surah-block" data-surah="${g.surah}">`;
+      if (g.start_ayah === 1) {
+        html += `<div class="quran-surah-header"><span class="quran-surah-name">سورة ${escapeHtml(g.name_ar)}</span><span class="quran-surah-sub">${toArabicDigits(g.ayah_count)} آية</span></div>`;
+        if (g.show_bismillah) {
+          html += `<div class="quran-bismillah">${escapeHtml(g.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")}</div>`;
+        }
+      }
+      html += `<p class="quran-ayat-flow">`;
+      for (const a of g.ayat || []) {
+        const classes = ["quran-ayah"];
+        if (bmOnPage && Number(bm.surah) === a.surah && Number(bm.ayah) === a.ayah) {
+          classes.push("is-bookmarked");
+        }
+        if (selected && selected.surah === a.surah && selected.ayah === a.ayah) {
+          classes.push("is-selected");
+        }
+        html += `<span class="${classes.join(" ")}" data-surah="${a.surah}" data-ayah="${a.ayah}" role="button" tabindex="0" title="سورة ${escapeHtml(g.name_ar)} — الآية ${toArabicDigits(a.ayah)} (اضغط لحفظ موضع التوقف)">${escapeHtml(a.text)}${ayahMedallionSvg(a.ayah)}</span> `;
+      }
+      html += `</p></section>`;
+    }
+    host.innerHTML = html;
+    applyQuranFontSize();
+  }
+
+  function refreshQuranPageControls() {
+    const data = state.quranPage;
+    const total = Number((state.quranWird && state.quranWird.page_count) || (data && data.page_count) || 604);
+    if (!data) return;
+    els.quranPageIndicator.textContent = `صفحة ${toArabicDigits(data.page)} من ${toArabicDigits(total)}`;
+    els.btnQuranPrev.disabled = data.page <= 1;
+    els.btnQuranNext.disabled = data.page >= total;
+    els.quranJumpPageInput.value = String(data.page);
+    els.quranJumpPageInput.max = String(total);
+
+    if (data.juz && data.juz_end && Number(data.juz_end) !== Number(data.juz)) {
+      els.quranJuzLabel.textContent = `الجزء ${toArabicDigits(data.juz)} – ${toArabicDigits(data.juz_end)}`;
+    } else {
+      els.quranJuzLabel.textContent = `الجزء ${toArabicDigits(data.juz || 1)}`;
+    }
+
+    const bm = state.quranWird && state.quranWird.bookmark;
+    els.quranBookmarkStatus.textContent = `موضع التوقف: ${formatQuranBookmarkLabel(bm)}`;
+
+    let currentSurah = data.start ? data.start.surah : 1;
+    const withPages = state.surahs.filter((s) => s.start_page);
+    for (const s of withPages) {
+      if (s.start_page <= data.page) currentSurah = s.number;
+      else break;
+    }
+    if (els.quranJumpSurah.value !== String(currentSurah)) {
+      els.quranJumpSurah.value = String(currentSurah);
+    }
+
+    const juzPages = (state.quranWird && state.quranWird.juz_start_pages) || [];
+    let currentJuz = data.juz || 1;
+    for (const j of juzPages) {
+      if (j.page <= data.page) currentJuz = j.juz;
+      else break;
+    }
+    if (els.quranJumpJuz.value !== String(currentJuz)) {
+      els.quranJumpJuz.value = String(currentJuz);
+    }
+
+    const todayPages = (state.quranWird && state.quranWird.today && state.quranWird.today.pages) || [];
+    const isRead = todayPages.includes(data.page);
+    els.btnQuranMarkRead.classList.toggle("btn-primary", !isRead);
+    els.btnQuranMarkRead.classList.toggle("btn-ghost", isRead);
+    els.btnQuranMarkRead.textContent = isRead
+      ? "إلغاء تعليم الصفحة كمقروءة"
+      : "علّم الصفحة كمقروءة";
+    els.quranPageActionNote.textContent = isRead
+      ? "هذه الصفحة محسوبة ضمن ورد اليوم ✓"
+      : "علّم الصفحة لتُحتسب ضمن ورد اليوم وينتقل موضع التوقف للصفحة التالية.";
+  }
+
+  async function loadQuranPage(pageNumber, { saveBookmark = true } = {}) {
+    const w = state.quranWird;
+    const total = Number((w && w.page_count) || (state.quranPage && state.quranPage.page_count) || 604);
+    const page = Math.min(total, Math.max(1, parseInt(pageNumber, 10) || 1));
+    if (state.quranPageLoading) return;
+    state.quranPageLoading = true;
+    try {
+      const res = await fetch(`/api/quran/page/${page}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      state.quranPage = data;
+      state.quranSelectedAyah = null;
+      renderQuranPage();
+      refreshQuranPageControls();
+      if (saveBookmark && data.start) {
+        const bmRes = await fetch("/api/quran/bookmark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            page: data.page,
+            surah: data.start.surah,
+            ayah: data.start.ayah,
+            day: localDayStr(),
+          }),
+        });
+        if (bmRes.ok) {
+          const saved = await bmRes.json();
+          if (saved.wird) state.quranWird = saved.wird;
+          refreshQuranDashboard();
+          refreshHomeQuranCard();
+          refreshQuranPageControls();
+          updateQuranAyahSelection();
+        }
+      }
+    } catch (_) {
+    } finally {
+      state.quranPageLoading = false;
+    }
+  }
+
+  async function saveQuranAyahBookmark(surah, ayah) {
+    if (!state.quranPage) return;
+    state.quranSelectedAyah = { surah, ayah };
+    updateQuranAyahSelection();
+    try {
+      const res = await fetch("/api/quran/bookmark", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          page: state.quranPage.page,
+          surah,
+          ayah,
+          day: localDayStr(),
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.wird) state.quranWird = data.wird;
+      refreshQuranDashboard();
+      refreshHomeQuranCard();
+      refreshQuranPageControls();
+      updateQuranAyahSelection();
+    } catch (_) {}
+  }
+
+  async function toggleCurrentQuranPageRead() {
+    if (!state.quranPage) return;
+    const page = state.quranPage.page;
+    const todayPages = (state.quranWird && state.quranWird.today && state.quranWird.today.pages) || [];
+    const wasRead = todayPages.includes(page);
+    try {
+      const res = await fetch("/api/quran/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ page, day: localDayStr(), read: !wasRead }),
+      });
+      if (!res.ok) return;
+      state.quranWird = await res.json();
+      populateQuranJumps();
+      refreshQuranDashboard();
+      refreshHomeQuranCard();
+      refreshQuranPageControls();
+      updateQuranAyahSelection();
+      if (!wasRead) {
+        const bm = state.quranWird.bookmark;
+        els.quranPageActionNote.textContent = bm
+          ? `تم تعليم الصفحة ${toArabicDigits(page)} كمقروءة ✓ • موضع التوقف الآن صفحة ${toArabicDigits(bm.page)}`
+          : `تم تعليم الصفحة ${toArabicDigits(page)} كمقروءة ✓`;
+      }
+    } catch (_) {}
+  }
+
+  async function completeQuranToday() {
+    try {
+      const res = await fetch("/api/quran/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ day: localDayStr() }),
+      });
+      if (!res.ok) return;
+      state.quranWird = await res.json();
+      populateQuranJumps();
+      refreshQuranDashboard();
+      refreshHomeQuranCard();
+      if (state.quranPage) refreshQuranPageControls();
+    } catch (_) {}
+  }
+
+  async function startNewQuranKhatmah() {
+    try {
+      const res = await fetch("/api/quran/khatmah/new", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          day: localDayStr(),
+          goal_days: state.settings.quran_khatmah_days || 30,
+        }),
+      });
+      if (!res.ok) return;
+      state.quranWird = await res.json();
+      populateQuranJumps();
+      refreshQuranDashboard();
+      refreshHomeQuranCard();
+      if (state.quranPage) loadQuranPage(1, { saveBookmark: false });
+    } catch (_) {}
+  }
+
+  els.btnQuranComplete.addEventListener("click", () => completeQuranToday());
+  els.btnQuranNewKhatmah.addEventListener("click", () => startNewQuranKhatmah());
+  els.btnQuranMarkRead.addEventListener("click", () => toggleCurrentQuranPageRead());
+  els.btnQuranFontDec.addEventListener("click", () => changeQuranFontSize(-0.15));
+  els.btnQuranFontInc.addEventListener("click", () => changeQuranFontSize(0.15));
+  els.btnQuranPrev.addEventListener("click", () => {
+    if (state.quranPage && state.quranPage.page > 1) loadQuranPage(state.quranPage.page - 1);
+  });
+  els.btnQuranNext.addEventListener("click", () => {
+    if (!state.quranPage) return;
+    const total = Number((state.quranWird && state.quranWird.page_count) || state.quranPage.page_count || 604);
+    if (state.quranPage.page < total) loadQuranPage(state.quranPage.page + 1);
+  });
+  els.quranJumpSurah.addEventListener("change", () => {
+    const num = parseInt(els.quranJumpSurah.value, 10);
+    const s = state.surahs.find((x) => x.number === num);
+    if (s && s.start_page) loadQuranPage(s.start_page);
+  });
+  els.quranJumpJuz.addEventListener("change", () => {
+    const juz = parseInt(els.quranJumpJuz.value, 10);
+    const juzPages = (state.quranWird && state.quranWird.juz_start_pages) || [];
+    const found = juzPages.find((j) => j.juz === juz);
+    if (found) loadQuranPage(found.page);
+  });
+  els.btnQuranJumpPage.addEventListener("click", () => {
+    const page = parseInt(els.quranJumpPageInput.value, 10);
+    if (Number.isFinite(page)) loadQuranPage(page);
+  });
+  els.quranJumpPageInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      els.btnQuranJumpPage.click();
+    }
+  });
+  els.quranPageSurahs.addEventListener("click", (ev) => {
+    const ayahEl = ev.target.closest && ev.target.closest(".quran-ayah");
+    if (!ayahEl) return;
+    const surah = parseInt(ayahEl.dataset.surah, 10);
+    const ayah = parseInt(ayahEl.dataset.ayah, 10);
+    if (Number.isFinite(surah) && Number.isFinite(ayah)) saveQuranAyahBookmark(surah, ayah);
+  });
+  els.quranPageSurahs.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    const ayahEl = ev.target.closest && ev.target.closest(".quran-ayah");
+    if (!ayahEl) return;
+    ev.preventDefault();
+    const surah = parseInt(ayahEl.dataset.surah, 10);
+    const ayah = parseInt(ayahEl.dataset.ayah, 10);
+    if (Number.isFinite(surah) && Number.isFinite(ayah)) saveQuranAyahBookmark(surah, ayah);
+  });
+
+  function checkQuranLocalReminders() {
+    if (!state.settings.quran_reminder_enabled) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const now = new Date();
+    const today = localDayStr(now);
+    const nowHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    if (nowHHMM !== (state.settings.quran_reminder_time || "18:00")) return;
+    const todayInfo = state.quranWird && state.quranWird.today;
+    if (todayInfo && todayInfo.completed) return;
+    const lsKey = `tasmee3_quran_reminded_${today}`;
+    try {
+      if (localStorage.getItem(lsKey) === "1") return;
+      localStorage.setItem(lsKey, "1");
+    } catch (_) {}
+    try {
+      const n = new Notification("سمّع — الورد القرآني", {
+        body: "حان وقت وردك القرآني اليوم.",
+        icon: "/static/brand/favicon-192.png",
+        dir: "rtl",
+        lang: "ar",
+      });
+      n.onclick = () => {
+        window.focus();
+        openQuranView();
+        n.close();
+      };
+    } catch (_) {}
+  }
+
+  function syncQuranReminderScheduler() {
+    if (state.quranReminderTimer) {
+      clearInterval(state.quranReminderTimer);
+      state.quranReminderTimer = null;
+    }
+    if (!state.settings.quran_reminder_enabled) return;
+    checkQuranLocalReminders();
+    state.quranReminderTimer = setInterval(checkQuranLocalReminders, 30000);
+  }
+
   // ---------- Mistakes («أخطائي») & Drill Mode ----------
   function renderMistakesData(data) {
     state.mistakesData = data;
@@ -2656,6 +3295,7 @@
   // ---------- Boot ----------
   async function boot() {
     initTheme();
+    initQuranFontSize();
     try {
       const savedLive = localStorage.getItem("tasmee3_live_mode");
       if (savedLive === "0") state.liveMode = false;
@@ -2672,6 +3312,26 @@
       if (bootData.history) renderHistoryList(bootData.history);
       if (bootData.mistakes) renderMistakesData(bootData.mistakes);
       if (bootData.adhkar) renderAdhkarCategories(bootData.adhkar);
+
+      if (bootData.quran_wird) {
+        state.quranWird = bootData.quran_wird;
+        populateQuranJumps();
+        refreshQuranDashboard();
+        refreshHomeQuranCard();
+      }
+      if (bootData.initial_quran_page_data) {
+        state.quranPage = bootData.initial_quran_page_data;
+        state.quranSelectedAyah = null;
+        renderQuranPage();
+        refreshQuranPageControls();
+      } else if (bootData.initial_view === "quran") {
+        loadQuranPage(
+          bootData.initial_quran_page ||
+            (state.quranWird && state.quranWird.bookmark && state.quranWird.bookmark.page) ||
+            1,
+          { saveBookmark: false }
+        );
+      }
 
       if (bootData.initial_ayat) {
         const sObj = state.surahs.find((s) => s.number === bootData.initial_ayat.surah);
@@ -2713,17 +3373,21 @@
       if (!bootData.adhkar || bootData.adhkar.day_date !== localDayStr()) {
         loadAdhkarCategories();
       }
+      if (!bootData.quran_wird || bootData.quran_wird.day_date !== localDayStr()) {
+        loadQuranWird();
+      }
       return;
     }
 
     // Fallback fetch path
-    const [sRes, setRes, mRes, hRes, mistRes, adhRes] = await Promise.all([
+    const [sRes, setRes, mRes, hRes, mistRes, adhRes, qurRes] = await Promise.all([
       fetch("/api/surahs"),
       fetch("/api/settings"),
       fetch("/api/model/status"),
       fetch("/api/history"),
       fetch("/api/mistakes"),
       fetch(`/api/adhkar/categories?day=${encodeURIComponent(localDayStr())}`),
+      fetch(`/api/quran/wird?day=${encodeURIComponent(localDayStr())}`),
     ]);
     if (sRes.ok) {
       state.surahs = (await sRes.json()).surahs || [];
@@ -2734,6 +3398,12 @@
     if (hRes.ok) renderHistoryList((await hRes.json()).sessions || []);
     if (mistRes.ok) renderMistakesData(await mistRes.json());
     if (adhRes.ok) renderAdhkarCategories(await adhRes.json());
+    if (qurRes.ok) {
+      state.quranWird = await qurRes.json();
+      populateQuranJumps();
+      refreshQuranDashboard();
+      refreshHomeQuranCard();
+    }
     const fatiha = state.surahs[0];
     if (fatiha) {
       populateAyahSelect(els.startAyah, fatiha.ayah_count, 1);
