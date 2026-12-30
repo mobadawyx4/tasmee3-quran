@@ -1,0 +1,3332 @@
+{
+  "golden_commit": "893b2f7b7064dda9589653cbb3ae188a8e8b6853",
+  "golden_version": "0.8.1",
+  "track_a": {
+    "summary": {
+      "total_words": 311,
+      "golden": {
+        "counts": {
+          "correct": 306,
+          "wrong": 3,
+          "harakat": 2,
+          "pending": 0,
+          "current": 0
+        },
+        "red_false_alarms": 3,
+        "red_false_alarms_per_100_words": 0.96,
+        "harakat_possible": 2,
+        "harakat_possible_per_100_words": 0.64,
+        "pending_or_current": 0
+      },
+      "whisper": {
+        "red_false_alarms": 7,
+        "red_false_alarms_per_100_words": 2.25,
+        "missing": 4,
+        "extra": 0,
+        "substituted": 3,
+        "uncertain": 0,
+        "diacritic_possible": 2,
+        "diacritic_possible_per_100_words": 0.64
+      }
+    },
+    "passages": [
+      {
+        "label": "Al-Fatiha 1:1-7 (Husary)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Husary_128kbps_s001_1_7.wav",
+        "surah": 1,
+        "first": 1,
+        "last": 7,
+        "words": 29,
+        "golden": {
+          "words": 29,
+          "counts": {
+            "correct": 29
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 1.497,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 29,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمِ الدِّينِ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+          "flagged": []
+        },
+        "whisper_seconds": 5.849
+      },
+      {
+        "label": "Al-Fatiha 1:1-7 (Alafasy)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Alafasy_128kbps_s001_1_7.wav",
+        "surah": 1,
+        "first": 1,
+        "last": 7,
+        "words": 29,
+        "golden": {
+          "words": 29,
+          "counts": {
+            "correct": 29
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 1.494,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 29,
+          "counts": {
+            "correct": 25,
+            "missing": 4,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 4,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 13.79,
+          "diacritic_per_100_words": 0.0,
+          "score": 86.2,
+          "transcribed_text": "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمِ الدِّينِ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ إِهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+          "flagged": [
+            {
+              "status": "missing",
+              "expected": "بِسْمِ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "ٱللَّهِ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "ٱلرَّحْمَٰنِ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "ٱلرَّحِيمِ",
+              "actual": null,
+              "conf": null
+            }
+          ]
+        },
+        "whisper_seconds": 4.992
+      },
+      {
+        "label": "Al-Baqarah 2:1-5 (Husary)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Husary_128kbps_s002_1_5.wav",
+        "surah": 2,
+        "first": 1,
+        "last": 5,
+        "words": 36,
+        "golden": {
+          "words": 36,
+          "counts": {
+            "correct": 36
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 2.52,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 36,
+          "counts": {
+            "correct": 34,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 2,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 2,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 5.56,
+          "diacritic_per_100_words": 0.0,
+          "score": 94.4,
+          "transcribed_text": "الم ذَلِكَ الْكِتَابُ لَا رَيْبَ فِيهِ هُدًى لِلْمُتَّقِينَ الَّذِينَ يُؤْمِنُونَ بِالْغَيْبِ وَيُقِيمُونَ الصَّلَاةَ وَمِمَّا رَزَقْنَاهُمْ يُنْفِقُونَ وَالَّذِينَ يُؤْمِنُونَ بِمَا أُنْزِلَ إِلَيْكَ وَمَا أُنْزِلَ مِنْكَ فَقَبْلِكَ وَبِالْآخِرَةِ هُمْ يُوقِنُونَ أُولَئِكَ عَلَى هُدًى مِنْ رَبِّهِمْ وَأُولَئِكَ هُمُ الْمُفْلِحُونَ",
+          "flagged": [
+            {
+              "status": "substituted",
+              "expected": "مِن",
+              "actual": "مِنْكَ",
+              "conf": 0.9914
+            },
+            {
+              "status": "substituted",
+              "expected": "قَبْلِكَ",
+              "actual": "فَقَبْلِكَ",
+              "conf": 0.9033
+            }
+          ]
+        },
+        "whisper_seconds": 7.55
+      },
+      {
+        "label": "Ayat al-Kursi 2:255 (Alafasy)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Alafasy_128kbps_s002_255_255.wav",
+        "surah": 2,
+        "first": 255,
+        "last": 255,
+        "words": 50,
+        "golden": {
+          "words": 50,
+          "counts": {
+            "correct": 46,
+            "wrong": 3,
+            "harakat": 1
+          },
+          "wrong": 3,
+          "harakat": 1,
+          "harakat_reasons": {
+            "vowel": 1
+          },
+          "pending_or_current": 0,
+          "wrong_per_100_words": 6.0,
+          "harakat_per_100_words": 2.0,
+          "all_complete": true
+        },
+        "golden_seconds": 2.229,
+        "golden_flagged": [
+          {
+            "ayah": 255,
+            "index": 9,
+            "expected": "وسِنَتُ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "وفِنَتُ",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 255,
+            "index": 11,
+            "expected": "نَومُ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "مَم",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 255,
+            "index": 43,
+            "expected": "وَلءَرضَ",
+            "status": "harakat",
+            "reason": "vowel",
+            "heard": "وَلءَرضِ",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 255,
+            "index": 46,
+            "expected": "وحِفظُهُمَا",
+            "status": "wrong",
+            "reason": null,
+            "heard": "وحِفبُهُمَا",
+            "excluded": false,
+            "ayah_complete": true
+          }
+        ],
+        "whisper": {
+          "words": 50,
+          "counts": {
+            "correct": 50,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 2,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 2,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 4.0,
+          "score": 100.0,
+          "transcribed_text": "اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءُ وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضِ وَلَا يَأُودُهُ حِفْظُهُمَا وَهُوَ الْعَلِيُّ الْعَظِيمُ",
+          "flagged": [
+            {
+              "status": "diacritic_possible",
+              "expected": "شَآءَ",
+              "actual": "شَاءُ",
+              "conf": 0.9697
+            },
+            {
+              "status": "diacritic_possible",
+              "expected": "وَٱلْأَرْضَ",
+              "actual": "وَالْأَرْضِ",
+              "conf": 1.0
+            }
+          ]
+        },
+        "whisper_seconds": 6.702
+      },
+      {
+        "label": "Ad-Duha 93:1-11 (Alafasy)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Alafasy_128kbps_s093_1_11.wav",
+        "surah": 93,
+        "first": 1,
+        "last": 11,
+        "words": 40,
+        "golden": {
+          "words": 40,
+          "counts": {
+            "correct": 40
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 1.483,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 40,
+          "counts": {
+            "correct": 40,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "وَالضُّحَى وَاللَّيْلِ إِذَا سَجَى مَا وَدَّعَكَ رَبُّكَ وَمَا قَلَى وَلَلْآخِرَةُ خَيْرٌ لَكَ مِنَ الْأُولَى وَلَسَوْفَ يُعْطِيكَ رَبُّكَ فَتَرْضَى أَلَمْ يَجِدْكَ يَتِيمًا فَآوَى وَوَجَدَكَ ضَالًّا فَهَدَى وَوَجَدَكَ عَائِلًا فَأَغْنَى فَأَمَّا الْيَتِيمَ فَلَا تَقْهَرْ وَأَمَّا السَّائِلَ فَلَا تَنْهَرْ وَأَمَّا بِنِعْمَةِ رَبِّكَ فَحَدِّثْ",
+          "flagged": []
+        },
+        "whisper_seconds": 10.085
+      },
+      {
+        "label": "Al-Asr 103:1-3 (Husary)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Husary_128kbps_s103_1_3.wav",
+        "surah": 103,
+        "first": 1,
+        "last": 3,
+        "words": 14,
+        "golden": {
+          "words": 14,
+          "counts": {
+            "correct": 14
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 0.759,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 14,
+          "counts": {
+            "correct": 13,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 1,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 7.14,
+          "diacritic_per_100_words": 0.0,
+          "score": 92.9,
+          "transcribed_text": "وَالْعَصْرِ إِنَّ الْإِنْسَانَ لَفِي خُسْرٍ إِلَّا الَّذِينَ آمَنُوا وَعَمِلُوا صَالِحَاتِ وَتَوَاصَوْا بِالْحَقِّ وَتَوَاصَوْا بِالصَّبْرِ",
+          "flagged": [
+            {
+              "status": "substituted",
+              "expected": "ٱلصَّٰلِحَٰتِ",
+              "actual": "صَالِحَاتِ",
+              "conf": 0.9554
+            }
+          ]
+        },
+        "whisper_seconds": 3.173
+      },
+      {
+        "label": "Al-Kawthar 108:1-3 (Husary)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Husary_128kbps_s108_1_3.wav",
+        "surah": 108,
+        "first": 1,
+        "last": 3,
+        "words": 10,
+        "golden": {
+          "words": 10,
+          "counts": {
+            "correct": 10
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 0.63,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 10,
+          "counts": {
+            "correct": 10,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَلِّ لِرَبِّكَ وَانْحَرْ إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ",
+          "flagged": []
+        },
+        "whisper_seconds": 3.383
+      },
+      {
+        "label": "Al-Kafirun 109:1-6 (Alafasy)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Alafasy_128kbps_s109_1_6.wav",
+        "surah": 109,
+        "first": 1,
+        "last": 6,
+        "words": 26,
+        "golden": {
+          "words": 26,
+          "counts": {
+            "correct": 26
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 1.389,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 26,
+          "counts": {
+            "correct": 26,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "قُلْ يَا أَيُّهَا الْكَافِرُونَ لَا أَعْبُدُ مَا تَعْبُدُونَ وَلَا أَنْتُمْ عَابِدُونَ مَا أَعْبُدُ وَلَا أَنَا عَابِدٌ مَا عَبَدْتُمْ وَلَا أَنْتُمْ عَابِدُونَ مَا أَعْبُدُ لَكُمْ دِينُكُمْ وَلِيَ دِينِ",
+          "flagged": []
+        },
+        "whisper_seconds": 6.248
+      },
+      {
+        "label": "An-Nasr 110:1-3 (Husary)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Husary_128kbps_s110_1_3.wav",
+        "surah": 110,
+        "first": 1,
+        "last": 3,
+        "words": 19,
+        "golden": {
+          "words": 19,
+          "counts": {
+            "correct": 19
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 1.449,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 19,
+          "counts": {
+            "correct": 19,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "إِذَا جَاءَ نَصْرُ اللَّهِ وَالْفَتْحُ وَرَأَيْتَ النَّاسَ يَدْخُلُونَ فِي دِينِ اللَّهِ أَفْوَاجًا فَسَبِّحْ بِحَمْدِ رَبِّكَ وَاسْتَغْفِرْهُ إِنَّهُ كَانَ تَوَّابًا",
+          "flagged": []
+        },
+        "whisper_seconds": 5.61
+      },
+      {
+        "label": "Al-Ikhlas 112:1-4 (Alafasy)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Alafasy_128kbps_s112_1_4.wav",
+        "surah": 112,
+        "first": 1,
+        "last": 4,
+        "words": 15,
+        "golden": {
+          "words": 15,
+          "counts": {
+            "correct": 14,
+            "harakat": 1
+          },
+          "wrong": 0,
+          "harakat": 1,
+          "harakat_reasons": {
+            "qalqalah": 1
+          },
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 6.67,
+          "all_complete": true
+        },
+        "golden_seconds": 0.603,
+        "golden_flagged": [
+          {
+            "ayah": 3,
+            "index": 3,
+            "expected": "يُولَد",
+            "status": "harakat",
+            "reason": "qalqalah",
+            "heard": "يُولَ",
+            "excluded": false,
+            "ayah_complete": true
+          }
+        ],
+        "whisper": {
+          "words": 15,
+          "counts": {
+            "correct": 15,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
+          "flagged": []
+        },
+        "whisper_seconds": 1.911
+      },
+      {
+        "label": "Al-Falaq 113:1-5 (Husary)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Husary_128kbps_s113_1_5.wav",
+        "surah": 113,
+        "first": 1,
+        "last": 5,
+        "words": 23,
+        "golden": {
+          "words": 23,
+          "counts": {
+            "correct": 23
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 0.967,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 23,
+          "counts": {
+            "correct": 23,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ مِنْ شَرِّ مَا خَلَقَ وَمِنْ شَرِّ غَاسِقٍ إِذَا وَقَبَ وَمِنْ شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ وَمِنْ شَرِّ حَاسِدٍ إِذَا حَسَدَ",
+          "flagged": []
+        },
+        "whisper_seconds": 4.484
+      },
+      {
+        "label": "An-Nas 114:1-6 (Alafasy)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/Alafasy_128kbps_s114_1_6.wav",
+        "surah": 114,
+        "first": 1,
+        "last": 6,
+        "words": 20,
+        "golden": {
+          "words": 20,
+          "counts": {
+            "correct": 20
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_seconds": 1.152,
+        "golden_flagged": [],
+        "whisper": {
+          "words": 20,
+          "counts": {
+            "correct": 20,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "قُلْ أَعُوذُ بِرَبِّ النَّاسِ مَلِكِ النَّاسِ إِلَهِ النَّاسِ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ مِنَ الْجِنَّةِ وَالنَّاسِ",
+          "flagged": []
+        },
+        "whisper_seconds": 6.725
+      }
+    ]
+  },
+  "track_b1": {
+    "total": 8,
+    "golden_detected": 5,
+    "golden_missing_substituted_detected": 5,
+    "golden_missing_substituted_total": 6,
+    "golden_extra_detected": 0,
+    "golden_extra_total": 2,
+    "whisper_detected": 7,
+    "cases": [
+      {
+        "index": 0,
+        "label": "Missing Ayah 3 in Al-Fatiha 1:1-4",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_0.wav",
+        "surah": 1,
+        "first": 1,
+        "last": 4,
+        "expected_type": "missing",
+        "target_ayahs": [
+          3
+        ],
+        "golden": {
+          "words": 13,
+          "counts": {
+            "correct": 8,
+            "wrong": 1,
+            "current": 1,
+            "pending": 3
+          },
+          "wrong": 1,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 4,
+          "wrong_per_100_words": 7.69,
+          "harakat_per_100_words": 0.0,
+          "all_complete": false
+        },
+        "golden_target_wrong": 1,
+        "golden_flagged": [
+          {
+            "ayah": 3,
+            "index": 0,
+            "expected": "الرَّحمَانِ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "مَالِ",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 1,
+            "expected": "رَّحِيم",
+            "status": "current",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 4,
+            "index": 0,
+            "expected": "مَالِكِ",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 4,
+            "index": 1,
+            "expected": "يَومِ",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 4,
+            "index": 2,
+            "expected": "دِّين",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          }
+        ],
+        "golden_detected": true,
+        "whisper": {
+          "words": 13,
+          "counts": {
+            "correct": 11,
+            "missing": 2,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 2,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 15.38,
+          "diacritic_per_100_words": 0.0,
+          "score": 84.6,
+          "transcribed_text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ مَالِكِ يَوْمِ الدِّينِ",
+          "flagged": [
+            {
+              "status": "missing",
+              "expected": "ٱلرَّحْمَٰنِ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "ٱلرَّحِيمِ",
+              "actual": null,
+              "conf": null
+            }
+          ]
+        },
+        "whisper_min_expected": 2,
+        "whisper_detected": true
+      },
+      {
+        "index": 1,
+        "label": "Missing Ayah 2 in Al-Ikhlas 112:1-4",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_1.wav",
+        "surah": 112,
+        "first": 1,
+        "last": 4,
+        "expected_type": "missing",
+        "target_ayahs": [
+          2
+        ],
+        "golden": {
+          "words": 15,
+          "counts": {
+            "correct": 12,
+            "wrong": 2,
+            "harakat": 1
+          },
+          "wrong": 2,
+          "harakat": 1,
+          "harakat_reasons": {
+            "qalqalah": 1
+          },
+          "pending_or_current": 0,
+          "wrong_per_100_words": 13.33,
+          "harakat_per_100_words": 6.67,
+          "all_complete": true
+        },
+        "golden_target_wrong": 2,
+        "golden_flagged": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "الَّاهُ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "صَّمَد",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 3,
+            "index": 3,
+            "expected": "يُولَد",
+            "status": "harakat",
+            "reason": "qalqalah",
+            "heard": "يُول",
+            "excluded": false,
+            "ayah_complete": true
+          }
+        ],
+        "golden_detected": true,
+        "whisper": {
+          "words": 15,
+          "counts": {
+            "correct": 13,
+            "missing": 2,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 2,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 13.33,
+          "diacritic_per_100_words": 0.0,
+          "score": 86.7,
+          "transcribed_text": "قُلْ هُوَ اللَّهُ أَحَدٌ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
+          "flagged": [
+            {
+              "status": "missing",
+              "expected": "ٱللَّهُ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "ٱلصَّمَدُ",
+              "actual": null,
+              "conf": null
+            }
+          ]
+        },
+        "whisper_min_expected": 2,
+        "whisper_detected": true
+      },
+      {
+        "index": 2,
+        "label": "Missing Ayah 2 in Al-Kawthar 108:1-3",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_2.wav",
+        "surah": 108,
+        "first": 1,
+        "last": 3,
+        "expected_type": "missing",
+        "target_ayahs": [
+          2
+        ],
+        "golden": {
+          "words": 10,
+          "counts": {
+            "correct": 7,
+            "wrong": 3
+          },
+          "wrong": 3,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 30.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_target_wrong": 3,
+        "golden_flagged": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "فَصَ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "لِّلِرَبِّكَ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 2,
+            "expected": "وَنحَر",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          }
+        ],
+        "golden_detected": true,
+        "whisper": {
+          "words": 10,
+          "counts": {
+            "correct": 7,
+            "missing": 3,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 3,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 30.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 70.0,
+          "transcribed_text": "إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ",
+          "flagged": [
+            {
+              "status": "missing",
+              "expected": "فَصَلِّ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "لِرَبِّكَ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "وَٱنْحَرْ",
+              "actual": null,
+              "conf": null
+            }
+          ]
+        },
+        "whisper_min_expected": 3,
+        "whisper_detected": true
+      },
+      {
+        "index": 3,
+        "label": "Missing Ayah 3 in Al-Kafirun 109:1-6 (similar ayat)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_3.wav",
+        "surah": 109,
+        "first": 1,
+        "last": 6,
+        "expected_type": "missing",
+        "target_ayahs": [
+          3
+        ],
+        "golden": {
+          "words": 26,
+          "counts": {
+            "correct": 15,
+            "wrong": 11
+          },
+          "wrong": 11,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 42.31,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_target_wrong": 3,
+        "golden_flagged": [
+          {
+            "ayah": 3,
+            "index": 1,
+            "expected": "أَنتُم",
+            "status": "wrong",
+            "reason": null,
+            "heard": "نَ",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 3,
+            "index": 2,
+            "expected": "عَابِدُونَ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "عَابِدُ",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 3,
+            "index": 4,
+            "expected": "أَعبُد",
+            "status": "wrong",
+            "reason": null,
+            "heard": "عَبَ",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 4,
+            "index": 1,
+            "expected": "أَنَ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "نتُم",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 4,
+            "index": 3,
+            "expected": "مَّا",
+            "status": "wrong",
+            "reason": null,
+            "heard": "ونَ",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 4,
+            "index": 4,
+            "expected": "عَبَتُّم",
+            "status": "wrong",
+            "reason": null,
+            "heard": "مَ",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 5,
+            "index": 0,
+            "expected": "وَلَا",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 5,
+            "index": 1,
+            "expected": "أَنتُم",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 5,
+            "index": 2,
+            "expected": "عَابِدُونَ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 5,
+            "index": 3,
+            "expected": "مَا",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 5,
+            "index": 4,
+            "expected": "أَعبُد",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          }
+        ],
+        "golden_detected": true,
+        "whisper": {
+          "words": 26,
+          "counts": {
+            "correct": 21,
+            "missing": 5,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 5,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 19.23,
+          "diacritic_per_100_words": 0.0,
+          "score": 80.8,
+          "transcribed_text": "قُلْ يَا أَيُّهَا الْكَافِرُونَ لَا أَعْبُدُ مَا تَعْبُدُونَ وَلَا أَنَا عَابِدٌ مَا عَبَدْتُمْ وَلَا أَنْتُمْ عَابِدُونَ مَا أَعْبُدُ لَكُمْ دِينُكُمْ وَلِيَ دِينِ",
+          "flagged": [
+            {
+              "status": "missing",
+              "expected": "وَلَآ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "أَنتُمْ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "عَٰبِدُونَ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "مَآ",
+              "actual": null,
+              "conf": null
+            },
+            {
+              "status": "missing",
+              "expected": "أَعْبُدُ",
+              "actual": null,
+              "conf": null
+            }
+          ]
+        },
+        "whisper_min_expected": 5,
+        "whisper_detected": true
+      },
+      {
+        "index": 4,
+        "label": "Extra repeated Ayah 2 in Al-Ikhlas 112:1-4",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_4.wav",
+        "surah": 112,
+        "first": 1,
+        "last": 4,
+        "expected_type": "extra",
+        "target_ayahs": [],
+        "golden": {
+          "words": 15,
+          "counts": {
+            "correct": 15
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_target_wrong": 0,
+        "golden_flagged": [],
+        "golden_detected": false,
+        "whisper": {
+          "words": 15,
+          "counts": {
+            "correct": 15,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 0.0,
+          "diacritic_per_100_words": 0.0,
+          "score": 100.0,
+          "transcribed_text": "قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
+          "flagged": []
+        },
+        "whisper_min_expected": 2,
+        "whisper_detected": false
+      },
+      {
+        "index": 5,
+        "label": "Extra repeated Ayah 3 in Al-Fatiha 1:1-4",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_5.wav",
+        "surah": 1,
+        "first": 1,
+        "last": 4,
+        "expected_type": "extra",
+        "target_ayahs": [],
+        "golden": {
+          "words": 13,
+          "counts": {
+            "correct": 13
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_target_wrong": 0,
+        "golden_flagged": [],
+        "golden_detected": false,
+        "whisper": {
+          "words": 13,
+          "counts": {
+            "correct": 13,
+            "missing": 0,
+            "extra": 2,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 2,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 15.38,
+          "diacritic_per_100_words": 0.0,
+          "score": 92.3,
+          "transcribed_text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمِ الدِّينِ",
+          "flagged": [
+            {
+              "status": "extra",
+              "expected": null,
+              "actual": "الرَّحْمَنِ",
+              "conf": 0.9962
+            },
+            {
+              "status": "extra",
+              "expected": null,
+              "actual": "الرَّحِيمِ",
+              "conf": 1.0
+            }
+          ]
+        },
+        "whisper_min_expected": 2,
+        "whisper_detected": true
+      },
+      {
+        "index": 6,
+        "label": "Substituted Ayah 2 (Falaq 113:2 spliced into Ikhlas 112:1-4)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_6.wav",
+        "surah": 112,
+        "first": 1,
+        "last": 4,
+        "expected_type": "substituted",
+        "target_ayahs": [
+          2
+        ],
+        "golden": {
+          "words": 15,
+          "counts": {
+            "correct": 13,
+            "wrong": 2
+          },
+          "wrong": 2,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 13.33,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "golden_target_wrong": 2,
+        "golden_flagged": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "الَّاهُ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "صَّمَد",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": true
+          }
+        ],
+        "golden_detected": true,
+        "whisper": {
+          "words": 15,
+          "counts": {
+            "correct": 13,
+            "missing": 0,
+            "extra": 2,
+            "substituted": 2,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 4,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 26.67,
+          "diacritic_per_100_words": 0.0,
+          "score": 80.0,
+          "transcribed_text": "قُلْ هُوَ اللَّهُ أَحَدٌ مِنْ شَرِّ مَا خَلَقَ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
+          "flagged": [
+            {
+              "status": "extra",
+              "expected": null,
+              "actual": "مِنْ",
+              "conf": 1.0
+            },
+            {
+              "status": "extra",
+              "expected": null,
+              "actual": "شَرِّ",
+              "conf": 1.0
+            },
+            {
+              "status": "substituted",
+              "expected": "ٱللَّهُ",
+              "actual": "مَا",
+              "conf": 1.0
+            },
+            {
+              "status": "substituted",
+              "expected": "ٱلصَّمَدُ",
+              "actual": "خَلَقَ",
+              "conf": 0.9998
+            }
+          ]
+        },
+        "whisper_min_expected": 2,
+        "whisper_detected": true
+      },
+      {
+        "index": 7,
+        "label": "Substituted Ayah 2 (Nas 114:3 spliced into Nas 114:1-3)",
+        "wav": "/home/mohamed/tasmee3-quran/tmp_eval/eval_wav/mistake_7.wav",
+        "surah": 114,
+        "first": 1,
+        "last": 3,
+        "expected_type": "substituted",
+        "target_ayahs": [
+          2
+        ],
+        "golden": {
+          "words": 8,
+          "counts": {
+            "correct": 4,
+            "current": 1,
+            "pending": 3
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 4,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": false
+        },
+        "golden_target_wrong": 0,
+        "golden_flagged": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "مَلِكِ",
+            "status": "current",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "نَّاس",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 0,
+            "expected": "إِلَاهِ",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 1,
+            "expected": "نَّاس",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          }
+        ],
+        "golden_detected": false,
+        "whisper": {
+          "words": 8,
+          "counts": {
+            "correct": 7,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "red": 1,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "red_per_100_words": 12.5,
+          "diacritic_per_100_words": 0.0,
+          "score": 87.5,
+          "transcribed_text": "قُلْ أَعُوذُ بِرَبِّ النَّاسِ إِلَهِ النَّاسِ إِلَهِ النَّاسِ",
+          "flagged": [
+            {
+              "status": "substituted",
+              "expected": "مَلِكِ",
+              "actual": "إِلَهِ",
+              "conf": 0.9999
+            }
+          ]
+        },
+        "whisper_min_expected": 1,
+        "whisper_detected": true
+      }
+    ]
+  },
+  "track_b2": [
+    {
+      "id": "skipped_word",
+      "label": "Skipped word رَبِّ in Al-Fatiha 1:2",
+      "category": "hard_error",
+      "surah": 1,
+      "first": 2,
+      "last": 2,
+      "whisper": {
+        "counts": {
+          "correct": 3,
+          "missing": 1,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "score": 75.0,
+        "flagged": [
+          {
+            "status": "missing",
+            "expected": "رَبِّ",
+            "actual": null
+          }
+        ]
+      },
+      "golden": {
+        "done": true,
+        "summary": {
+          "words": 4,
+          "counts": {
+            "correct": 3,
+            "wrong": 1
+          },
+          "wrong": 1,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 25.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "words": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "الحَمدُ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "لِلَّاهِ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 2,
+            "expected": "رَبِّ",
+            "status": "wrong",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 3,
+            "expected": "لعَالَمِين",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          }
+        ]
+      },
+      "expected": "red word (missing/wrong) at dropped word"
+    },
+    {
+      "id": "substituted_word",
+      "label": "Substituted word وَالْكَوْثَرَ for وَانْحَرْ in Al-Kawthar 108:2",
+      "category": "hard_error",
+      "surah": 108,
+      "first": 2,
+      "last": 2,
+      "whisper": {
+        "counts": {
+          "correct": 2,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 1,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "score": 66.7,
+        "flagged": [
+          {
+            "status": "substituted",
+            "expected": "وَٱنْحَرْ",
+            "actual": "وَالْكَوْثَرَ"
+          }
+        ]
+      },
+      "golden": {
+        "done": true,
+        "summary": {
+          "words": 3,
+          "counts": {
+            "correct": 2,
+            "wrong": 1
+          },
+          "wrong": 1,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 33.33,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "words": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "فَصَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "لِّلِرَبِّكَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 2,
+            "expected": "وَنحَر",
+            "status": "wrong",
+            "reason": null,
+            "heard": "لكَوثَر",
+            "ayah_complete": true
+          }
+        ]
+      },
+      "expected": "red word at substituted word"
+    },
+    {
+      "id": "wrong_vowel",
+      "label": "Wrong vowel: الْحِمْدُ instead of الْحَمْدُ in Al-Fatiha 1:2",
+      "category": "harakat_yellow",
+      "surah": 1,
+      "first": 2,
+      "last": 2,
+      "whisper": {
+        "counts": {
+          "correct": 4,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 1,
+          "hinted": 0
+        },
+        "score": 100.0,
+        "flagged": [
+          {
+            "status": "diacritic_possible",
+            "expected": "ٱلْحَمْدُ",
+            "actual": "الْحِمْدُ"
+          }
+        ]
+      },
+      "golden": {
+        "done": true,
+        "summary": {
+          "words": 4,
+          "counts": {
+            "harakat": 1,
+            "correct": 3
+          },
+          "wrong": 0,
+          "harakat": 1,
+          "harakat_reasons": {
+            "vowel": 1
+          },
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 25.0,
+          "all_complete": true
+        },
+        "words": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "الحَمدُ",
+            "status": "harakat",
+            "reason": "vowel",
+            "heard": "إِلحَمدُ",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "لِلَّاهِ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 2,
+            "expected": "رَبِّ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 3,
+            "expected": "لعَالَمِين",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          }
+        ]
+      },
+      "expected": "yellow possible vowel issue, not red"
+    },
+    {
+      "id": "dallin_short_madd",
+      "label": "الضَّالِّينَ with madd held too short in Al-Fatiha 1:7",
+      "category": "harakat_yellow",
+      "surah": 1,
+      "first": 7,
+      "last": 7,
+      "whisper": {
+        "counts": {
+          "correct": 9,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 1,
+          "hinted": 0
+        },
+        "score": 100.0,
+        "flagged": [
+          {
+            "status": "diacritic_possible",
+            "expected": "ٱلضَّآلِّينَ",
+            "actual": "الضَّالِينَ"
+          }
+        ]
+      },
+      "golden": {
+        "done": true,
+        "summary": {
+          "words": 9,
+          "counts": {
+            "correct": 8,
+            "harakat": 1
+          },
+          "wrong": 0,
+          "harakat": 1,
+          "harakat_reasons": {
+            "madd": 1
+          },
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 11.11,
+          "all_complete": true
+        },
+        "words": [
+          {
+            "ayah": 7,
+            "index": 0,
+            "expected": "صِرَاطَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 1,
+            "expected": "لَّذِينَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 2,
+            "expected": "أَنعَمتَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 3,
+            "expected": "عَلَيهِم",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 4,
+            "expected": "غَيرِ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 5,
+            "expected": "لمَغضُوبِ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 6,
+            "expected": "عَلَيهِم",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 7,
+            "expected": "وَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 8,
+            "expected": "لَضَّالِّين",
+            "status": "harakat",
+            "reason": "madd",
+            "heard": "لَضَّالِّين",
+            "ayah_complete": true
+          }
+        ]
+      },
+      "expected": "yellow possible madd/vowel issue, not red"
+    },
+    {
+      "id": "dallin_dad_to_za",
+      "label": "الضَّالِّينَ mispronounced as الظَّالِّينَ (ض -> ظ) in Al-Fatiha 1:7",
+      "category": "hard_error",
+      "surah": 1,
+      "first": 7,
+      "last": 7,
+      "whisper": {
+        "counts": {
+          "correct": 8,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 1,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "score": 88.9,
+        "flagged": [
+          {
+            "status": "substituted",
+            "expected": "ٱلضَّآلِّينَ",
+            "actual": "الظَّالِّينَ"
+          }
+        ]
+      },
+      "golden": {
+        "done": true,
+        "summary": {
+          "words": 9,
+          "counts": {
+            "correct": 9
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "words": [
+          {
+            "ayah": 7,
+            "index": 0,
+            "expected": "صِرَاطَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 1,
+            "expected": "لَّذِينَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 2,
+            "expected": "أَنعَمتَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 3,
+            "expected": "عَلَيهِم",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 4,
+            "expected": "غَيرِ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 5,
+            "expected": "لمَغضُوبِ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 6,
+            "expected": "عَلَيهِم",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 7,
+            "expected": "وَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 7,
+            "index": 8,
+            "expected": "لَضَّالِّين",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          }
+        ]
+      },
+      "expected": "red word at الضالين (or honest yellow if treated as near-twin)"
+    },
+    {
+      "id": "repetition",
+      "label": "Immediate repetition of وَانْحَرْ in Al-Kawthar 108:2",
+      "category": "forgiveness",
+      "surah": 108,
+      "first": 2,
+      "last": 2,
+      "whisper": {
+        "chunk_outputs": [
+          {
+            "pointer": 3,
+            "should_alert": true,
+            "alert_reason": "substituted",
+            "word_statuses": [
+              "correct",
+              "correct",
+              "correct"
+            ]
+          }
+        ],
+        "counts": {
+          "correct": 3,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "score": 100.0
+      },
+      "golden": {
+        "done": true,
+        "summary": {
+          "words": 3,
+          "counts": {
+            "correct": 3
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "words": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "فَصَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "لِّلِرَبِّكَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 2,
+            "expected": "وَنحَر",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          }
+        ]
+      },
+      "expected": "forgiven: all correct, no red alert"
+    },
+    {
+      "id": "self_correction",
+      "label": "Self-correction: وَالْحَرْثَ then وَانْحَرْ in Al-Kawthar 108:2",
+      "category": "forgiveness",
+      "surah": 108,
+      "first": 2,
+      "last": 2,
+      "whisper": {
+        "chunk_outputs": [
+          {
+            "pointer": 3,
+            "should_alert": true,
+            "alert_reason": "substituted",
+            "word_statuses": [
+              "correct",
+              "correct",
+              "error"
+            ]
+          },
+          {
+            "pointer": 3,
+            "should_alert": false,
+            "alert_reason": null,
+            "word_statuses": [
+              "correct",
+              "correct",
+              "correct"
+            ]
+          }
+        ],
+        "counts": {
+          "correct": 3,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "score": 100.0
+      },
+      "golden": {
+        "done": true,
+        "summary": {
+          "words": 3,
+          "counts": {
+            "correct": 3
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 0,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": true
+        },
+        "words": [
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "فَصَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "لِّلِرَبِّكَ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          },
+          {
+            "ayah": 2,
+            "index": 2,
+            "expected": "وَنحَر",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "ayah_complete": true
+          }
+        ]
+      },
+      "expected": "forgiven: corrected word ends correct, no lasting red"
+    },
+    {
+      "id": "similar_verse_slip",
+      "label": "Similar-verse slip: expected Al-Falaq 113:1-3, recited An-Nas 114:1-3 (same WAV)",
+      "category": "hard_error",
+      "surah": 113,
+      "first": 1,
+      "last": 3,
+      "whisper": {
+        "counts": {
+          "correct": 3,
+          "missing": 5,
+          "extra": 0,
+          "substituted": 5,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "score": 23.1,
+        "similar_verse_slip": {
+          "confidence": 1.0,
+          "matched_words": 8,
+          "notice_ar": "يبدو أنك انتقلت إلى آية متشابهة: سورة الناس (الآيات 1–3) بدلاً من سورة الفلق (الآيات 1–3). قارن الكلمات المختلفة بين الآيتين أدناه:",
+          "expected": {
+            "surah": 113,
+            "surah_name_ar": "الفلق",
+            "start_ayah": 1,
+            "end_ayah": 3,
+            "label_ar": "سورة الفلق (الآيات 1–3)",
+            "text": "قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ مِن شَرِّ مَا خَلَقَ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
+            "words": [
+              {
+                "text": "قُلْ",
+                "differs": false
+              },
+              {
+                "text": "أَعُوذُ",
+                "differs": false
+              },
+              {
+                "text": "بِرَبِّ",
+                "differs": false
+              },
+              {
+                "text": "ٱلْفَلَقِ",
+                "differs": true
+              },
+              {
+                "text": "مِن",
+                "differs": true
+              },
+              {
+                "text": "شَرِّ",
+                "differs": true
+              },
+              {
+                "text": "مَا",
+                "differs": true
+              },
+              {
+                "text": "خَلَقَ",
+                "differs": true
+              },
+              {
+                "text": "وَمِن",
+                "differs": true
+              },
+              {
+                "text": "شَرِّ",
+                "differs": true
+              },
+              {
+                "text": "غَاسِقٍ",
+                "differs": true
+              },
+              {
+                "text": "إِذَا",
+                "differs": true
+              },
+              {
+                "text": "وَقَبَ",
+                "differs": true
+              }
+            ]
+          },
+          "matched": {
+            "surah": 114,
+            "surah_name_ar": "الناس",
+            "start_ayah": 1,
+            "end_ayah": 3,
+            "label_ar": "سورة الناس (الآيات 1–3)",
+            "text": "قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ مَلِكِ ٱلنَّاسِ إِلَٰهِ ٱلنَّاسِ",
+            "words": [
+              {
+                "text": "قُلْ",
+                "differs": false
+              },
+              {
+                "text": "أَعُوذُ",
+                "differs": false
+              },
+              {
+                "text": "بِرَبِّ",
+                "differs": false
+              },
+              {
+                "text": "ٱلنَّاسِ",
+                "differs": true
+              },
+              {
+                "text": "مَلِكِ",
+                "differs": true
+              },
+              {
+                "text": "ٱلنَّاسِ",
+                "differs": true
+              },
+              {
+                "text": "إِلَٰهِ",
+                "differs": true
+              },
+              {
+                "text": "ٱلنَّاسِ",
+                "differs": true
+              }
+            ]
+          }
+        },
+        "flagged": [
+          {
+            "status": "substituted",
+            "expected": "ٱلْفَلَقِ",
+            "actual": "النَّاسِ"
+          },
+          {
+            "status": "substituted",
+            "expected": "مِن",
+            "actual": "مَلِكِ"
+          },
+          {
+            "status": "missing",
+            "expected": "شَرِّ",
+            "actual": null
+          },
+          {
+            "status": "substituted",
+            "expected": "مَا",
+            "actual": "النَّاسِ"
+          },
+          {
+            "status": "substituted",
+            "expected": "خَلَقَ",
+            "actual": "إِلَهِ"
+          },
+          {
+            "status": "missing",
+            "expected": "وَمِن",
+            "actual": null
+          },
+          {
+            "status": "missing",
+            "expected": "شَرِّ",
+            "actual": null
+          },
+          {
+            "status": "missing",
+            "expected": "غَاسِقٍ",
+            "actual": null
+          },
+          {
+            "status": "substituted",
+            "expected": "إِذَا",
+            "actual": "النَّاسِ"
+          },
+          {
+            "status": "missing",
+            "expected": "وَقَبَ",
+            "actual": null
+          }
+        ]
+      },
+      "golden": {
+        "words": [
+          {
+            "ayah": 1,
+            "index": 0,
+            "expected": "قُل",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 1,
+            "index": 1,
+            "expected": "أَعُوذُ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 1,
+            "index": 2,
+            "expected": "بِرَبِّ",
+            "status": "correct",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 1,
+            "index": 3,
+            "expected": "لفَلَق",
+            "status": "current",
+            "reason": null,
+            "heard": "نَّاسء",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 2,
+            "index": 0,
+            "expected": "مِن",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 2,
+            "index": 1,
+            "expected": "شَرِّ",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 2,
+            "index": 2,
+            "expected": "مَا",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 2,
+            "index": 3,
+            "expected": "خَلَق",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 0,
+            "expected": "وَمِن",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 1,
+            "expected": "شَرِّ",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 2,
+            "expected": "غَاسِقِ",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 3,
+            "expected": "نءِذَا",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          },
+          {
+            "ayah": 3,
+            "index": 4,
+            "expected": "وَقَب",
+            "status": "pending",
+            "reason": null,
+            "heard": "",
+            "excluded": false,
+            "ayah_complete": false
+          }
+        ],
+        "summary": {
+          "words": 13,
+          "counts": {
+            "correct": 3,
+            "current": 1,
+            "pending": 9
+          },
+          "wrong": 0,
+          "harakat": 0,
+          "harakat_reasons": {},
+          "pending_or_current": 10,
+          "wrong_per_100_words": 0.0,
+          "harakat_per_100_words": 0.0,
+          "all_complete": false
+        }
+      },
+      "expected": "red errors and (Tasmee3) similar-verse slip notice matched to An-Nas"
+    }
+  ],
+  "track_d": [
+    {
+      "slug": "continuous_fatiha_husary_1_7",
+      "category": "continuous",
+      "label": "Continuous multi-ayah without pauses: Al-Fatiha 1:1-7 (Husary)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/continuous_fatiha_husary_1_7.wav",
+      "surah": 1,
+      "first": 1,
+      "last": 7,
+      "golden": {
+        "words": 29,
+        "counts": {
+          "correct": 29
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 1.146,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 29,
+        "counts": {
+          "correct": 25,
+          "missing": 4,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 4,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 13.79,
+        "diacritic_per_100_words": 0.0,
+        "score": 86.2,
+        "transcribed_text": "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمِ الدِّينِ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ إِهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+        "flagged": [
+          {
+            "status": "missing",
+            "expected": "بِسْمِ",
+            "actual": null,
+            "conf": null
+          },
+          {
+            "status": "missing",
+            "expected": "ٱللَّهِ",
+            "actual": null,
+            "conf": null
+          },
+          {
+            "status": "missing",
+            "expected": "ٱلرَّحْمَٰنِ",
+            "actual": null,
+            "conf": null
+          },
+          {
+            "status": "missing",
+            "expected": "ٱلرَّحِيمِ",
+            "actual": null,
+            "conf": null
+          }
+        ]
+      },
+      "whisper_seconds": 3.536
+    },
+    {
+      "slug": "continuous_nas_alafasy_1_6",
+      "category": "continuous",
+      "label": "Continuous multi-ayah without pauses: An-Nas 114:1-6 (Alafasy)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/continuous_nas_alafasy_1_6.wav",
+      "surah": 114,
+      "first": 1,
+      "last": 6,
+      "golden": {
+        "words": 20,
+        "counts": {
+          "correct": 20
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 1.211,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 20,
+        "counts": {
+          "correct": 19,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 1,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 1,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 5.0,
+        "diacritic_per_100_words": 0.0,
+        "score": 95.0,
+        "transcribed_text": "قُلْ أَعُوذُ بِرَبِّ النَّاسِ فَلِكِ النَّاسِ إِلَهِ النَّاسِ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ مِنَ الْجِنَّةِ وَالنَّاسِ",
+        "flagged": [
+          {
+            "status": "substituted",
+            "expected": "مَلِكِ",
+            "actual": "فَلِكِ",
+            "conf": 0.9932
+          }
+        ]
+      },
+      "whisper_seconds": 3.604
+    },
+    {
+      "slug": "fast135_fatiha_husary_1_7",
+      "category": "fast_pace",
+      "label": "Fast hadr pace (1.35x): Al-Fatiha 1:1-7 (Husary)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/fast135_fatiha_husary_1_7.wav",
+      "surah": 1,
+      "first": 1,
+      "last": 7,
+      "tempo": 1.35,
+      "golden": {
+        "words": 29,
+        "counts": {
+          "correct": 29
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 1.397,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 29,
+        "counts": {
+          "correct": 29,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 0,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 0.0,
+        "diacritic_per_100_words": 0.0,
+        "score": 100.0,
+        "transcribed_text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمِ الدِّينِ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ إِهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+        "flagged": []
+      },
+      "whisper_seconds": 4.11
+    },
+    {
+      "slug": "fast135_nas_alafasy_1_6",
+      "category": "fast_pace",
+      "label": "Fast hadr pace (1.35x): An-Nas 114:1-6 (Alafasy)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/fast135_nas_alafasy_1_6.wav",
+      "surah": 114,
+      "first": 1,
+      "last": 6,
+      "tempo": 1.35,
+      "golden": {
+        "words": 20,
+        "counts": {
+          "correct": 20
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 1.046,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 20,
+        "counts": {
+          "correct": 20,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 0,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 0.0,
+        "diacritic_per_100_words": 0.0,
+        "score": 100.0,
+        "transcribed_text": "قُلْ أَعُوذُ بِرَبِّ النَّاسِ مَلِكِ النَّاسِ إِلَهِ النَّاسِ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ مِنَ الْجِنَّةِ وَالنَّاسِ",
+        "flagged": []
+      },
+      "whisper_seconds": 4.132
+    },
+    {
+      "slug": "midpause_fatiha_husary_1_7",
+      "category": "mid_ayah_pause",
+      "label": "Mid-ayah 1.2 s pause: Al-Fatiha 1:1-7 (Husary)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/midpause_fatiha_husary_1_7.wav",
+      "surah": 1,
+      "first": 1,
+      "last": 7,
+      "pause_seconds": 1.2,
+      "pause_ayah": 4,
+      "golden": {
+        "words": 29,
+        "counts": {
+          "correct": 29
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 1.292,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 29,
+        "counts": {
+          "correct": 24,
+          "missing": 4,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 1,
+          "diacritic_possible": 1,
+          "hinted": 0
+        },
+        "red": 4,
+        "uncertain": 1,
+        "diacritic_possible": 1,
+        "red_per_100_words": 13.79,
+        "diacritic_per_100_words": 3.45,
+        "score": 85.0,
+        "transcribed_text": "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمٍ الم إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ إِهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+        "flagged": [
+          {
+            "status": "missing",
+            "expected": "بِسْمِ",
+            "actual": null,
+            "conf": null
+          },
+          {
+            "status": "missing",
+            "expected": "ٱللَّهِ",
+            "actual": null,
+            "conf": null
+          },
+          {
+            "status": "missing",
+            "expected": "ٱلرَّحْمَٰنِ",
+            "actual": null,
+            "conf": null
+          },
+          {
+            "status": "missing",
+            "expected": "ٱلرَّحِيمِ",
+            "actual": null,
+            "conf": null
+          },
+          {
+            "status": "diacritic_possible",
+            "expected": "يَوْمِ",
+            "actual": "يَوْمٍ",
+            "conf": 0.9934
+          },
+          {
+            "status": "uncertain",
+            "expected": "ٱلدِّينِ",
+            "actual": "الم",
+            "conf": 0.3163
+          }
+        ]
+      },
+      "whisper_seconds": 4.111
+    },
+    {
+      "slug": "midpause_kawthar_husary_1_3",
+      "category": "mid_ayah_pause",
+      "label": "Mid-ayah 1.2 s pause: Al-Kawthar 108:1-3 (Husary)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/midpause_kawthar_husary_1_3.wav",
+      "surah": 108,
+      "first": 1,
+      "last": 3,
+      "pause_seconds": 1.2,
+      "pause_ayah": 1,
+      "golden": {
+        "words": 10,
+        "counts": {
+          "correct": 10
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 0.532,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 10,
+        "counts": {
+          "correct": 6,
+          "missing": 0,
+          "extra": 2,
+          "substituted": 4,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 6,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 60.0,
+        "diacritic_per_100_words": 0.0,
+        "score": 50.0,
+        "transcribed_text": "إِنَّا أَعْطَى وَلَطَّيْنَاكَ الْكَوْثَ رَفَصًا لِلِرَبِّ رَبِّكَ وَانْحَرْ إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ",
+        "flagged": [
+          {
+            "status": "extra",
+            "expected": null,
+            "actual": "أَعْطَى",
+            "conf": 0.9834
+          },
+          {
+            "status": "substituted",
+            "expected": "أَعْطَيْنَٰكَ",
+            "actual": "وَلَطَّيْنَاكَ",
+            "conf": 0.8089
+          },
+          {
+            "status": "substituted",
+            "expected": "ٱلْكَوْثَرَ",
+            "actual": "الْكَوْثَ",
+            "conf": 0.9999
+          },
+          {
+            "status": "substituted",
+            "expected": "فَصَلِّ",
+            "actual": "رَفَصًا",
+            "conf": 0.7892
+          },
+          {
+            "status": "extra",
+            "expected": null,
+            "actual": "لِلِرَبِّ",
+            "conf": 0.9345
+          },
+          {
+            "status": "substituted",
+            "expected": "لِرَبِّكَ",
+            "actual": "رَبِّكَ",
+            "conf": 0.9939
+          }
+        ]
+      },
+      "whisper_seconds": 2.851
+    },
+    {
+      "slug": "noise_white_20db_fatiha_husary_1_7",
+      "category": "background_noise",
+      "label": "Background white noise 20 dB SNR: Al-Fatiha 1:1-7 (Husary)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/noise_white_20db_fatiha_husary_1_7.wav",
+      "surah": 1,
+      "first": 1,
+      "last": 7,
+      "snr_db": 20.0,
+      "noise_color": "white",
+      "golden": {
+        "words": 29,
+        "counts": {
+          "correct": 29
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 1.31,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 29,
+        "counts": {
+          "correct": 29,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 0,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 0.0,
+        "diacritic_per_100_words": 0.0,
+        "score": 100.0,
+        "transcribed_text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ الرَّحْمَنِ الرَّحِيمِ مَالِكِ يَوْمِ الدِّينِ إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ",
+        "flagged": []
+      },
+      "whisper_seconds": 6.231
+    },
+    {
+      "slug": "noise_pink_15db_nas_alafasy_1_6",
+      "category": "background_noise",
+      "label": "Background pink noise 15 dB SNR: An-Nas 114:1-6 (Alafasy)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/noise_pink_15db_nas_alafasy_1_6.wav",
+      "surah": 114,
+      "first": 1,
+      "last": 6,
+      "snr_db": 15.0,
+      "noise_color": "pink",
+      "golden": {
+        "words": 20,
+        "counts": {
+          "correct": 19,
+          "wrong": 1
+        },
+        "wrong": 1,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 5.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 1.216,
+      "golden_flagged": [
+        {
+          "ayah": 4,
+          "index": 0,
+          "expected": "مِن",
+          "status": "wrong",
+          "reason": null,
+          "heard": "ن",
+          "excluded": false,
+          "ayah_complete": true
+        }
+      ],
+      "whisper": {
+        "words": 20,
+        "counts": {
+          "correct": 20,
+          "missing": 0,
+          "extra": 1,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 1,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 5.0,
+        "diacritic_per_100_words": 0.0,
+        "score": 97.5,
+        "transcribed_text": "قُلْ أَعُوذُ بِرَبِّ النَّاسِ مَلِكِ النَّاسِ إِلَهِ النَّاسِ مِنْ شَرِّ الْوَسْوَاسِ الْخَنَّاسِ الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ مِنَ الْجِنَّةِ وَالنَّاسِ وَالْمُؤْمِنِينَ",
+        "flagged": [
+          {
+            "status": "extra",
+            "expected": null,
+            "actual": "وَالْمُؤْمِنِينَ",
+            "conf": 0.8657
+          }
+        ]
+      },
+      "whisper_seconds": 7.535
+    },
+    {
+      "slug": "noise_white_10db_ikhlas_alafasy_1_4",
+      "category": "background_noise",
+      "label": "Background white noise 10 dB SNR: Al-Ikhlas 112:1-4 (Alafasy)",
+      "wav": "/home/mohamed/tasmee3-quran/tmp_eval/golden_eval/wav/noise_white_10db_ikhlas_alafasy_1_4.wav",
+      "surah": 112,
+      "first": 1,
+      "last": 4,
+      "snr_db": 10.0,
+      "noise_color": "white",
+      "golden": {
+        "words": 15,
+        "counts": {
+          "correct": 15
+        },
+        "wrong": 0,
+        "harakat": 0,
+        "harakat_reasons": {},
+        "pending_or_current": 0,
+        "wrong_per_100_words": 0.0,
+        "harakat_per_100_words": 0.0,
+        "all_complete": true
+      },
+      "golden_seconds": 0.569,
+      "golden_flagged": [],
+      "whisper": {
+        "words": 15,
+        "counts": {
+          "correct": 15,
+          "missing": 0,
+          "extra": 0,
+          "substituted": 0,
+          "uncertain": 0,
+          "diacritic_possible": 0,
+          "hinted": 0
+        },
+        "red": 0,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "red_per_100_words": 0.0,
+        "diacritic_per_100_words": 0.0,
+        "score": 100.0,
+        "transcribed_text": "قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
+        "flagged": []
+      },
+      "whisper_seconds": 2.345
+    }
+  ],
+  "live_latency": {
+    "golden": {
+      "chunks_measured": 590,
+      "chunk_ms_mean": 2.72,
+      "chunk_ms_p50": 0.14,
+      "chunk_ms_p95": 17.81,
+      "chunk_ms_max": 38.12,
+      "total_audio_seconds": 58.1,
+      "total_compute_seconds": 1.603,
+      "rtf": 0.0276,
+      "continuous_fatiha": {
+        "done": true,
+        "words": 29,
+        "last_mark_after_speech_end_s": 0.05,
+        "done_after_speech_end_s": 0.05,
+        "flagged": []
+      },
+      "ayah_lags": [
+        {
+          "ayah": 1,
+          "speech_seconds": 4.52,
+          "all_words_marked": true,
+          "mark_time_after_speech_end_s": -0.22,
+          "done_after_speech_end_s": -0.22,
+          "word_count": 4,
+          "flagged": []
+        },
+        {
+          "ayah": 2,
+          "speech_seconds": 4.84,
+          "all_words_marked": true,
+          "mark_time_after_speech_end_s": 0.56,
+          "done_after_speech_end_s": 0.56,
+          "word_count": 4,
+          "flagged": []
+        },
+        {
+          "ayah": 3,
+          "speech_seconds": 3.6,
+          "all_words_marked": true,
+          "mark_time_after_speech_end_s": 0.5,
+          "done_after_speech_end_s": 0.5,
+          "word_count": 2,
+          "flagged": []
+        },
+        {
+          "ayah": 4,
+          "speech_seconds": 3.86,
+          "all_words_marked": true,
+          "mark_time_after_speech_end_s": -0.86,
+          "done_after_speech_end_s": -0.86,
+          "word_count": 3,
+          "flagged": []
+        },
+        {
+          "ayah": 5,
+          "speech_seconds": 5.7,
+          "all_words_marked": true,
+          "mark_time_after_speech_end_s": 0.9,
+          "done_after_speech_end_s": 0.9,
+          "word_count": 4,
+          "flagged": []
+        },
+        {
+          "ayah": 6,
+          "speech_seconds": 4.39,
+          "all_words_marked": true,
+          "mark_time_after_speech_end_s": 0.71,
+          "done_after_speech_end_s": 0.71,
+          "word_count": 3,
+          "flagged": []
+        },
+        {
+          "ayah": 7,
+          "speech_seconds": 13.69,
+          "all_words_marked": true,
+          "mark_time_after_speech_end_s": 0.61,
+          "done_after_speech_end_s": 0.61,
+          "word_count": 9,
+          "flagged": []
+        }
+      ]
+    },
+    "whisper": {
+      "returncode": 0,
+      "chunks": [
+        {
+          "audio_s": 5.12,
+          "latency_ms": 1699.5,
+          "rtf": 0.33
+        },
+        {
+          "audio_s": 6.27,
+          "latency_ms": 1484.3,
+          "rtf": 0.24
+        },
+        {
+          "audio_s": 4.62,
+          "latency_ms": 1363.8,
+          "rtf": 0.29
+        },
+        {
+          "audio_s": 2.49,
+          "latency_ms": 1110.2,
+          "rtf": 0.45
+        },
+        {
+          "audio_s": 2.49,
+          "latency_ms": 934.4,
+          "rtf": 0.38
+        },
+        {
+          "audio_s": 6.84,
+          "latency_ms": 1036.1,
+          "rtf": 0.15
+        },
+        {
+          "audio_s": 5.36,
+          "latency_ms": 1109.3,
+          "rtf": 0.21
+        },
+        {
+          "audio_s": 14.94,
+          "latency_ms": 1376.1,
+          "rtf": 0.09
+        }
+      ],
+      "summary": {
+        "min_ms": 934.4,
+        "mean_ms": 1264.2,
+        "max_ms": 1699.5,
+        "mean_audio_chunk_s": 6.02
+      },
+      "tail": "  Chunk 4 (wrong words at 1:5)         audio=2.49s  latency=1110.2 ms  RTF=0.45x\n  Chunk 5 (repeat wrong word)          audio=2.49s  latency= 934.4 ms  RTF=0.38x\n  Chunk (1:5)                          audio=6.84s  latency=1036.1 ms  RTF=0.15x\n  Chunk (1:6)                          audio=5.36s  latency=1109.3 ms  RTF=0.21x\n  Chunk (1:7)                          audio=14.94s  latency=1376.1 ms  RTF=0.09x\n  Summary: min=934.4 ms, mean=1264.2 ms, max=1699.5 ms (mean audio chunk=6.02s)"
+    }
+  },
+  "resources": {
+    "golden": {
+      "returncode": 0,
+      "worker": {
+        "engine": "golden",
+        "load_s": 0.015,
+        "run_s": 16.531,
+        "per_file_s": [
+          1.842,
+          1.724,
+          2.39,
+          1.934,
+          1.584,
+          0.854,
+          0.728,
+          1.49,
+          1.209,
+          0.466,
+          1.055,
+          1.24
+        ]
+      },
+      "peak_rss_mb": 92.0,
+      "user_cpu_s": 17.87,
+      "sys_cpu_s": 0.13,
+      "wall_raw": "0:16.95"
+    },
+    "whisper": {
+      "returncode": 0,
+      "worker": {
+        "engine": "whisper",
+        "load_s": 0.245,
+        "run_s": 69.634,
+        "per_file_s": [
+          6.43,
+          3.768,
+          11.201,
+          8.283,
+          12.986,
+          3.479,
+          2.875,
+          4.98,
+          3.446,
+          1.989,
+          4.143,
+          5.809
+        ]
+      },
+      "peak_rss_mb": 263.1,
+      "user_cpu_s": 398.67,
+      "sys_cpu_s": 1.52,
+      "wall_raw": "1:10.02"
+    }
+  },
+  "sound_substitution_probe": {
+    "word": "Al-Fatiha 1:7",
+    "total_substitutions": 891,
+    "target_flagged": 734,
+    "forgiven": 157,
+    "forgiven_percent": 17.6,
+    "forgiven_near_twin_pairs": [
+      "ص->س",
+      "ط->ت",
+      "ذ->ز",
+      "ذ->ظ",
+      "ت->ث",
+      "ت->ط",
+      "ت->ه",
+      "ه->ت",
+      "ه->ح",
+      "غ->خ",
+      "ض->د",
+      "ض->ظ",
+      "ه->ت",
+      "ه->ح",
+      "ض->د",
+      "ض->ظ"
+    ],
+    "most_common_forgiven_pairs": [
+      "ل->ع:3",
+      "ن->ء:3",
+      "ع->ء:3",
+      "ل->ر:2",
+      "ل->ض:2",
+      "ل->م:2",
+      "ل->و:2",
+      "ن->ي:2",
+      "ن->ع:2",
+      "ع->ل:2",
+      "ي->ل:2",
+      "ي->ه:2",
+      "ه->ت:2",
+      "ه->ح:2",
+      "م->ه:2"
+    ]
+  },
+  "size": {
+    "apk_path": "/home/mohamed/tasmee3-quran/mobile/builds/Tasmee3-Android.apk",
+    "apk_size_bytes": 135199541,
+    "apk_components": {
+      "dex_manifest_other": {
+        "uncompressed": 4394206,
+        "compressed": 2960169
+      },
+      "libcxx_shared": {
+        "uncompressed": 18579096,
+        "compressed": 18579096
+      },
+      "whisper_native_so": {
+        "uncompressed": 25492568,
+        "compressed": 25492568
+      },
+      "other_web_assets": {
+        "uncompressed": 696107,
+        "compressed": 265966
+      },
+      "whisper_model": {
+        "uncompressed": 81768585,
+        "compressed": 74764368
+      },
+      "pyodide": {
+        "uncompressed": 19913841,
+        "compressed": 13012831
+      }
+    },
+    "golden_components": {
+      "model_tsm": {
+        "uncompressed": 24594952,
+        "zlib": 20093014,
+        "path": "/tmp/opencode/golden-tasmee/Sources/TasmeeEngine/Model/tasmee/model.tsm"
+      },
+      "word_spans_json": {
+        "uncompressed": 1754195,
+        "zlib": 374613,
+        "path": "/tmp/opencode/golden-tasmee/Sources/TasmeeEngine/Resources/tasmee/word_spans.json"
+      },
+      "tokens_txt": {
+        "uncompressed": 284,
+        "zlib": 215,
+        "path": "/tmp/opencode/golden-tasmee/Sources/TasmeeEngine/Resources/tasmee/tokens.txt"
+      },
+      "libtasmee_arm64_stripped_so": {
+        "uncompressed": 166696,
+        "zlib": 101132,
+        "path": "/tmp/opencode/golden-android-arm64/libtasmee.so"
+      }
+    }
+  }
+}
