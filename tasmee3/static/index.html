@@ -1028,7 +1028,13 @@
 
   <div id="sheikh-player-bar" class="sheikh-player-bar hidden" role="region" aria-label="مشغل التلاوة">
     <div class="sheikh-player-info">
-      <strong id="sheikh-player-title">الاستماع للشيخ</strong>
+      <div class="sheikh-player-title-row">
+        <strong id="sheikh-player-title">الاستماع للشيخ</strong>
+        <button id="btn-sheikh-reciter-picker" class="sheikh-reciter-trigger" type="button" aria-haspopup="dialog" aria-controls="reciter-picker-sheet">
+          <span id="sheikh-reciter-label">مشاري راشد العفاسي</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+      </div>
       <span id="sheikh-player-status" class="sheikh-player-sub"></span>
     </div>
     <div class="sheikh-player-controls">
@@ -1047,6 +1053,19 @@
         <option value="1.25">1.25×</option>
       </select>
       <button id="btn-sheikh-stop" class="icon-btn-xs" type="button" aria-label="إيقاف">✕</button>
+    </div>
+  </div>
+
+  <div id="reciter-picker-sheet" class="quran-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reciter-picker-title">
+    <div class="quran-sheet reciter-sheet">
+      <div class="quran-sheet-head">
+        <h3 id="reciter-picker-title" class="quran-sheet-title">التلاوات — اختر القارئ</h3>
+        <button id="btn-close-reciter-sheet" class="icon-btn-xs" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="reciter-search-wrap">
+        <input id="reciter-search-input" type="search" class="reciter-search-input" placeholder="ابحث باسم القارئ..." autocomplete="off" />
+      </div>
+      <div id="reciter-picker-list" class="reciter-picker-list" role="listbox" aria-label="قائمة القراء"></div>
     </div>
   </div>
 

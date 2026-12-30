@@ -1242,6 +1242,13 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="التاريخ غير صالح (YYYY-MM-DD).") from exc
 
+    @app.get("/api/reciters")
+    def get_reciters():
+        """Return verified EveryAyah per-ayah reciters for the reciter picker."""
+        from tasmee3.reciter import list_reciters
+
+        return {"reciters": list_reciters()}
+
     @app.get("/api/listen")
     def listen_ayah(
         surah: int = Query(..., ge=1, le=114),

@@ -200,9 +200,11 @@ class LocalStorage:
                 raise ValueError("alert_sensitivity must be 'calm', 'normal', or 'strict'.")
             cleaned["alert_sensitivity"] = sens
         if "reciter" in updates:
+            from tasmee3.reciter import RECITERS
+
             rec = str(updates["reciter"]).strip().lower()
-            if rec not in ("alafasy", "husary"):
-                raise ValueError("reciter must be 'alafasy' or 'husary'.")
+            if rec not in RECITERS:
+                raise ValueError(f"Unsupported reciter: {rec}")
             cleaned["reciter"] = rec
         if "mic_gain" in updates:
             try:

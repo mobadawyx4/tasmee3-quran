@@ -372,6 +372,12 @@
     sheikhPlayerBar: $("sheikh-player-bar"),
     sheikhPlayerTitle: $("sheikh-player-title"),
     sheikhPlayerStatus: $("sheikh-player-status"),
+    btnSheikhReciterPicker: $("btn-sheikh-reciter-picker"),
+    sheikhReciterLabel: $("sheikh-reciter-label"),
+    reciterPickerSheet: $("reciter-picker-sheet"),
+    btnCloseReciterSheet: $("btn-close-reciter-sheet"),
+    reciterSearchInput: $("reciter-search-input"),
+    reciterPickerList: $("reciter-picker-list"),
     btnSheikhPlayPause: $("btn-sheikh-play-pause"),
     btnSheikhContinuous: $("btn-sheikh-continuous"),
     sheikhRepeatSelect: $("sheikh-repeat-select"),
@@ -4505,9 +4511,140 @@
     active: false,
   };
 
+  let recitersCatalog = [
+    { id: "alafasy", name_ar: "مشاري راشد العفاسي", style_ar: "مرتل" },
+    { id: "husary", name_ar: "محمود خليل الحصري", style_ar: "مرتل" },
+  ];
+  const previewAudio = new Audio();
+  let playerAutoHideTimer = null;
+
   function reciterNameAr(id) {
-    return id === "husary" ? "محمود خليل الحصري" : "مشاري راشد العفاسي";
+    const found = recitersCatalog.find((r) => r.id === id);
+    return found ? found.name_ar : "مشاري راشد العفاسي";
   }
+
+  function bumpPlayerVisibility() {
+    if (!els.sheikhPlayerBar || !sheikhState.active) return;
+    els.sheikhPlayerBar.classList.remove("is-autohidden");
+    if (playerAutoHideTimer) clearTimeout(playerAutoHideTimer);
+    playerAutoHideTimer = setTimeout(() => {
+      if (sheikhState.active && !sheikhAudio.paused && els.sheikhPlayerBar) {
+        els.sheikhPlayerBar.classList.add("is-autohidden");
+      }
+    }, 6500);
+  }
+
+  async function loadRecitersCatalog() {
+    try {
+      const res = await fetch("/api/reciters");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.reciters) && data.reciters.length) {
+          recitersCatalog = data.reciters;
+          if (els.settingReciter) {
+            const cur = state.settings.reciter || "alafasy";
+            els.settingReciter.innerHTML = recitersCatalog
+              .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name_ar)}</option>`)
+              .join("");
+            els.settingReciter.value = cur;
+          }
+          if (els.sheikhReciterLabel) {
+            els.sheikhReciterLabel.textContent = reciterNameAr(state.settings.reciter);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  function renderReciterPickerList(query = "") {
+    if (!els.reciterPickerList) return;
+    const q = String(query || "").trim();
+    const cur = state.settings.reciter || "alafasy";
+    const items = q
+      ? recitersCatalog.filter((r) => r.name_ar.includes(q) || r.id.includes(q.toLowerCase()))
+      : recitersCatalog;
+    els.reciterPickerList.innerHTML = items
+      .map(
+        (r) => `
+      <div class="reciter-row ${r.id === cur ? "is-active" : ""}" data-reciter-id="${escapeHtml(r.id)}" role="option" aria-selected="${r.id === cur ? "true" : "false"}">
+        <div class="reciter-row-main">
+          <span class="reciter-row-name">${escapeHtml(r.name_ar)}</span>
+          <span class="reciter-row-style">${escapeHtml(r.style_ar || "مرتل")}</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm btn-preview-reciter" data-reciter-id="${escapeHtml(r.id)}" aria-label="معاينة ${escapeHtml(r.name_ar)}">▶ معاينة</button>
+      </div>`
+      )
+      .join("");
+  }
+
+  function openReciterPicker() {
+    if (!els.reciterPickerSheet) return;
+    if (els.reciterSearchInput) els.reciterSearchInput.value = "";
+    renderReciterPickerList("");
+    els.reciterPickerSheet.classList.remove("hidden");
+  }
+
+  function closeReciterPicker() {
+    previewAudio.pause();
+    if (els.reciterPickerSheet) els.reciterPickerSheet.classList.add("hidden");
+  }
+
+  if (els.btnSheikhReciterPicker) {
+    els.btnSheikhReciterPicker.addEventListener("click", () => openReciterPicker());
+  }
+  if (els.btnCloseReciterSheet) {
+    els.btnCloseReciterSheet.addEventListener("click", () => closeReciterPicker());
+  }
+  if (els.reciterPickerSheet) {
+    els.reciterPickerSheet.addEventListener("click", (ev) => {
+      if (ev.target === els.reciterPickerSheet) closeReciterPicker();
+    });
+  }
+  if (els.reciterSearchInput) {
+    els.reciterSearchInput.addEventListener("input", () => {
+      renderReciterPickerList(els.reciterSearchInput.value);
+    });
+  }
+  if (els.reciterPickerList) {
+    els.reciterPickerList.addEventListener("click", async (ev) => {
+      const previewBtn = ev.target && ev.target.closest && ev.target.closest(".btn-preview-reciter");
+      if (previewBtn) {
+        ev.stopPropagation();
+        const rid = previewBtn.dataset.reciterId;
+        try {
+          previewAudio.pause();
+          previewAudio.src = `/api/listen?surah=1&ayah=1&reciter=${encodeURIComponent(rid)}`;
+          await previewAudio.play();
+        } catch (_) {}
+        return;
+      }
+      const row = ev.target && ev.target.closest && ev.target.closest(".reciter-row");
+      if (!row) return;
+      const rid = row.dataset.reciterId;
+      if (!rid) return;
+      state.settings.reciter = rid;
+      if (els.sheikhReciterLabel) els.sheikhReciterLabel.textContent = reciterNameAr(rid);
+      if (els.settingReciter) els.settingReciter.value = rid;
+      closeReciterPicker();
+      try {
+        await fetch("/api/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reciter: rid }),
+        });
+      } catch (_) {}
+      if (sheikhState.active) {
+        playSheikhAyah(sheikhState.surah, sheikhState.ayah, { continuous: sheikhState.continuous });
+      }
+    });
+  }
+
+  document.addEventListener("click", () => {
+    if (sheikhState.active && els.sheikhPlayerBar && els.sheikhPlayerBar.classList.contains("is-autohidden")) {
+      bumpPlayerVisibility();
+    }
+  });
+  loadRecitersCatalog();
 
   function highlightPlayingAyah(surah, ayah) {
     document.querySelectorAll(".quran-ayah.is-playing").forEach((el) => el.classList.remove("is-playing"));
@@ -4576,6 +4713,8 @@
     const sObj = (state.surahs || []).find((x) => Number(x.number) === sheikhState.surah);
     const sName = sObj ? sObj.name_ar : `سورة ${sheikhState.surah}`;
     if (els.sheikhPlayerBar) els.sheikhPlayerBar.classList.remove("hidden");
+    if (els.sheikhReciterLabel) els.sheikhReciterLabel.textContent = reciterNameAr(rec);
+    bumpPlayerVisibility();
     if (els.sheikhPlayerTitle) {
       els.sheikhPlayerTitle.textContent = `${sName} — آية ${toArabicDigits(sheikhState.ayah)}`;
     }

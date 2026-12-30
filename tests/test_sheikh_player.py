@@ -46,3 +46,14 @@ def test_storage_persists_reciter_setting(tmp_path: Path):
     assert store.get_settings()["reciter"] == "alafasy"
     updated = store.update_settings({"reciter": "husary"})
     assert updated["reciter"] == "husary"
+
+
+def test_reciters_catalog_has_all_verified_sheikhs():
+    from tasmee3.reciter import RECITERS, list_reciters
+
+    items = list_reciters()
+    assert len(items) >= 16
+    ids = {r["id"] for r in items}
+    for required in ("alafasy", "husary", "minshawy", "abdulbasit", "ghamdi", "shuraim", "muaiqly", "juhani"):
+        assert required in ids
+        assert required in RECITERS
