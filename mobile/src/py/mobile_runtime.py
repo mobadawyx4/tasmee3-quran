@@ -51,8 +51,52 @@ def _log(msg: str) -> None:
         pass
 
 
+def _install_ssl_stub_if_missing() -> None:
+    """Install a minimal ssl stub when running in Pyodide without the unvendored ssl wheel.
+
+    Pyodide 0.28.3 unvendored stdlib `ssl` (and we omit the ssl/libopenssl wheels to
+    keep the offline APK small). `anyio` 4.9.0 eagerly imports `anyio._core._sockets`
+    -> `import ssl` on `import anyio.to_thread`. On desktop/environments with real
+    `ssl`, this is a no-op so real `ssl` is preserved.
+    """
+    try:
+        import ssl  # noqa: F401
+        return
+    except ModuleNotFoundError:
+        pass
+
+    import types
+
+    stub = types.ModuleType("ssl")
+    stub.__doc__ = "Minimal ssl stub for Pyodide (unvendored ssl)."
+
+    class _SSLError(OSError):
+        pass
+
+    class _SSLStubObject:
+        pass
+
+    class _Purpose:
+        SERVER_AUTH = "SERVER_AUTH"
+        CLIENT_AUTH = "CLIENT_AUTH"
+
+    stub.SSLError = _SSLError  # type: ignore[attr-defined]
+    stub.SSLEOFError = _SSLError  # type: ignore[attr-defined]
+    stub.SSLWantReadError = _SSLError  # type: ignore[attr-defined]
+    stub.SSLWantWriteError = _SSLError  # type: ignore[attr-defined]
+    stub.SSLSyscallError = _SSLError  # type: ignore[attr-defined]
+    stub.SSLContext = _SSLStubObject  # type: ignore[attr-defined]
+    stub.SSLObject = _SSLStubObject  # type: ignore[attr-defined]
+    stub.MemoryBIO = _SSLStubObject  # type: ignore[attr-defined]
+    stub.Purpose = _Purpose  # type: ignore[attr-defined]
+    stub.create_default_context = lambda *a, **kw: _SSLStubObject()  # type: ignore[attr-defined]
+    sys.modules["ssl"] = stub
+
+
 def _install_stubs() -> None:
     """Patch anyio.to_thread.run_sync to run inline/awaitable inside Pyodide."""
+    _install_ssl_stub_if_missing()
+
     if "tasmee3.api.app" in sys.modules:
         return
 
