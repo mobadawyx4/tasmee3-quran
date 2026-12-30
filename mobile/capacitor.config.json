@@ -1,0 +1,39 @@
+{
+  "appId": "com.tasmee3.app",
+  "appName": "Same3 (سمع)",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "hostname": "localhost",
+    "allowNavigation": [
+      "everyayah.com",
+      "*.everyayah.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "launchAutoHide": false,
+      "backgroundColor": "#fbf8f3",
+      "androidScaleType": "CENTER_CROP",
+      "androidSplashResourceName": "splash",
+      "showSpinner": false,
+      "iosSpinnerStyle": "small",
+      "spinnerColor": "#6b4423"
+    },
+    "NativeAudio": {
+      "hls": false
+    }
+  }
+}

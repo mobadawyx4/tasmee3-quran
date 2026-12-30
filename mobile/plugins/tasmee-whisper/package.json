@@ -1,0 +1,37 @@
+{
+  "name": "tasmee-whisper",
+  "version": "0.1.0",
+  "description": "On-device whisper.cpp decoder for Same3 (سمع) / Tasmee3 — raw token stream for the Quran recitation engine",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist/",
+    "ios/Sources/",
+    "android/src/",
+    "android/build.gradle",
+    "android/consumer-rules.pro",
+    "Package.swift"
+  ],
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=9.0.0"
+  },
+  "license": "MIT",
+  "keywords": [
+    "capacitor",
+    "whisper",
+    "asr",
+    "speech-to-text",
+    "ios",
+    "android",
+    "on-device",
+    "offline"
+  ]
+}
