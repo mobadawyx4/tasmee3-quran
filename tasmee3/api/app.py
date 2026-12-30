@@ -22,7 +22,12 @@ from tasmee3 import __version__
 from tasmee3.adhkar import AdhkarCorpus, get_adhkar_corpus
 from tasmee3.asr import QuranTranscriber
 from tasmee3.audio import AudioProcessingError, is_ffmpeg_available, load_audio_bytes_float32
-from tasmee3.config import PACKAGE_DIR, get_recitation_cache_dir, get_saved_recordings_dir
+from tasmee3.config import (
+    AUDIO_SAMPLE_RATE,
+    PACKAGE_DIR,
+    get_recitation_cache_dir,
+    get_saved_recordings_dir,
+)
 from tasmee3.engine.compare import compare_recitation
 from tasmee3.engine.live import LiveSessionManager
 from tasmee3.engine.normalize import tokenize_reference_ayat
@@ -692,6 +697,7 @@ def create_app(
         live_session_id: str,
         audio: UploadFile = File(...),
         overlap_seconds: float = Form(0.0),
+        ends_mid_speech: bool = Form(False),
     ) -> dict[str, Any]:
         sess = live_manager.get(live_session_id)
         if sess is None:
@@ -725,14 +731,29 @@ def create_app(
         safe_overlap = max(0.0, min(2.0, float(overlap_seconds)))
         sess.append_audio_samples(audio_samples, overlap_seconds=safe_overlap)
 
+        # If the previous chunk was force-cut mid-speech, transcribe a continuous suffix
+        # of the in-memory audio instead of the isolated chunk so long-madd words (e.g.
+        # الضَّالِّينَ) have enough preceding context and are not truncated/hallucinated.
+        is_recovery = bool(sess.awaiting_recovery)
+        recognition_audio = audio_samples
+        if is_recovery:
+            recent_audio = sess.get_recent_audio(12.0)
+            if recent_audio is not None and len(recent_audio) > 0:
+                recognition_audio = recent_audio
+
         # Strictly blind transcription on worker thread (never blocks event loop or recording!)
-        transcription = await anyio.to_thread.run_sync(asr.transcribe_array, audio_samples)
+        transcription = await anyio.to_thread.run_sync(asr.transcribe_array, recognition_audio)
         latency_ms = (time.perf_counter() - t0) * 1000.0
+        new_audio_seconds = max(
+            0.0, len(audio_samples) / float(AUDIO_SAMPLE_RATE) - safe_overlap
+        )
 
         outcome = sess.process_chunk_words(
             list(transcription.words),
-            duration_seconds=max(0.0, transcription.duration_seconds - safe_overlap),
+            duration_seconds=new_audio_seconds,
             latency_ms=latency_ms,
+            ends_mid_speech=ends_mid_speech,
+            is_recovery=is_recovery,
         )
         return {
             "live_session_id": live_session_id,
@@ -800,6 +821,7 @@ def create_app(
         finally:
             sess.clear_audio_buffer()
 
+        final_alerts = sess.collect_final_missing_alerts()
         report = sess.finalize_report()
         report_dict = report.to_dict()
         err_cnt = (
@@ -821,6 +843,7 @@ def create_app(
         )
         payload: dict[str, Any] = {
             "report": report_dict,
+            "alerts": final_alerts,
             "surah_name_ar": sess.surah_name_ar,
             "transcription": {
                 "raw_text": report.transcribed_text,

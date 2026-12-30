@@ -20,7 +20,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 import numpy as np
@@ -63,6 +63,7 @@ class LiveWordSlot:
     alert_played: bool = False
     skipped_by_user: bool = False
     hinted: bool = False
+    self_corrected: bool = False
 
     def to_live_dict(self, is_pointer: bool) -> dict[str, Any]:
         revealed = self.status != "hidden"
@@ -84,6 +85,7 @@ class LiveWordSlot:
             "red_underline": self.status in ("error", "missing"),
             "skipped_by_user": self.skipped_by_user,
             "hinted": self.hinted,
+            "self_corrected": self.self_corrected,
         }
 
 
@@ -114,6 +116,7 @@ class LiveChunkOutcome:
     last_spoken_word: Optional[str] = None
     last_confirmed_index: Optional[int] = None
     mode: str = "normal"
+    alerts: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -124,6 +127,8 @@ class LiveChunkOutcome:
             "completed": self.completed,
             "should_alert": self.should_alert,
             "alert_reason": self.alert_reason,
+            "alert_count": len(self.alerts),
+            "alerts": self.alerts,
             "can_skip": self.can_skip,
             "can_hint": self.can_hint,
             "words": self.words,
@@ -176,7 +181,7 @@ class LiveRecitationSession:
         ]
         self.pointer: int = 0
         self.extra_words: list[ExtraWordRecord] = []
-        self._extra_alert_positions: set[int] = set()
+        self._extra_alert_keys: set[str] = set()
 
         self.stripped_istiadha: bool = False
         self.leading_basmala: str = (
@@ -206,6 +211,10 @@ class LiveRecitationSession:
         self.updated_at = self.created_at
         self.finished: bool = False
         self.reconciled_with_full_audio: bool = False
+        # True when the previous chunk ended mid-speech, meaning a trailing token may have
+        # been cut in the middle of a long madd/word. The next chunk is then transcribed from
+        # a continuous suffix of the full RAM buffer to restore enough ASR context.
+        self.awaiting_recovery: bool = False
         self.lock = threading.Lock()
 
     MAX_FULL_AUDIO_SAMPLES = 5 * 60 * AUDIO_SAMPLE_RATE  # 5-minute RAM cap
@@ -235,9 +244,37 @@ class LiveRecitationSession:
             self.full_audio_parts.clear()
             return full
 
+    def get_recent_audio(self, max_seconds: float = 12.0) -> Optional[np.ndarray]:
+        """Return a continuous suffix of the in-memory audio buffer (for mid-speech recovery).
+
+        Does NOT clear the buffer; final wipe still happens on finish/cancel.
+        """
+        max_samples = max(1, int(max_seconds * AUDIO_SAMPLE_RATE))
+        if max_samples <= 0:
+            return None
+        with self.lock:
+            if not self.full_audio_parts:
+                return None
+            selected: list[np.ndarray] = []
+            remaining = max_samples
+            for part in reversed(self.full_audio_parts):
+                if remaining <= 0:
+                    break
+                if len(part) <= remaining:
+                    selected.append(part)
+                    remaining -= len(part)
+                else:
+                    selected.append(part[-remaining:])
+                    remaining = 0
+            if not selected:
+                return None
+            selected.reverse()
+            return np.concatenate(selected).astype(np.float32, copy=False)
+
     def clear_audio_buffer(self) -> None:
         with self.lock:
             self.full_audio_parts.clear()
+            self.awaiting_recovery = False
 
     def _current_counts(self) -> dict[str, int]:
         counts = {
@@ -278,11 +315,13 @@ class LiveRecitationSession:
         should_alert: bool = False,
         alert_reason: Optional[str] = None,
         latency_ms: float = 0.0,
+        alerts: Optional[list[dict[str, Any]]] = None,
     ) -> LiveChunkOutcome:
         total = len(self.slots)
         completed = self.pointer >= total
         can_skip = not completed
         can_hint = (not completed) and (not self.slots[self.pointer].hinted)
+        alert_list = list(alerts or [])
         return LiveChunkOutcome(
             chunk_text=chunk_text,
             chunk_word_count=chunk_word_count,
@@ -309,6 +348,31 @@ class LiveRecitationSession:
             last_spoken_word=self.last_spoken_word,
             last_confirmed_index=self.last_confirmed_index,
             mode=self.mode,
+            alerts=alert_list,
+        )
+
+    @staticmethod
+    def _record_alert(
+        alerts: list[dict[str, Any]],
+        *,
+        reason: str,
+        word_index: Optional[int] = None,
+        expected: Optional[str] = None,
+        actual: Optional[str] = None,
+        key: Optional[str] = None,
+    ) -> None:
+        """Append exactly one alert event per newly detected mistake (deduplicated by stable key)."""
+        alert_key = key or (f"slot:{word_index}" if word_index is not None else f"alert:{len(alerts)}")
+        if any(a.get("key") == alert_key for a in alerts):
+            return
+        alerts.append(
+            {
+                "key": alert_key,
+                "reason": reason,
+                "word_index": word_index,
+                "expected": expected,
+                "actual": actual,
+            }
         )
 
     def set_mode(self, mode: str) -> LiveChunkOutcome:
@@ -324,6 +388,8 @@ class LiveRecitationSession:
         slot_idx: int,
         actual_text: str,
         confidence: Optional[float],
+        *,
+        self_corrected: bool = False,
     ) -> None:
         slot = self.slots[slot_idx]
         low_conf = (confidence is not None) and (confidence < self.confidence_threshold)
@@ -351,6 +417,12 @@ class LiveRecitationSession:
             slot.layer1_status = "hinted"
             slot.color = "gold"
             slot.note_ar = "تلميح — استعنت بالتلميح لهذه الكلمة"
+        elif self_corrected:
+            slot.status = "correct"
+            slot.layer1_status = "correct"
+            slot.color = "green"
+            slot.note_ar = "صححتها بنفسك"
+            slot.self_corrected = True
         elif low_conf:
             slot.status = "uncertain"
             slot.layer1_status = "correct"
@@ -367,6 +439,52 @@ class LiveRecitationSession:
             slot.color = "green"
             slot.note_ar = None
         self.last_confirmed_index = slot_idx
+
+    def _trim_recovery_prefix(self, incoming: list[ActualWord]) -> list[ActualWord]:
+        """Drop already-processed context from a recovery-window transcription.
+
+        When a chunk ends mid-speech we re-transcribe the last ~12s of continuous audio on
+        the next request. That transcript can start several words BEFORE the live pointer
+        (sometimes with a garbled first token because the window starts mid-word). Align the
+        recent already-processed reference slots to the transcript and keep only tokens after
+        the last confirmed recent slot. Requiring an exact match on that last slot prevents
+        accidentally eating genuinely new words when no context was present.
+        """
+        if not incoming or self.pointer <= 0:
+            return incoming
+        recent_start = max(0, self.pointer - 20)
+        recent_refs = [self.slots[i].ref for i in range(recent_start, self.pointer)]
+        if not recent_refs:
+            return incoming
+        last_rel = len(recent_refs) - 1
+        last_ref = recent_refs[-1]
+        # The recovery transcript includes some already-processed context followed by new
+        # words. Repeated words (e.g. عَلَيْهِمْ twice in Al-Fatiha 1:7) make a blind global
+        # alignment ambiguous: matching the last processed word to a LATER repeat would
+        # silently skip genuinely new words. Evaluate candidate occurrences of the last
+        # processed word against the incoming prefix and pick the earliest occurrence with
+        # the cleanest alignment of all recent processed words.
+        cut_idx: Optional[int] = None
+        best_penalty: Optional[float] = None
+        for j, act in enumerate(incoming):
+            if not words_match(last_ref.text, act.text):
+                continue
+            ops = align_words(recent_refs, incoming[: j + 1])
+            matched_last = any(
+                op.op == "match"
+                and last_rel in op.expected_indices
+                and j in op.actual_indices
+                for op in ops
+            )
+            if not matched_last:
+                continue
+            penalty = sum(1.0 for op in ops if op.op != "match")
+            if best_penalty is None or penalty < best_penalty:
+                best_penalty = penalty
+                cut_idx = j + 1
+        if cut_idx is not None and 0 < cut_idx <= len(incoming):
+            return incoming[cut_idx:]
+        return incoming
 
     def _deduplicate_overlap_and_self_correct(self, incoming: list[ActualWord]) -> list[ActualWord]:
         """Deduplicate boundary words from overlapping audio chunks and forgive immediate
@@ -398,6 +516,30 @@ class LiveRecitationSession:
         if not incoming:
             return incoming
 
+        # 1b. Repeated wrong pronunciation of the same word: never let a stubborn wrong
+        #     attempt spill onto the NEXT expected word (no pointer jump / extra beep).
+        if self.pointer > 0:
+            cur_expected = (
+                self.slots[self.pointer].ref.text if self.pointer < len(self.slots) else None
+            )
+            first_text = incoming[0].text
+            if cur_expected is None or not words_match(cur_expected, first_text):
+                lookback_start = max(0, self.pointer - 3)
+                for idx in range(self.pointer - 1, lookback_start - 1, -1):
+                    slot = self.slots[idx]
+                    if (
+                        slot.status in ("error", "missing")
+                        and not slot.skipped_by_user
+                        and slot.actual
+                        and words_match(slot.actual, first_text)
+                    ):
+                        while incoming and words_match(slot.actual, incoming[0].text):
+                            incoming = incoming[1:]
+                        break
+
+        if not incoming:
+            return incoming
+
         # 2. Immediate self-correction forgiveness: if a recently-errored word right before pointer
         #    is now recited correctly at the start of this chunk, heal it to green (unpenalized)!
         if self.pointer > 0:
@@ -405,13 +547,13 @@ class LiveRecitationSession:
             for idx in range(lookback_start, self.pointer):
                 slot = self.slots[idx]
                 if slot.status in ("error", "missing") and not slot.skipped_by_user and words_match(slot.ref.text, incoming[0].text):
-                    self._mark_slot_matched(idx, incoming[0].text, incoming[0].confidence)
+                    self._mark_slot_matched(idx, incoming[0].text, incoming[0].confidence, self_corrected=True)
                     incoming = incoming[1:]
                     # Also strip any immediately following already-confirmed recap words up to pointer
                     cur = idx + 1
                     while incoming and cur < self.pointer and words_match(self.slots[cur].ref.text, incoming[0].text):
                         if self.slots[cur].status in ("error", "missing") and not self.slots[cur].skipped_by_user:
-                            self._mark_slot_matched(cur, incoming[0].text, incoming[0].confidence)
+                            self._mark_slot_matched(cur, incoming[0].text, incoming[0].confidence, self_corrected=True)
                         incoming = incoming[1:]
                         cur += 1
                     break
@@ -436,10 +578,12 @@ class LiveRecitationSession:
 
         return incoming
 
-    def _process_strict_chunk(self, incoming: list[ActualWord]) -> tuple[bool, Optional[str]]:
+    def _process_strict_chunk(
+        self,
+        incoming: list[ActualWord],
+        alerts: list[dict[str, Any]],
+    ) -> None:
         """Strict mode (صارم): holds pointer on any wrong word until corrected or skipped."""
-        should_alert = False
-        alert_reason: Optional[str] = None
         total = len(self.slots)
         i = 0
 
@@ -451,17 +595,24 @@ class LiveRecitationSession:
                 self.extra_words.append(
                     ExtraWordRecord(total, w.text, w.confidence, low_conf, self.end_ayah)
                 )
-                if not low_conf and total not in self._extra_alert_positions:
-                    self._extra_alert_positions.add(total)
-                    should_alert = True
-                    alert_reason = "extra"
+                if not low_conf:
+                    key = f"extra:{total}:{w.text}"
+                    if key not in self._extra_alert_keys:
+                        self._extra_alert_keys.add(key)
+                        self._record_alert(alerts, reason="extra", word_index=total, actual=w.text, key=key)
                 i += 1
                 continue
 
             cur_slot = self.slots[self.pointer]
 
             if words_match(cur_slot.ref.text, w.text):
-                self._mark_slot_matched(self.pointer, w.text, w.confidence)
+                was_error = cur_slot.status in ("error", "missing") and not cur_slot.skipped_by_user
+                self._mark_slot_matched(
+                    self.pointer,
+                    w.text,
+                    w.confidence,
+                    self_corrected=was_error,
+                )
                 self.pointer += 1
                 i += 1
                 continue
@@ -519,8 +670,12 @@ class LiveRecitationSession:
                         mslot.note_ar = "كلمة ناقصة"
                         if not mslot.alert_played:
                             mslot.alert_played = True
-                            should_alert = True
-                            alert_reason = "missing"
+                            self._record_alert(
+                                alerts,
+                                reason="missing",
+                                word_index=mslot.index,
+                                expected=mslot.ref.text,
+                            )
                     self.pointer = skip_target
                     continue
 
@@ -535,31 +690,37 @@ class LiveRecitationSession:
                 cur_slot.note_ar = "كلمة مُبدَلة — أعد نطقها أو اضغط «تخطي»"
                 if not cur_slot.alert_played:
                     cur_slot.alert_played = True
-                    should_alert = True
-                    alert_reason = "substituted"
+                    self._record_alert(
+                        alerts,
+                        reason="substituted",
+                        word_index=cur_slot.index,
+                        expected=cur_slot.ref.text,
+                        actual=w.text,
+                    )
             i += 1
 
-        return should_alert, alert_reason
-
-    def _process_flowing_dp_chunk(self, incoming: list[ActualWord]) -> tuple[bool, Optional[str]]:
+    def _process_flowing_dp_chunk(
+        self,
+        incoming: list[ActualWord],
+        alerts: list[dict[str, Any]],
+    ) -> None:
         """Non-blocking globally-optimal DP window aligner for 'light' (خفيف) & 'normal' (عادي) modes.
 
-        Marks mistakes with red underline + single alert beep and KEEPS GOING without stopping
-        the user; reveals all matching words green immediately; preserves unreached words hidden.
+        Marks mistakes with red underline + single alert beep per mistake and KEEPS GOING without
+        stopping the user; reveals all matching words green immediately; preserves unreached words hidden.
         """
-        should_alert = False
-        alert_reason: Optional[str] = None
         total = len(self.slots)
 
         if self.pointer >= total:
             for w in incoming:
                 low_conf = (w.confidence is not None) and (w.confidence < self.confidence_threshold)
                 self.extra_words.append(ExtraWordRecord(total, w.text, w.confidence, low_conf, self.end_ayah))
-                if not low_conf and total not in self._extra_alert_positions:
-                    self._extra_alert_positions.add(total)
-                    should_alert = True
-                    alert_reason = "extra"
-            return should_alert, alert_reason
+                if not low_conf:
+                    key = f"extra:{total}:{w.text}"
+                    if key not in self._extra_alert_keys:
+                        self._extra_alert_keys.add(key)
+                        self._record_alert(alerts, reason="extra", word_index=total, actual=w.text, key=key)
+            return
 
         # Find the best prefix of ref_words[pointer : window_end] that aligns with `incoming`.
         # We run DP on a generous lookahead window, then trim trailing unconsumed `missing` ops
@@ -596,17 +757,39 @@ class LiveRecitationSession:
                 best_ops = ops
 
         if not best_ops:
-            return False, None
+            return
 
         base = self.pointer
         max_consumed_rel = -1
-        # Check if the ONLY thing at the end of the chunk is a single unresolved wrong word on
-        # the current pointer (no matches after it): hold pointer ONLY if it's a low-confidence
-        # guess or single-word wrong attempt with nothing matching after it AND user hasn't moved on.
-        # In Requirement A.3: "when I make a mistake at a word, play the alert sound, underline
-        # that word in red, and KEEP GOING — do not stop me, do not block the pointer (except in strict mode)".
-        # So in light/normal mode, we ALWAYS advance pointer past consumed words!
-        for op in best_ops:
+
+        # Detect immediate same-chunk self-correction: a wrong word inserted right before the
+        # correctly repeated expected word. It still beeps once at detection, then turns green
+        # with «صححتها بنفسك» instead of becoming a permanent extra-word error.
+        self_correct_pre: dict[int, ActualWord] = {}
+        used_extra_ops: set[int] = set()
+        for op_i, op in enumerate(best_ops):
+            if op.op != "extra" or len(op.actual_indices) != 1 or op_i + 1 >= len(best_ops):
+                continue
+            nxt = best_ops[op_i + 1]
+            if nxt.op != "match" or len(nxt.expected_indices) != 1 or len(nxt.actual_indices) != 1:
+                continue
+            wrong_word = incoming[op.actual_indices[0]]
+            wrong_low_conf = (
+                wrong_word.confidence is not None
+                and wrong_word.confidence < self.confidence_threshold
+            )
+            if wrong_low_conf:
+                continue
+            slot_idx = base + nxt.expected_indices[0]
+            if slot_idx >= total:
+                continue
+            slot = self.slots[slot_idx]
+            if slot.hinted or slot.skipped_by_user or slot.status != "hidden":
+                continue
+            self_correct_pre[slot_idx] = wrong_word
+            used_extra_ops.add(op_i)
+
+        for op_i, op in enumerate(best_ops):
             exp_rel = op.expected_indices
             act_idxs = op.actual_indices
             act_slice = [incoming[j] for j in act_idxs]
@@ -617,7 +800,25 @@ class LiveRecitationSession:
 
             if op.op == "match":
                 for r_i in exp_rel:
-                    self._mark_slot_matched(base + r_i, act_str or "", word_conf)
+                    slot_idx = base + r_i
+                    wrong_word = self_correct_pre.pop(slot_idx, None)
+                    if wrong_word is not None and not self.slots[slot_idx].hinted:
+                        self._mark_slot_matched(
+                            slot_idx,
+                            act_str or "",
+                            word_conf,
+                            self_corrected=True,
+                        )
+                        self.slots[slot_idx].alert_played = True
+                        self._record_alert(
+                            alerts,
+                            reason="substituted",
+                            word_index=slot_idx,
+                            expected=self.slots[slot_idx].ref.text,
+                            actual=wrong_word.text,
+                        )
+                    else:
+                        self._mark_slot_matched(slot_idx, act_str or "", word_conf)
                     max_consumed_rel = max(max_consumed_rel, r_i)
 
             elif op.op == "missing":
@@ -633,8 +834,12 @@ class LiveRecitationSession:
                     slot.note_ar = "كلمة ناقصة"
                     if not slot.alert_played:
                         slot.alert_played = True
-                        should_alert = True
-                        alert_reason = "missing"
+                        self._record_alert(
+                            alerts,
+                            reason="missing",
+                            word_index=slot.index,
+                            expected=slot.ref.text,
+                        )
                     max_consumed_rel = max(max_consumed_rel, r_i)
 
             elif op.op == "substitute":
@@ -660,11 +865,18 @@ class LiveRecitationSession:
                             slot.note_ar = "كلمة مُبدَلة"
                             if not slot.alert_played:
                                 slot.alert_played = True
-                                should_alert = True
-                                alert_reason = "substituted"
+                                self._record_alert(
+                                    alerts,
+                                    reason="substituted",
+                                    word_index=slot.index,
+                                    expected=slot.ref.text,
+                                    actual=act_str,
+                                )
                     max_consumed_rel = max(max_consumed_rel, r_i)
 
             elif op.op == "extra":
+                if op_i in used_extra_ops:
+                    continue
                 pos = base + max_consumed_rel + 1
                 self.extra_words.append(
                     ExtraWordRecord(
@@ -675,15 +887,20 @@ class LiveRecitationSession:
                         ayah=self.slots[min(total - 1, pos)].ref.ayah if total > 0 else self.end_ayah,
                     )
                 )
-                if not low_conf and pos not in self._extra_alert_positions:
-                    self._extra_alert_positions.add(pos)
-                    should_alert = True
-                    alert_reason = "extra"
+                if not low_conf:
+                    key = f"extra:{pos}:{act_str or ''}"
+                    if key not in self._extra_alert_keys:
+                        self._extra_alert_keys.add(key)
+                        self._record_alert(
+                            alerts,
+                            reason="extra",
+                            word_index=pos,
+                            actual=act_str,
+                            key=key,
+                        )
 
         if max_consumed_rel >= 0:
             self.pointer = min(total, base + max_consumed_rel + 1)
-
-        return should_alert, alert_reason
 
     def process_chunk_words(
         self,
@@ -691,8 +908,16 @@ class LiveRecitationSession:
         *,
         duration_seconds: float = 0.0,
         latency_ms: float = 0.0,
+        ends_mid_speech: bool = False,
+        is_recovery: bool = False,
     ) -> LiveChunkOutcome:
-        """Align a new blind-transcribed chunk progressively from the current pointer."""
+        """Align a new blind-transcribed chunk progressively from the current pointer.
+
+        ``ends_mid_speech`` tells the engine that the audio chunk was force-cut while the
+        reciter was still speaking (e.g. during a long madd). In that case the final ASR
+        token is often a truncated fragment (الضَّالَّا instead of الضَّالِّينَ), so it is
+        deferred to the next chunk, which arrives as a continuous recovery window.
+        """
         with self.lock:
             if self.finished:
                 return self.snapshot(latency_ms=latency_ms)
@@ -714,6 +939,9 @@ class LiveRecitationSession:
 
             chunk_text = " ".join(w.text for w in incoming)
             if not incoming:
+                # Keep recovery pending if a recovery pass failed to transcribe anything.
+                if not is_recovery:
+                    self.awaiting_recovery = bool(ends_mid_speech)
                 return self.snapshot(
                     chunk_text="",
                     chunk_word_count=0,
@@ -741,13 +969,34 @@ class LiveRecitationSession:
                     self.leading_basmala = "recited"
             self._has_received_words = True
 
-            # 2. Deduplicate overlap across chunk boundaries + forgive immediate self-correction
+            # 2. Recovery context cleanup + defer a possibly truncated trailing token
+            #    from a mid-speech force cut so long-madd word endings never cause false beeps.
+            if is_recovery:
+                incoming = self._trim_recovery_prefix(incoming)
+            if ends_mid_speech and incoming:
+                incoming = incoming[:-1]
+
+            # 3. Deduplicate overlap across chunk boundaries + forgive immediate self-correction
             incoming = self._deduplicate_overlap_and_self_correct(incoming)
             self._prev_chunk_tail = raw_incoming_tail
 
             if incoming:
                 self.raw_chunks.append(" ".join(w.text for w in incoming))
+
+            # Track whether the next request needs a continuous-context recovery window.
+            if is_recovery:
+                # Only clear recovery once the recovery pass produced usable new words or the
+                # new chunk ended at a natural pause. Otherwise keep retrying recovery.
+                if ends_mid_speech:
+                    self.awaiting_recovery = True
+                elif incoming:
+                    self.awaiting_recovery = False
+                else:
+                    self.awaiting_recovery = True
             else:
+                self.awaiting_recovery = bool(ends_mid_speech)
+
+            if not incoming:
                 return self.snapshot(
                     chunk_text=chunk_text,
                     chunk_word_count=0,
@@ -757,17 +1006,19 @@ class LiveRecitationSession:
                 )
 
             # 3. Mode-specific alignment: strict pointer-lock vs non-blocking global DP window
+            alerts: list[dict[str, Any]] = []
             if self.mode == "strict":
-                should_alert, alert_reason = self._process_strict_chunk(incoming)
+                self._process_strict_chunk(incoming, alerts)
             else:
-                should_alert, alert_reason = self._process_flowing_dp_chunk(incoming)
+                self._process_flowing_dp_chunk(incoming, alerts)
 
             return self.snapshot(
                 chunk_text=chunk_text,
                 chunk_word_count=len(incoming),
-                should_alert=should_alert,
-                alert_reason=alert_reason,
+                should_alert=bool(alerts),
+                alert_reason=(alerts[-1]["reason"] if alerts else None),
                 latency_ms=latency_ms,
+                alerts=alerts,
             )
 
     def has_suspicious_errors_for_reconciliation(self) -> bool:
@@ -825,7 +1076,10 @@ class LiveRecitationSession:
                     else:
                         slot.status = "correct"
                         slot.color = "green"
-                        slot.note_ar = None
+                        if slot.self_corrected:
+                            slot.note_ar = "صححتها بنفسك"
+                        else:
+                            slot.note_ar = None
                     healed_any = True
             # If full transcription had zero extra words, drop chunk-boundary spurious extras
             if full_rep.counts["extra"] == 0 and self.extra_words:
@@ -883,6 +1137,32 @@ class LiveRecitationSession:
                 slot.alert_played = True
                 self.pointer += 1
             return self.snapshot()
+
+    def collect_final_missing_alerts(self) -> list[dict[str, Any]]:
+        """Detect unreached trailing words at session end (e.g. skipping the last word).
+
+        Words the user explicitly skipped or hinted are excluded. Each newly detected missing
+        word produces exactly one alert event so the client can beep once when finishing.
+        """
+        alerts: list[dict[str, Any]] = []
+        with self.lock:
+            if self.finished:
+                return alerts
+            for slot in self.slots:
+                if (
+                    slot.status == "hidden"
+                    and not slot.skipped_by_user
+                    and not slot.hinted
+                    and not slot.alert_played
+                ):
+                    slot.alert_played = True
+                    self._record_alert(
+                        alerts,
+                        reason="missing",
+                        word_index=slot.index,
+                        expected=slot.ref.text,
+                    )
+        return alerts
 
     def finalize_report(self) -> ComparisonReport:
         """Build the final ComparisonReport guaranteed to match the live session results."""
@@ -964,7 +1244,8 @@ class LiveRecitationSession:
                             confidence=slot.confidence,
                             low_confidence=False,
                             diacritic_diffs=(),
-                            note_ar=None,
+                            note_ar=("صححتها بنفسك" if slot.self_corrected else None),
+                            self_corrected=bool(slot.self_corrected),
                             word_index_in_ayah=slot.ref.word_index_in_ayah,
                         )
                     )

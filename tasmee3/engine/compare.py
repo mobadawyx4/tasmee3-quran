@@ -38,6 +38,7 @@ class WordDiff:
     diacritic_diffs: tuple[DiacriticDiff, ...]
     note_ar: Optional[str] = None
     word_index_in_ayah: Optional[int] = None
+    self_corrected: bool = False
 
     def to_dict(self) -> dict:
         data = asdict(self)

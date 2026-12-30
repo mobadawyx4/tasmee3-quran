@@ -108,7 +108,9 @@
     liveUploadQueue: [],
     liveUploading: false,
     liveLastState: null,
+    liveAlertSeenKeys: new Set(),
     alertAudioCtx: null,
+    alertBeepNextAt: 0,
     drillActive: false,
     drillItems: [],
     drillIndex: 0,
@@ -744,6 +746,20 @@
       if (slot) {
         if (slot.status === "correct") {
           cls += " mw-correct";
+          if (slot.self_corrected) {
+            cls += " mw-self-corrected mw-tappable";
+            tappablePayload = {
+              status: "correct",
+              expected: w.text,
+              actual: slot.actual || w.text,
+              surah: w.surah,
+              ayah: w.ayah,
+              confidence: slot.confidence,
+              diacritic_diffs: [],
+              self_corrected: true,
+              note_ar: slot.note_ar || "صححتها بنفسك",
+            };
+          }
         } else if (slot.status === "hinted") {
           cls += " mw-hinted mw-tappable";
           tappablePayload = {
@@ -817,6 +833,14 @@
 
       span.className = cls;
       span.textContent = w.text;
+      if (slot && slot.self_corrected) {
+        const selfNote = document.createElement("span");
+        selfNote.className = "mw-self-note";
+        selfNote.textContent = "صححتها بنفسك";
+        span.appendChild(selfNote);
+        span.title = "صححتها بنفسك";
+        span.setAttribute("aria-label", `${w.text} — صححتها بنفسك`);
+      }
       if (cls.includes("mw-hidden")) {
         span.setAttribute("aria-label", "كلمة مخفية");
       }
@@ -1067,17 +1091,37 @@
   }
 
   // ---------- Local WebAudio Soft Alert Sound ----------
-  function playLiveAlertSound(forceTest = false) {
-    if (!forceTest && !state.settings.live_alert_sound) return;
+  // Browsers only allow AudioContext to start/resume inside a user gesture. Create and
+  // unlock it synchronously on the "سمّع" click, then schedule each beep only after the
+  // context is actually running so early mistakes are never silent.
+  function ensureAlertAudioContext() {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
+      if (!AudioCtx) return null;
       if (!state.alertAudioCtx || state.alertAudioCtx.state === "closed") {
         state.alertAudioCtx = new AudioCtx();
+        state.alertBeepNextAt = 0;
       }
-      const ctx = state.alertAudioCtx;
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
-      const now = ctx.currentTime;
+      return state.alertAudioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function unlockLiveAlertAudio() {
+    const ctx = ensureAlertAudioContext();
+    if (ctx && ctx.state !== "running") {
+      try {
+        ctx.resume().catch(() => {});
+      } catch (_) {}
+    }
+    return ctx;
+  }
+
+  function scheduleAlertBeep(ctx) {
+    try {
+      const now = Math.max(ctx.currentTime + 0.01, state.alertBeepNextAt || 0);
+      state.alertBeepNextAt = now + 0.22;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
@@ -1090,6 +1134,29 @@
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.18);
+    } catch (_) {}
+  }
+
+  function playLiveAlertSound(forceTest = false) {
+    if (!forceTest && state.settings.live_alert_sound === false) return;
+    const ctx = ensureAlertAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "running") {
+      scheduleAlertBeep(ctx);
+      return;
+    }
+    try {
+      const resumed = ctx.resume();
+      if (resumed && typeof resumed.then === "function") {
+        resumed
+          .then(() => {
+            if (ctx.state === "running") scheduleAlertBeep(ctx);
+            else scheduleAlertBeep(ctx);
+          })
+          .catch(() => {});
+      } else {
+        scheduleAlertBeep(ctx);
+      }
     } catch (_) {}
   }
 
@@ -1165,9 +1232,9 @@
     els.liveWordDetailBox.classList.add("hidden");
   }
 
-  function enqueueLiveChunk(wavBlob, overlapSeconds = 0.0) {
+  function enqueueLiveChunk(wavBlob, overlapSeconds = 0.0, endsMidSpeech = false) {
     if (!state.liveSessionId || !wavBlob || wavBlob.size <= 44) return;
-    state.liveUploadQueue.push({ blob: wavBlob, overlapSeconds });
+    state.liveUploadQueue.push({ blob: wavBlob, overlapSeconds, endsMidSpeech });
     drainLiveQueue();
   }
 
@@ -1182,6 +1249,7 @@
           const form = new FormData();
           form.append("audio", item.blob, "chunk.wav");
           form.append("overlap_seconds", String(item.overlapSeconds || 0));
+          form.append("ends_mid_speech", item.endsMidSpeech ? "true" : "false");
           const res = await fetch(`/api/live/${encodeURIComponent(sid)}/chunk`, {
             method: "POST",
             body: form,
@@ -1194,7 +1262,21 @@
           const data = await res.json();
           if (data.state) {
             renderLiveState(data.state);
-            if (data.state.should_alert) playLiveAlertSound(false);
+            const alerts = Array.isArray(data.state.alerts) ? data.state.alerts : [];
+            if (alerts.length > 0) {
+              for (const alert of alerts) {
+                const key =
+                  (alert && alert.key) ||
+                  `alert:${alert && alert.word_index != null ? alert.word_index : sid}:${alert && alert.reason ? alert.reason : ""}`;
+                const seenKey = `${sid}:${key}`;
+                if (state.liveAlertSeenKeys.has(seenKey)) continue;
+                state.liveAlertSeenKeys.add(seenKey);
+                playLiveAlertSound(false);
+              }
+            } else if (data.state.should_alert) {
+              // Backward-compatibility fallback for older payloads without alerts[]
+              playLiveAlertSound(false);
+            }
           }
         } catch (_) {
           showLiveChunkWarning("تعذر تحليل مقطع صوتي — يستمر التسجيل بشكل طبيعي.");
@@ -1219,6 +1301,7 @@
   els.btnLiveSoundToggle.addEventListener("click", async () => {
     const next = !(state.settings.live_alert_sound !== false);
     state.settings.live_alert_sound = next;
+    if (next) unlockLiveAlertAudio();
     syncLiveSoundButton();
     if (els.settingLiveSound) els.settingLiveSound.checked = next;
     await fetch("/api/settings", {
@@ -1325,6 +1408,7 @@
 
   async function startRecording() {
     if (!state.modelReady || state.isChecking) return;
+    unlockLiveAlertAudio();
     clearMicError();
     clearLiveChunkWarning();
     stopListenPlayback();
@@ -1359,6 +1443,8 @@
         state.liveSilenceSamples = 0;
         state.liveChunkPeakRms = 0;
         state.liveUploadQueue = [];
+        state.liveAlertSeenKeys = new Set();
+        state.alertBeepNextAt = 0;
         setResultsViewActive(false);
         renderLiveState(data.state);
       } catch (_) {
@@ -1435,6 +1521,7 @@
           if ((chunkSec >= 2.8 && silenceSec >= 0.35) || chunkSec >= 4.8) {
             const rawChunks = state.livePendingChunks;
             const peak = state.liveChunkPeakRms;
+            const trailingSilenceSec = silenceSec;
             state.livePendingChunks = [];
             state.livePendingSamples = 0;
             state.liveSilenceSamples = 0;
@@ -1447,7 +1534,12 @@
             if (peak >= 0.015) {
               const overlapSec = prevTail ? prevTail.length / state.inputSampleRate : 0.0;
               const chunksToEncode = prevTail ? [prevTail, ...rawChunks] : rawChunks;
-              enqueueLiveChunk(encodeWav16kMono(chunksToEncode, state.inputSampleRate), overlapSec);
+              const endsMidSpeech = trailingSilenceSec < 0.2;
+              enqueueLiveChunk(
+                encodeWav16kMono(chunksToEncode, state.inputSampleRate),
+                overlapSec,
+                endsMidSpeech
+              );
             }
           }
         } else {
@@ -1503,6 +1595,7 @@
     } catch (_) {}
 
     if (state.liveMode && state.liveSessionId) {
+      unlockLiveAlertAudio();
       state.isChecking = true;
       els.btnLiveStop.disabled = true;
       try {
@@ -1528,6 +1621,16 @@
         exitLiveVisualMode();
         setHiddenMode(false);
         renderReport(data);
+        const finishAlerts = Array.isArray(data.alerts) ? data.alerts : [];
+        for (const alert of finishAlerts) {
+          const key =
+            (alert && alert.key) ||
+            `alert:${alert && alert.word_index != null ? alert.word_index : sid}:${alert && alert.reason ? alert.reason : ""}`;
+          const seenKey = `${sid}:${key}`;
+          if (state.liveAlertSeenKeys.has(seenKey)) continue;
+          state.liveAlertSeenKeys.add(seenKey);
+          playLiveAlertSound(false);
+        }
         refreshBackgroundHomeData();
       } catch (err) {
         showMicError(`حدث خطأ أثناء إنهاء الجلسة: ${err.message}`);
@@ -1547,6 +1650,7 @@
   }
 
   els.btnRecord.addEventListener("click", () => {
+    unlockLiveAlertAudio();
     if (state.isRecording) stopRecordingAndCheck();
     else startRecording();
   });
@@ -1713,10 +1817,22 @@
         notes.push({ dot: "amber", text: `احتمال تشكيل في «${w.expected}»: ${diffDesc}` });
       } else {
         cls += "mw-correct";
+        if (w.self_corrected || w.note_ar === "صححتها بنفسك") {
+          cls += " mw-self-corrected";
+          notes.push({ dot: "green", text: `«${w.expected}» — صححتها بنفسك` });
+        }
       }
 
       span.className = cls;
       span.textContent = displayWord;
+      if (w.self_corrected || w.note_ar === "صححتها بنفسك") {
+        const selfNote = document.createElement("span");
+        selfNote.className = "mw-self-note";
+        selfNote.textContent = "صححتها بنفسك";
+        span.appendChild(selfNote);
+        span.title = "صححتها بنفسك";
+        span.setAttribute("aria-label", `${displayWord} — صححتها بنفسك`);
+      }
       bindWordActivation(span, () =>
         openWordDetailWithAudio(els.wordDetailBox, w, w.status !== "correct")
       );
@@ -1774,7 +1890,7 @@
 
   function openWordDetailWithAudio(containerEl, w, autoPlay) {
     const labels = {
-      correct: "كلمة صحيحة",
+      correct: w.self_corrected ? "صححتها بنفسك" : "كلمة صحيحة",
       missing: "كلمة ناقصة لم تُقرأ",
       extra: "كلمة زائدة",
       substituted: "كلمة مُبدَلة",
@@ -1792,6 +1908,9 @@
         w.diacritic_diffs
           .map((d) => `حرف «${d.letter}»: المتوقع ${d.expected_label_ar}، المسموع ${d.actual_label_ar}`)
           .join("؛ ");
+    }
+    if (w.note_ar && w.self_corrected) {
+      extraInfo += ` — ${escapeHtml(w.note_ar)}`;
     }
 
     containerEl.innerHTML = `
@@ -1994,7 +2113,10 @@
     els.thresholdDisplay.textContent = `${Math.round(parseFloat(els.settingThreshold.value) * 100)}%`;
   });
 
-  els.btnTestSound.addEventListener("click", () => playLiveAlertSound(true));
+  els.btnTestSound.addEventListener("click", () => {
+    unlockLiveAlertAudio();
+    playLiveAlertSound(true);
+  });
 
   els.btnSaveSettings.addEventListener("click", async () => {
     const remindersOn = Boolean(els.settingAdhkarReminders.checked);

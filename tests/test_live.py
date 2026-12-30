@@ -326,3 +326,309 @@ def test_live_api_full_lifecycle_strict_skip_and_error_resilience(tmp_path: Path
     assert fin["report"]["counts"]["correct"] == 3
     assert fin["report"]["counts"]["substituted"] == 1
     assert fin["report"]["score"] == 75.0
+
+
+def _fatiha7_tw(text: str):
+    return _tw(text)
+
+
+FATIHA7_PREFIX = "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا"
+
+
+def test_multiple_new_mistakes_in_one_chunk_each_produce_one_alert():
+    sess = LiveRecitationSession(
+        session_id="multi-alert",
+        ayat=CORPUS.get_ayat(108, 1, 2),
+        surah_name_ar="الكوثر",
+        mode="normal",
+    )
+    out = sess.process_chunk_words(
+        _tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَالَ لِرَبِّكَ وَالْحَرْثَ")
+    )
+    assert out.should_alert is True
+    assert len(out.alerts) == 2
+    assert [a["reason"] for a in out.alerts] == ["substituted", "substituted"]
+    assert [a["word_index"] for a in out.alerts] == [3, 5]
+    # Pointer continues past both mistakes without stopping or skipping a word
+    assert out.pointer == 6
+    assert out.completed is True
+    assert [w["status"] for w in out.words] == [
+        "correct", "correct", "correct", "error", "correct", "error",
+    ]
+    # No duplicate alerts for the same words on the final report
+    rep = sess.finalize_report()
+    assert rep.counts["substituted"] == 2
+    assert rep.counts["missing"] == 0
+
+
+def test_self_correction_beeps_once_then_heals_green_with_visible_note():
+    sess = LiveRecitationSession(
+        session_id="self-heal",
+        ayat=CORPUS.get_ayat(108, 1, 2),
+        surah_name_ar="الكوثر",
+        mode="normal",
+    )
+    out1 = sess.process_chunk_words(
+        _tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَالَ")
+    )
+    assert len(out1.alerts) == 1
+    assert out1.alerts[0]["word_index"] == 3
+    assert out1.words[3]["status"] == "error"
+
+    # Self-corrects in the next chunk; must NOT beep again and becomes green with note
+    out2 = sess.process_chunk_words(_tw("فَصَلِّ لِرَبِّكَ وَانْحَرْ"))
+    assert out2.alerts == []
+    assert out2.should_alert is False
+    assert out2.words[3]["status"] == "correct"
+    assert out2.words[3]["self_corrected"] is True
+    assert out2.words[3]["note_ar"] == "صححتها بنفسك"
+    assert out2.pointer == 6 and out2.completed is True
+
+    rep = sess.finalize_report()
+    assert rep.score == 100.0
+    assert rep.words[3].status == "correct"
+    assert rep.words[3].self_corrected is True
+    assert rep.words[3].note_ar == "صححتها بنفسك"
+
+
+def test_same_chunk_self_correction_alerts_once_and_marks_green_with_note():
+    sess = LiveRecitationSession(
+        session_id="self-same-chunk",
+        ayat=CORPUS.get_ayat(108, 1, 2),
+        surah_name_ar="الكوثر",
+        mode="normal",
+    )
+    out = sess.process_chunk_words(
+        _tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَالَ فَصَلِّ لِرَبِّكَ وَانْحَرْ")
+    )
+    assert len(out.alerts) == 1
+    assert out.alerts[0]["word_index"] == 3
+    assert out.words[3]["status"] == "correct"
+    assert out.words[3]["self_corrected"] is True
+    assert out.words[3]["note_ar"] == "صححتها بنفسك"
+    assert out.pointer == 6 and out.completed is True
+    rep = sess.finalize_report()
+    assert rep.score == 100.0
+    assert rep.words[3].self_corrected is True
+
+
+def test_repeated_wrong_word_never_double_beeps_and_pointer_still_continues():
+    sess = LiveRecitationSession(
+        session_id="repeat-wrong",
+        ayat=CORPUS.get_ayat(108, 1, 2),
+        surah_name_ar="الكوثر",
+        mode="normal",
+    )
+    out1 = sess.process_chunk_words(_tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَالَ"))
+    assert len(out1.alerts) == 1
+    assert out1.pointer == 4
+
+    out2 = sess.process_chunk_words(_tw("فَصَالَ"))
+    assert out2.alerts == []
+    assert out2.should_alert is False
+    assert out2.pointer == 4
+    assert out2.words[3]["status"] == "error"
+
+    out3 = sess.process_chunk_words(_tw("فَصَلِّ لِرَبِّكَ وَانْحَرْ"))
+    assert out3.alerts == []
+    assert out3.pointer == 6 and out3.completed is True
+    assert out3.words[3]["status"] == "correct"
+    assert out3.words[3]["self_corrected"] is True
+
+
+def test_al_fatiha_aldalleen_recognized_correct_without_alert():
+    sess = LiveRecitationSession(
+        session_id="fatiha-ok",
+        ayat=CORPUS.get_ayat(1, 7, 7),
+        surah_name_ar="الفاتحة",
+        mode="normal",
+    )
+    out = sess.process_chunk_words(_fatiha7_tw(FATIHA7_PREFIX + " الضَّالِّينَ"))
+    assert out.alerts == []
+    assert out.should_alert is False
+    assert out.words[8]["status"] == "correct"
+    assert out.pointer == 9 and out.completed is True
+    rep = sess.finalize_report()
+    assert rep.score == 100.0
+    assert rep.counts["missing"] == 0 and rep.counts["substituted"] == 0
+
+
+def test_al_fatiha_skipped_aldalleen_is_reported_missing_and_alerts_once_at_finish():
+    sess = LiveRecitationSession(
+        session_id="fatiha-skip",
+        ayat=CORPUS.get_ayat(1, 7, 7),
+        surah_name_ar="الفاتحة",
+        mode="normal",
+    )
+    out = sess.process_chunk_words(_fatiha7_tw(FATIHA7_PREFIX))
+    assert out.alerts == []  # trailing word not yet known to be skipped while still reciting
+    assert out.pointer == 8
+    assert out.completed is False
+    assert out.words[8]["status"] == "hidden"
+
+    final_alerts = sess.collect_final_missing_alerts()
+    assert len(final_alerts) == 1
+    assert final_alerts[0]["word_index"] == 8
+    assert final_alerts[0]["reason"] == "missing"
+    assert final_alerts[0]["expected"] == sess.slots[8].ref.text
+    # Asking again must not produce duplicate alerts
+    assert sess.collect_final_missing_alerts() == []
+
+    rep = sess.finalize_report()
+    assert rep.counts["missing"] == 1
+    assert rep.words[8].status == "missing"
+
+
+def test_al_fatiha_mispronounced_aldalleen_beeps_once_then_heals_when_corrected():
+    sess = LiveRecitationSession(
+        session_id="fatiha-wrong",
+        ayat=CORPUS.get_ayat(1, 7, 7),
+        surah_name_ar="الفاتحة",
+        mode="normal",
+    )
+    out = sess.process_chunk_words(_fatiha7_tw(FATIHA7_PREFIX + " الضَّالُّونَ"))
+    assert len(out.alerts) == 1
+    assert out.alerts[0]["reason"] == "substituted"
+    assert out.alerts[0]["word_index"] == 8
+    assert out.words[8]["status"] == "error"
+
+    out_repeat = sess.process_chunk_words(_tw("الضَّالُّونَ"))
+    assert out_repeat.alerts == []
+    assert out_repeat.words[8]["status"] == "error"
+
+    out_fix = sess.process_chunk_words(_tw("الضَّالِّينَ"))
+    assert out_fix.alerts == []
+    assert out_fix.words[8]["status"] == "correct"
+    assert out_fix.words[8]["self_corrected"] is True
+    assert out_fix.completed is True
+    assert sess.finalize_report().score == 100.0
+
+
+def test_mid_speech_truncated_aldalleen_defers_and_recovers_without_false_beep():
+    sess = LiveRecitationSession(
+        session_id="fatiha-midcut",
+        ayat=CORPUS.get_ayat(1, 7, 7),
+        surah_name_ar="الفاتحة",
+        mode="normal",
+    )
+    out1 = sess.process_chunk_words(
+        _fatiha7_tw(FATIHA7_PREFIX + " الضَّالَّا"),
+        ends_mid_speech=True,
+    )
+    # Truncated trailing token is deferred: previous words green, no false error/beep
+    assert out1.alerts == []
+    assert out1.pointer == 8
+    assert out1.words[8]["status"] == "hidden"
+    assert sess.awaiting_recovery is True
+
+    # Next chunk is transcribed from a continuous recovery suffix, with garbled earlier
+    # context. Recovery prefix trimming must leave الضَّالِّينَ to heal cleanly.
+    out2 = sess.process_chunk_words(
+        _tw("وَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ"),
+        is_recovery=True,
+        ends_mid_speech=False,
+    )
+    assert out2.alerts == []
+    assert out2.words[8]["status"] == "correct"
+    assert out2.completed is True
+    assert sess.awaiting_recovery is False
+    assert sess.finalize_report().score == 100.0
+
+
+def test_mid_speech_cut_dropping_complete_word_recovers_it_then_aldalleen():
+    sess = LiveRecitationSession(
+        session_id="fatiha-midcut-wala",
+        ayat=CORPUS.get_ayat(1, 7, 7),
+        surah_name_ar="الفاتحة",
+        mode="normal",
+    )
+    out1 = sess.process_chunk_words(
+        _fatiha7_tw(FATIHA7_PREFIX),
+        ends_mid_speech=True,
+    )
+    assert out1.alerts == []
+    assert out1.pointer == 7  # trailing وَلَا deferred conservatively
+    assert sess.awaiting_recovery is True
+
+    out2 = sess.process_chunk_words(
+        _tw(FATIHA7_PREFIX + " الضَّالِّينَ"),
+        is_recovery=True,
+        ends_mid_speech=False,
+    )
+    assert out2.alerts == []
+    assert out2.pointer == 9 and out2.completed is True
+    assert sess.awaiting_recovery is False
+    assert sess.finalize_report().score == 100.0
+
+
+def test_live_api_finish_returns_single_alert_for_skipped_last_word(tmp_path: Path):
+    transcriber = _SequenceTranscriber([_tw(FATIHA7_PREFIX)])
+    app = create_app(
+        model_manager=_ReadyMM(tmp_path),
+        transcriber=transcriber,
+        storage=LocalStorage(tmp_path / "live-finish.db"),
+    )
+    client = TestClient(app)
+    r_start = client.post(
+        "/api/live/start",
+        json={"surah": 1, "start_ayah": 7, "end_ayah": 7, "mode": "normal"},
+    )
+    assert r_start.status_code == 200
+    lid = r_start.json()["live_session_id"]
+    r_chunk = client.post(
+        f"/api/live/{lid}/chunk",
+        files={"audio": ("c1.wav", _make_wav(), "audio/wav")},
+        data={"overlap_seconds": "0.0", "ends_mid_speech": "false"},
+    )
+    assert r_chunk.status_code == 200
+    assert r_chunk.json()["state"]["alerts"] == []
+    r_fin = client.post(f"/api/live/{lid}/finish")
+    assert r_fin.status_code == 200
+    fin = r_fin.json()
+    assert len(fin["alerts"]) == 1
+    assert fin["alerts"][0]["reason"] == "missing"
+    assert fin["alerts"][0]["word_index"] == 8
+    assert fin["report"]["counts"]["missing"] == 1
+
+
+def test_recovery_prefix_trim_handles_repeated_word_earlier_in_ayah():
+    """Real Husary chunk: recovery transcript repeats the whole ayah start including عَلَيْهِمْ twice."""
+    sess = LiveRecitationSession(
+        session_id="fatiha-repeated-alayhim",
+        ayat=CORPUS.get_ayat(1, 7, 7),
+        surah_name_ar="الفاتحة",
+        mode="normal",
+    )
+    out1 = sess.process_chunk_words(
+        _fatiha7_tw("صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِهِ"),
+        ends_mid_speech=True,
+    )
+    assert out1.alerts == []
+    assert out1.pointer == 4
+    assert sess.awaiting_recovery is True
+
+    # Recovery audio spans most of the ayah and ASR retranscribes from the start, then cuts mid-madd.
+    out2 = sess.process_chunk_words(
+        _fatiha7_tw(
+            "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالَّا"
+        ),
+        is_recovery=True,
+        ends_mid_speech=True,
+    )
+    assert out2.alerts == []
+    assert out2.pointer == 8
+    assert out2.words[4]["status"] == "correct"
+    assert out2.words[8]["status"] == "hidden"
+    assert sess.awaiting_recovery is True
+
+    out3 = sess.process_chunk_words(
+        _fatiha7_tw(
+            "مَنْ عَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ"
+        ),
+        is_recovery=True,
+        ends_mid_speech=False,
+    )
+    assert out3.alerts == []
+    assert out3.words[8]["status"] == "correct"
+    assert out3.completed is True
+    assert sess.finalize_report().score == 100.0

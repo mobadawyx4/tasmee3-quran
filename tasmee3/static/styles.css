@@ -782,6 +782,27 @@ select:focus { border-color: var(--accent); }
   color: var(--correct-ink);
 }
 
+/* Self-corrected word: correct green with a visible calm note */
+.mw-self-corrected {
+  color: var(--correct-ink);
+}
+
+.mw-self-note {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--correct-ink);
+  color: var(--surface);
+  font-family: var(--font-ui);
+  font-size: 0.62rem;
+  line-height: 1.6;
+  vertical-align: middle;
+  white-space: nowrap;
+  text-decoration: none;
+  user-select: none;
+}
+
 /* Wrong / missing word: red underline */
 .mw-error,
 .mw-missing {
@@ -1092,6 +1113,7 @@ select:focus { border-color: var(--accent); }
 .note-dot-red { background: var(--red); }
 .note-dot-amber { background: var(--amber); }
 .note-dot-gold { background: var(--gold); }
+.note-dot-green { background: var(--correct-ink); }
 
 .results-actions {
   display: flex;
