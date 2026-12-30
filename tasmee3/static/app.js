@@ -41,6 +41,7 @@
     settings: {
       mode: "normal",
       alert_sensitivity: "calm",
+      reciter: "alafasy",
       mic_gain: 1.0,
       mic_calibrated: false,
       confidence_threshold: 0.55,
@@ -367,6 +368,15 @@
     settingQuranFollowupDelay: $("setting-quran-followup-delay"),
     quranNotifStatus: $("quran-notif-status"),
     settingAlertSensitivity: $("setting-alert-sensitivity"),
+    settingReciter: $("setting-reciter"),
+    sheikhPlayerBar: $("sheikh-player-bar"),
+    sheikhPlayerTitle: $("sheikh-player-title"),
+    sheikhPlayerStatus: $("sheikh-player-status"),
+    btnSheikhPlayPause: $("btn-sheikh-play-pause"),
+    btnSheikhContinuous: $("btn-sheikh-continuous"),
+    sheikhRepeatSelect: $("sheikh-repeat-select"),
+    sheikhSpeedSelect: $("sheikh-speed-select"),
+    btnSheikhStop: $("btn-sheikh-stop"),
     btnCalibrateMic: $("btn-calibrate-mic"),
     btnExportFalseAlarms: $("btn-export-false-alarms"),
     micCalibrationStatus: $("mic-calibration-status"),
@@ -1986,7 +1996,13 @@
       });
     }
 
-    playBtn.addEventListener("click", () => loadInlineAyahAudio(surahNum, ayahNum, audioEl, statusEl, true));
+    playBtn.addEventListener("click", () => {
+      if (typeof playSheikhAyah === "function") {
+        playSheikhAyah(surahNum, ayahNum, { continuous: false });
+      } else {
+        loadInlineAyahAudio(surahNum, ayahNum, audioEl, statusEl, true);
+      }
+    });
     closeBtn.addEventListener("click", () => {
       audioEl.pause();
       clearAudioObjectUrl(audioEl);
@@ -2096,6 +2112,7 @@
     const fDelay = s.quran_followup_enabled === false ? 0 : (s.quran_followup_delay_hours ?? 3);
     if (els.settingQuranFollowupDelay) els.settingQuranFollowupDelay.value = String(fDelay);
     if (els.settingAlertSensitivity) els.settingAlertSensitivity.value = s.alert_sensitivity || "calm";
+    if (els.settingReciter) els.settingReciter.value = s.reciter || "alafasy";
     syncAdhkarReminderInputs();
     syncQuranSettingsInputs();
     syncQuranReminderInputs();
@@ -2407,6 +2424,7 @@
     const payload = {
       mode: getModeRadio(),
       alert_sensitivity: els.settingAlertSensitivity ? els.settingAlertSensitivity.value : "calm",
+      reciter: els.settingReciter ? els.settingReciter.value : "alafasy",
       confidence_threshold: parseFloat(els.settingThreshold.value),
       hide_text_default: els.settingHideText.checked,
       save_recordings: els.settingSaveAudio.checked,
@@ -4473,6 +4491,195 @@
       }
     } catch (_) {}
   }
+
+  // ---------- Listen to the Sheikh (On-demand Streaming + LRU Cache + MediaSession) ----------
+  const sheikhAudio = new Audio();
+  sheikhAudio.preload = "none";
+  const sheikhState = {
+    surah: 1,
+    ayah: 1,
+    continuous: false,
+    repeatTarget: 1, // 0 = infinite loop
+    repeatDone: 0,
+    speed: 1.0,
+    active: false,
+  };
+
+  function reciterNameAr(id) {
+    return id === "husary" ? "محمود خليل الحصري" : "مشاري راشد العفاسي";
+  }
+
+  function highlightPlayingAyah(surah, ayah) {
+    document.querySelectorAll(".quran-ayah.is-playing").forEach((el) => el.classList.remove("is-playing"));
+    if (!surah || !ayah) return;
+    const target = document.querySelector(`.quran-ayah[data-surah="${surah}"][data-ayah="${ayah}"]`);
+    if (target) {
+      target.classList.add("is-playing");
+      try {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (_) {}
+    }
+  }
+
+  function updateSheikhMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      const sObj = (state.surahs || []).find((x) => Number(x.number) === Number(sheikhState.surah));
+      const sName = sObj ? sObj.name_ar : `سورة ${sheikhState.surah}`;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: `${sName} — آية ${toArabicDigits(sheikhState.ayah)}`,
+        artist: reciterNameAr(state.settings.reciter),
+        album: "سمّع — Tasmee3",
+      });
+      navigator.mediaSession.setActionHandler("play", () => sheikhAudio.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler("pause", () => sheikhAudio.pause());
+      navigator.mediaSession.setActionHandler("stop", () => stopSheikhPlayer());
+      navigator.mediaSession.setActionHandler("nexttrack", () => playNextSheikhAyah());
+    } catch (_) {}
+  }
+
+  function stopSheikhPlayer() {
+    sheikhState.active = false;
+    sheikhAudio.pause();
+    sheikhAudio.removeAttribute("src");
+    highlightPlayingAyah(0, 0);
+    if (els.sheikhPlayerBar) els.sheikhPlayerBar.classList.add("hidden");
+  }
+
+  function playNextSheikhAyah() {
+    const sObj = (state.surahs || []).find((x) => Number(x.number) === Number(sheikhState.surah));
+    const maxAyah = sObj ? Number(sObj.ayah_count) : 7;
+    let nextSurah = sheikhState.surah;
+    let nextAyah = sheikhState.ayah + 1;
+    if (nextAyah > maxAyah) {
+      if (nextSurah < 114) {
+        nextSurah += 1;
+        nextAyah = 1;
+      } else {
+        stopSheikhPlayer();
+        return;
+      }
+    }
+    playSheikhAyah(nextSurah, nextAyah, { continuous: sheikhState.continuous });
+  }
+
+  async function playSheikhAyah(surah, ayah, opts = {}) {
+    sheikhState.surah = Number(surah) || 1;
+    sheikhState.ayah = Number(ayah) || 1;
+    if (opts.continuous !== undefined) sheikhState.continuous = Boolean(opts.continuous);
+    sheikhState.repeatTarget = els.sheikhRepeatSelect ? parseInt(els.sheikhRepeatSelect.value, 10) : 1;
+    sheikhState.repeatDone = 0;
+    sheikhState.speed = els.sheikhSpeedSelect ? parseFloat(els.sheikhSpeedSelect.value) || 1.0 : 1.0;
+    sheikhState.active = true;
+
+    const rec = state.settings.reciter || "alafasy";
+    const sObj = (state.surahs || []).find((x) => Number(x.number) === sheikhState.surah);
+    const sName = sObj ? sObj.name_ar : `سورة ${sheikhState.surah}`;
+    if (els.sheikhPlayerBar) els.sheikhPlayerBar.classList.remove("hidden");
+    if (els.sheikhPlayerTitle) {
+      els.sheikhPlayerTitle.textContent = `${sName} — آية ${toArabicDigits(sheikhState.ayah)}`;
+    }
+    if (els.sheikhPlayerStatus) {
+      els.sheikhPlayerStatus.textContent = `${reciterNameAr(rec)} • جارٍ التحميل...`;
+    }
+    if (els.btnSheikhContinuous) {
+      els.btnSheikhContinuous.classList.toggle("btn-primary", sheikhState.continuous);
+    }
+    highlightPlayingAyah(sheikhState.surah, sheikhState.ayah);
+    updateSheikhMediaSession();
+
+    const url = `/api/listen?surah=${sheikhState.surah}&ayah=${sheikhState.ayah}&reciter=${encodeURIComponent(rec)}`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        let msg = "يحتاج الاستماع الأول لهذه الآية إلى اتصال بالإنترنت.";
+        try {
+          const err = await res.json();
+          if (err && err.detail) msg = err.detail;
+        } catch (_) {}
+        if (els.sheikhPlayerStatus) els.sheikhPlayerStatus.textContent = msg;
+        return;
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      sheikhAudio.src = objUrl;
+      sheikhAudio.playbackRate = sheikhState.speed;
+      await sheikhAudio.play();
+      if (els.btnSheikhPlayPause) els.btnSheikhPlayPause.textContent = "⏸";
+      if (els.sheikhPlayerStatus) els.sheikhPlayerStatus.textContent = reciterNameAr(rec);
+    } catch (_) {
+      if (els.sheikhPlayerStatus) {
+        els.sheikhPlayerStatus.textContent = "تعذّر تشغيل التلاوة — تحقّق من الاتصال بالإنترنت في المرة الأولى.";
+      }
+    }
+  }
+
+  sheikhAudio.addEventListener("pause", () => {
+    if (els.btnSheikhPlayPause) els.btnSheikhPlayPause.textContent = "▶";
+  });
+  sheikhAudio.addEventListener("play", () => {
+    if (els.btnSheikhPlayPause) els.btnSheikhPlayPause.textContent = "⏸";
+  });
+  sheikhAudio.addEventListener("ended", () => {
+    if (!sheikhState.active) return;
+    sheikhState.repeatDone += 1;
+    if (sheikhState.repeatTarget === 0 || sheikhState.repeatDone < sheikhState.repeatTarget) {
+      sheikhAudio.currentTime = 0;
+      sheikhAudio.playbackRate = sheikhState.speed;
+      sheikhAudio.play().catch(() => {});
+      return;
+    }
+    if (sheikhState.continuous) {
+      playNextSheikhAyah();
+    } else {
+      highlightPlayingAyah(0, 0);
+    }
+  });
+
+  if (els.btnSheikhPlayPause) {
+    els.btnSheikhPlayPause.addEventListener("click", () => {
+      if (sheikhAudio.paused) sheikhAudio.play().catch(() => {});
+      else sheikhAudio.pause();
+    });
+  }
+  if (els.btnSheikhStop) {
+    els.btnSheikhStop.addEventListener("click", () => stopSheikhPlayer());
+  }
+  if (els.btnSheikhContinuous) {
+    els.btnSheikhContinuous.addEventListener("click", () => {
+      sheikhState.continuous = !sheikhState.continuous;
+      els.btnSheikhContinuous.classList.toggle("btn-primary", sheikhState.continuous);
+    });
+  }
+  if (els.sheikhRepeatSelect) {
+    els.sheikhRepeatSelect.addEventListener("change", () => {
+      sheikhState.repeatTarget = parseInt(els.sheikhRepeatSelect.value, 10);
+      sheikhState.repeatDone = 0;
+    });
+  }
+  if (els.sheikhSpeedSelect) {
+    els.sheikhSpeedSelect.addEventListener("change", () => {
+      sheikhState.speed = parseFloat(els.sheikhSpeedSelect.value) || 1.0;
+      sheikhAudio.playbackRate = sheikhState.speed;
+    });
+  }
+
+  // Double-click or contextmenu (long-press on mobile) on any Mushaf ayah plays it with Sheikh player
+  document.addEventListener("dblclick", (ev) => {
+    const ayahEl = ev.target && ev.target.closest && ev.target.closest(".quran-ayah");
+    if (!ayahEl) return;
+    const s = Number(ayahEl.dataset.surah);
+    const a = Number(ayahEl.dataset.ayah);
+    if (s && a) playSheikhAyah(s, a, { continuous: false });
+  });
+  document.addEventListener("contextmenu", (ev) => {
+    const ayahEl = ev.target && ev.target.closest && ev.target.closest(".quran-ayah");
+    if (!ayahEl) return;
+    ev.preventDefault();
+    const s = Number(ayahEl.dataset.surah);
+    const a = Number(ayahEl.dataset.ayah);
+    if (s && a) playSheikhAyah(s, a, { continuous: true });
+  });
 
   boot();
 })();

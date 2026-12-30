@@ -104,13 +104,14 @@ class QuranTranscriber:
         except Exception:  # noqa: BLE001
             pass
 
-    def transcribe_array(self, audio: np.ndarray) -> TranscriptionResult:
+    def transcribe_array(self, audio: np.ndarray, *, mic_gain: float = 1.0) -> TranscriptionResult:
         """Run blind Golden acoustic recognition on 16 kHz mono float32 PCM (with 1 s lead silence)."""
+        from tasmee3.audio_prep import preprocess_pcm
         from tasmee3.golden_engine import CHUNK_SAMPLES, LEAD_SILENCE_SAMPLES
 
         if audio.ndim != 1:
             audio = audio.reshape(-1)
-        audio = np.ascontiguousarray(audio, dtype=np.float32)
+        audio = preprocess_pcm(audio, sample_rate=AUDIO_SAMPLE_RATE, mic_gain=mic_gain)
         duration_sec = float(len(audio)) / float(AUDIO_SAMPLE_RATE)
 
         if len(audio) < int(AUDIO_SAMPLE_RATE * 0.15):

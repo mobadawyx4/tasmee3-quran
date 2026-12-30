@@ -3165,3 +3165,57 @@ body.quran-sheet-open {
   gap: 0.5rem;
   margin-top: 0.55rem;
 }
+
+/* Slim bottom Sheikh recitation player bar */
+.sheikh-player-bar {
+  position: fixed;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  inset-inline: 12px;
+  max-width: 720px;
+  margin: 0 auto;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.85rem;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+}
+
+.sheikh-player-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.sheikh-player-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.sheikh-player-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.sheikh-select {
+  padding: 0.25rem 0.45rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.quran-ayah.is-playing {
+  background: rgba(154, 118, 54, 0.24);
+  border-radius: 6px;
+}

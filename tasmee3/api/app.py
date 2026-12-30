@@ -57,6 +57,7 @@ class CachedStaticFiles(StaticFiles):
 class SettingsPatch(BaseModel):
     mode: Optional[str] = None
     alert_sensitivity: Optional[str] = None
+    reciter: Optional[str] = None
     mic_gain: Optional[float] = None
     mic_calibrated: Optional[bool] = None
     confidence_threshold: Optional[float] = None
@@ -1245,19 +1246,33 @@ def create_app(
     def listen_ayah(
         surah: int = Query(..., ge=1, le=114),
         ayah: int = Query(..., ge=1),
+        reciter: Optional[str] = Query(None),
     ):
-        """Stream or cache a single reference ayah MP3 on demand (never bundled in repo)."""
+        """Stream or cache a single reference ayah MP3 on demand with LRU cap (never bundled)."""
+        from tasmee3.reciter import (
+            enforce_recitation_cache_lru,
+            everyayah_url,
+            resolve_reciter,
+            touch_cache_file,
+        )
+
         try:
             quran.get_ayat(surah, ayah, ayah)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="رقم السورة أو الآية غير صالح.") from exc
 
-        cache_dir = get_recitation_cache_dir()
+        rec_id = reciter or storage.get_settings().get("reciter", "alafasy")
+        rec = resolve_reciter(rec_id)
+        cache_root = get_recitation_cache_dir().parent
+        cache_dir = cache_root / rec["folder"]
+        cache_dir.mkdir(parents=True, exist_ok=True)
         filename = f"{surah:03d}{ayah:03d}.mp3"
         cached_path = cache_dir / filename
 
-        if not cached_path.exists() or cached_path.stat().st_size < 512:
-            url = f"https://everyayah.com/data/Husary_128kbps/{filename}"
+        if cached_path.exists() and cached_path.stat().st_size >= 512:
+            touch_cache_file(cached_path)
+        else:
+            url = everyayah_url(rec["id"], surah, ayah)
             try:
                 import httpx
 
@@ -1267,10 +1282,11 @@ def create_app(
                 tmp_path = cached_path.with_suffix(".mp3.part")
                 tmp_path.write_bytes(resp.content)
                 tmp_path.replace(cached_path)
+                enforce_recitation_cache_lru(cache_root)
             except Exception as exc:  # noqa: BLE001
                 raise HTTPException(
                     status_code=503,
-                    detail="تعذر تشغيل التلاوة الصحيحة: يتطلب الاستماع للآية اتصالاً بالإنترنت في المرة الأولى فقط (الملفات الصوتية غير مضمّنة في البرنامج).",
+                    detail="يحتاج الاستماع الأول لهذه الآية إلى اتصال بالإنترنت، وبعدها تُحفظ تلقائياً للعمل دون إنترنت.",
                 ) from exc
 
         return FileResponse(str(cached_path), media_type="audio/mpeg", filename=filename)

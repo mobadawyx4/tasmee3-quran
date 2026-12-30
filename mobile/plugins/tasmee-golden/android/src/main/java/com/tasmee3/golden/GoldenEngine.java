@@ -186,6 +186,54 @@ final class GoldenEngine {
             short val = (short) ((hi << 8) | lo);
             samples[i] = val / 32768.0f;
         }
+        return preprocessPcm(samples, 1.0f);
+    }
+
+    /**
+     * 90 Hz high-pass filter + per-device mic gain + gentle RMS boost + tanh soft-clip.
+     */
+    public static float[] preprocessPcm(float[] samples, float micGain) {
+        if (samples == null || samples.length == 0) return samples;
+        int n = samples.length;
+        // 1. First-order 90 Hz high-pass filter at 16 kHz (alpha = rc / (rc + dt) ~= 0.9659)
+        float alpha = 0.9659f;
+        float prevX = samples[0];
+        float prevY = 0.0f;
+        samples[0] = 0.0f;
+        for (int i = 1; i < n; i++) {
+            float curX = samples[i];
+            float curY = alpha * (prevY + curX - prevX);
+            samples[i] = curY;
+            prevX = curX;
+            prevY = curY;
+        }
+
+        // 2. Apply calibrated micGain + gentle RMS lift for quiet mics
+        float gain = Math.max(0.25f, Math.min(6.0f, micGain));
+        double sumSq = 0.0;
+        for (int i = 0; i < n; i++) {
+            samples[i] *= gain;
+            sumSq += samples[i] * samples[i];
+        }
+        double rms = Math.sqrt(sumSq / n);
+        if (rms > 0.003 && rms < 0.05) {
+            float extra = (float) Math.min(2.5, 0.10 / rms);
+            for (int i = 0; i < n; i++) {
+                samples[i] *= extra;
+            }
+        }
+
+        // 3. Safe tanh soft-clipping
+        float peak = 0.0f;
+        for (int i = 0; i < n; i++) {
+            float a = Math.abs(samples[i]);
+            if (a > peak) peak = a;
+        }
+        if (peak > 0.85f) {
+            for (int i = 0; i < n; i++) {
+                samples[i] = (float) (0.95 * Math.tanh(samples[i] / 0.95));
+            }
+        }
         return samples;
     }
 

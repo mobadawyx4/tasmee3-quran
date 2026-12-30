@@ -20,6 +20,7 @@ ALLOWED_QURAN_KHATMAH_DAYS = (30, 60, 90)
 DEFAULT_SETTINGS: dict[str, Any] = {
     "mode": "normal",  # "light" | "normal" | "strict"
     "alert_sensitivity": "calm",  # "calm" | "normal" | "strict"
+    "reciter": "alafasy",  # "alafasy" | "husary"
     "mic_gain": 1.0,  # Per-device calibrated gain multiplier (0.25 - 6.0)
     "mic_calibrated": False,
     "confidence_threshold": DEFAULT_UNCERTAIN_THRESHOLD,
@@ -198,6 +199,11 @@ class LocalStorage:
             if sens not in ("calm", "normal", "strict"):
                 raise ValueError("alert_sensitivity must be 'calm', 'normal', or 'strict'.")
             cleaned["alert_sensitivity"] = sens
+        if "reciter" in updates:
+            rec = str(updates["reciter"]).strip().lower()
+            if rec not in ("alafasy", "husary"):
+                raise ValueError("reciter must be 'alafasy' or 'husary'.")
+            cleaned["reciter"] = rec
         if "mic_gain" in updates:
             try:
                 mg = float(updates["mic_gain"])

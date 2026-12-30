@@ -60,6 +60,11 @@ from tasmee3.engine.normalize import (
     tokenize_reference_ayat,
     words_match,
 )
+from tasmee3.engine.variants import (
+    DEFAULT_SENSITIVITY,
+    get_sensitivity_config,
+    is_accepted_variant,
+)
 from tasmee3.quran_text import Ayah
 from tasmee3.engine.similar_verse import SimilarVerseIndex
 
@@ -171,6 +176,7 @@ class LiveRecitationSession:
         surah_name_ar: str,
         mode: str = "normal",
         confidence_threshold: float = DEFAULT_UNCERTAIN_THRESHOLD,
+        alert_sensitivity: str = DEFAULT_SENSITIVITY,
         start_word_offset: int = 0,
     ) -> None:
         if mode not in ("light", "normal", "strict"):
@@ -185,7 +191,15 @@ class LiveRecitationSession:
         self.start_ayah = ayat[0].ayah
         self.end_ayah = ayat[-1].ayah
         self.mode = mode
-        self.confidence_threshold = confidence_threshold
+        self.alert_sensitivity = str(alert_sensitivity or DEFAULT_SENSITIVITY).strip().lower()
+        sens_cfg = get_sensitivity_config(self.alert_sensitivity)
+        # Unify live threshold with final report sensitivity so amber never beeps
+        # and zero words beep in live mode if they end green/amber in final report.
+        self.confidence_threshold = (
+            max(confidence_threshold, sens_cfg["red_min_confidence"])
+            if self.alert_sensitivity == "calm"
+            else sens_cfg["red_min_confidence"]
+        )
         self.start_word_offset = max(0, int(start_word_offset))
 
         all_ref_words: list[ReferenceWord] = tokenize_reference_ayat(ayat)
@@ -1000,12 +1014,29 @@ class LiveRecitationSession:
                     len(incoming) > back
                     and all(
                         words_match(self.slots[self.pointer - back + b].ref.text, incoming[b].text)
+                        or is_accepted_variant(self.slots[self.pointer - back + b].ref.text, incoming[b].text)
                         for b in range(back)
                     )
-                    and words_match(self.slots[self.pointer].ref.text, incoming[back].text)
+                    and (
+                        words_match(self.slots[self.pointer].ref.text, incoming[back].text)
+                        or is_accepted_variant(self.slots[self.pointer].ref.text, incoming[back].text)
+                    )
                 ):
                     incoming = incoming[back:]
                     break
+
+        # 4. Waqf/Ibtida pause & resume tolerance: repeating the last 1-2 already-recited words
+        #    to reconnect after a pause is natural — never extra, never penalized, in all modes.
+        if self.pointer > 0 and incoming:
+            for back in (2, 1):
+                if self.pointer >= back and len(incoming) >= back:
+                    if all(
+                        words_match(self.slots[self.pointer - back + b].ref.text, incoming[b].text)
+                        or is_accepted_variant(self.slots[self.pointer - back + b].ref.text, incoming[b].text)
+                        for b in range(back)
+                    ):
+                        incoming = incoming[back:]
+                        break
 
         return incoming
 
