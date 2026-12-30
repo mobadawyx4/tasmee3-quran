@@ -256,6 +256,95 @@ class SimilarVerseIndex:
         }
 
 
+    def build_slip_for_candidate(
+        self,
+        *,
+        expected_ayat: list[Ayah],
+        candidate_surah: int,
+        candidate_start_ayah: int,
+        candidate_end_ayah: Optional[int] = None,
+        confidence: float = 0.9,
+        matched_words: int = 4,
+        require_shared_vocab: bool = True,
+    ) -> Optional[dict[str, Any]]:
+        """Build a verified side-by-side slip payload for a located candidate span.
+
+        Used by the Golden Quran path when the whole-mushaf phoneme locator identifies
+        that the reciter jumped into a different ayah/surah. Enforces the same honesty
+        gates: candidate must be outside the expected range and genuinely share Quranic
+        vocabulary (mutashabih) with the expected passage.
+        """
+        if not expected_ayat:
+            return None
+        exp_surah = expected_ayat[0].surah
+        exp_start = expected_ayat[0].ayah
+        exp_end = expected_ayat[-1].ayah
+        try:
+            cand_surah_obj = self._corpus.get_surah(candidate_surah)
+        except ValueError:
+            return None
+        cand_start = max(1, min(candidate_start_ayah, cand_surah_obj.ayah_count))
+        span_len = max(1, min(3, len(expected_ayat)))
+        cand_end = (
+            min(cand_surah_obj.ayah_count, candidate_end_ayah)
+            if candidate_end_ayah is not None
+            else min(cand_surah_obj.ayah_count, cand_start + span_len - 1)
+        )
+        if cand_end < cand_start:
+            cand_end = cand_start
+        # Must be outside the expected passage
+        if candidate_surah == exp_surah and not (cand_end < exp_start or cand_start > exp_end):
+            return None
+
+        matched_ayat = self._corpus.get_ayat(candidate_surah, cand_start, cand_end)
+        if require_shared_vocab:
+            exp_norm_set = {rw.norm for rw in tokenize_reference_ayat(expected_ayat) if rw.norm}
+            cand_norm_set = {rw.norm for rw in tokenize_reference_ayat(matched_ayat) if rw.norm}
+            if len(exp_norm_set & cand_norm_set) < 2:
+                return None
+
+        exp_surah_obj = self._corpus.get_surah(exp_surah)
+        exp_diff_words, cand_diff_words = self._side_by_side_diff(expected_ayat, matched_ayat)
+
+        exp_range_ar = (
+            f"سورة {exp_surah_obj.name_ar} (الآية {exp_start})"
+            if exp_start == exp_end
+            else f"سورة {exp_surah_obj.name_ar} (الآيات {exp_start}–{exp_end})"
+        )
+        cand_range_ar = (
+            f"سورة {cand_surah_obj.name_ar} (الآية {cand_start})"
+            if cand_start == cand_end
+            else f"سورة {cand_surah_obj.name_ar} (الآيات {cand_start}–{cand_end})"
+        )
+
+        return {
+            "confidence": round(float(confidence), 3),
+            "matched_words": int(matched_words),
+            "notice_ar": (
+                f"يبدو أنك انتقلت إلى آية متشابهة: {cand_range_ar} بدلاً من {exp_range_ar}. "
+                "قارن الكلمات المختلفة بين الآيتين أدناه:"
+            ),
+            "expected": {
+                "surah": exp_surah,
+                "surah_name_ar": exp_surah_obj.name_ar,
+                "start_ayah": exp_start,
+                "end_ayah": exp_end,
+                "label_ar": exp_range_ar,
+                "text": " ".join(a.text for a in expected_ayat),
+                "words": exp_diff_words,
+            },
+            "matched": {
+                "surah": candidate_surah,
+                "surah_name_ar": cand_surah_obj.name_ar,
+                "start_ayah": cand_start,
+                "end_ayah": cand_end,
+                "label_ar": cand_range_ar,
+                "text": " ".join(a.text for a in matched_ayat),
+                "words": cand_diff_words,
+            },
+        }
+
+
 _cached_indexes: dict[int, SimilarVerseIndex] = {}
 
 

@@ -24,6 +24,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "save_recordings": False,
     "live_alert_sound": True,
     "adhkar_reminders_enabled": False,
+    "adhkar_morning_reminder_enabled": False,
+    "adhkar_evening_reminder_enabled": False,
     "adhkar_morning_time": "06:00",
     "adhkar_evening_time": "17:00",
     "quran_wird_mode": "pages",  # "pages" | "khatmah"
@@ -31,6 +33,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "quran_khatmah_days": 30,
     "quran_reminder_enabled": False,
     "quran_reminder_time": "18:00",
+    "quran_followup_enabled": True,
+    "quran_followup_delay_hours": 3,
 }
 
 
@@ -182,8 +186,37 @@ class LocalStorage:
             cleaned["save_recordings"] = bool(updates["save_recordings"])
         if "live_alert_sound" in updates:
             cleaned["live_alert_sound"] = bool(updates["live_alert_sound"])
+        if "adhkar_morning_reminder_enabled" in updates:
+            cleaned["adhkar_morning_reminder_enabled"] = bool(
+                updates["adhkar_morning_reminder_enabled"]
+            )
+        if "adhkar_evening_reminder_enabled" in updates:
+            cleaned["adhkar_evening_reminder_enabled"] = bool(
+                updates["adhkar_evening_reminder_enabled"]
+            )
         if "adhkar_reminders_enabled" in updates:
-            cleaned["adhkar_reminders_enabled"] = bool(updates["adhkar_reminders_enabled"])
+            legacy_val = bool(updates["adhkar_reminders_enabled"])
+            cleaned["adhkar_reminders_enabled"] = legacy_val
+            if (
+                "adhkar_morning_reminder_enabled" not in updates
+                and "adhkar_evening_reminder_enabled" not in updates
+            ):
+                cleaned["adhkar_morning_reminder_enabled"] = legacy_val
+                cleaned["adhkar_evening_reminder_enabled"] = legacy_val
+        elif (
+            "adhkar_morning_reminder_enabled" in cleaned
+            or "adhkar_evening_reminder_enabled" in cleaned
+        ):
+            current = self.get_settings()
+            m_on = cleaned.get(
+                "adhkar_morning_reminder_enabled",
+                current.get("adhkar_morning_reminder_enabled", False),
+            )
+            e_on = cleaned.get(
+                "adhkar_evening_reminder_enabled",
+                current.get("adhkar_evening_reminder_enabled", False),
+            )
+            cleaned["adhkar_reminders_enabled"] = bool(m_on or e_on)
         if "adhkar_morning_time" in updates:
             t_val = str(updates["adhkar_morning_time"]).strip()
             if not _HHMM_RE.match(t_val):
@@ -217,6 +250,16 @@ class LocalStorage:
             cleaned["quran_khatmah_days"] = k_days
         if "quran_reminder_enabled" in updates:
             cleaned["quran_reminder_enabled"] = bool(updates["quran_reminder_enabled"])
+        if "quran_followup_enabled" in updates:
+            cleaned["quran_followup_enabled"] = bool(updates["quran_followup_enabled"])
+        if "quran_followup_delay_hours" in updates:
+            try:
+                delay_h = int(updates["quran_followup_delay_hours"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("quran_followup_delay_hours must be an integer.") from exc
+            if delay_h < 0 or delay_h > 12:
+                raise ValueError("quran_followup_delay_hours must be between 0 and 12.")
+            cleaned["quran_followup_delay_hours"] = delay_h
         if "quran_reminder_time" in updates:
             r_time = str(updates["quran_reminder_time"]).strip()
             if not _HHMM_RE.match(r_time):

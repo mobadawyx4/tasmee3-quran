@@ -1,12 +1,12 @@
 {
   "name": "tasmee3-mobile",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "tasmee3": {
-    "androidVersionCode": 2,
-    "iosBuildNumber": 2
+    "androidVersionCode": 3,
+    "iosBuildNumber": 3
   },
   "private": true,
-  "description": "Same3 (سمع) / Tasmee3 mobile shell — Capacitor 9 + offline Pyodide/FastAPI + on-device whisper.cpp",
+  "description": "Same3 (سمع) / Tasmee3 mobile shell — Capacitor 9 + offline Pyodide/FastAPI + on-device Golden Quran Tasmee Engine",
   "scripts": {
     "build:web": "node scripts/build-web.mjs",
     "assets": "python3 scripts/generate-assets.py",
@@ -36,7 +36,8 @@
     "@capacitor/status-bar": "9.0.4",
     "@capawesome/capacitor-audio-session": "9.0.0",
     "@capgo/capacitor-native-audio": "9.0.3",
-    "tasmee-whisper": "file:./plugins/tasmee-whisper"
+    "tasmee-golden": "file:./plugins/tasmee-golden",
+    "tasmee-notifications": "file:./plugins/tasmee-notifications"
   },
   "devDependencies": {
     "@capacitor/cli": "9.2.1",

@@ -34,7 +34,7 @@
     <div class="model-strip-inner">
       <div class="model-strip-copy">
         <strong id="model-banner-title">تحميل نموذج التلاوة (مرة واحدة فقط)</strong>
-        <span id="model-banner-desc">نموذج محلي بحجم ~78 ميجابايت، ثم يعمل البرنامج بالكامل دون إنترنت.</span>
+        <span id="model-banner-desc">نموذج محلي بحجم ~25 ميجابايت، ثم يعمل البرنامج بالكامل دون إنترنت.</span>
       </div>
       <button id="btn-download-model" class="btn btn-primary btn-sm" type="button">تحميل النموذج</button>
     </div>
@@ -215,7 +215,7 @@
 
     <footer class="quiet-footer">
       <p>يفحص «سمّع» الكلمات واحتمالات التشكيل فقط، ولا يحكم على أحكام التجويد (كالمد والغنة والإخفاء)، ولا يغني عن الشيخ أو المعلم.</p>
-      <p class="footer-sub">صوتك لا يغادر جهازك ويُحذف فور انتهاء الفحص • النص القرآني من <a href="https://tanzil.net" target="_blank" rel="noopener">مشروع تنزيل</a> (CC BY 3.0) • خط Amiri Quran</p>
+      <p class="footer-sub">صوتك لا يغادر جهازك ويُحذف فور انتهاء الفحص • نموذج التسميع الصوتي: <a href="https://github.com/Golden-Quran/tasmee-engine" target="_blank" rel="noopener">Tasmee model by Golden Quran</a> (CC BY-SA 4.0) • النص القرآني وجداول الكلمات المشتقة منه من <a href="https://tanzil.net" target="_blank" rel="noopener">مشروع تنزيل</a> (CC BY 3.0) • خط Amiri Quran</p>
     </footer>
   </section>
 
@@ -912,39 +912,75 @@
           </div>
           <div class="setting-row setting-row-plain quran-reminder-row">
             <div class="setting-copy">
-              <label for="setting-quran-reminder" class="setting-title">تذكير محلي بالورد القرآني</label>
-              <p class="setting-note">إشعار متصفح محلي أثناء فتح التطبيق فقط — معطّل افتراضياً.</p>
+              <label for="setting-quran-reminder" class="setting-title">تذكير يومي بالورد القرآني</label>
+              <p class="setting-note">إشعار محلي دون إنترنت — يُتخطّى تلقائياً إذا أكملت وردك اليوم، ومعطّل افتراضياً.</p>
             </div>
             <input id="setting-quran-reminder" type="checkbox" />
           </div>
           <div id="quran-reminder-time-row" class="reminder-times-row quran-reminder-time-row">
             <label class="time-field">
-              <span>وقت التذكير</span>
+              <span>وقت الورد</span>
               <input id="setting-quran-reminder-time" type="time" value="18:00" />
+            </label>
+            <label class="time-field">
+              <span>متابعة لطيفة (مرة واحدة إن لم يكتمل)</span>
+              <select id="setting-quran-followup-delay">
+                <option value="0">إيقاف المتابعة</option>
+                <option value="1">بعد ساعة</option>
+                <option value="2">بعد ساعتين</option>
+                <option value="3" selected>بعد ٣ ساعات</option>
+                <option value="4">بعد ٤ ساعات</option>
+                <option value="6">بعد ٦ ساعات</option>
+              </select>
             </label>
           </div>
           <p id="quran-notif-status" class="setting-note hidden"></p>
         </div>
 
         <div class="setting-block setting-block-adhkar">
+          <div class="setting-block-head">
+            <span class="home-card-eyebrow eyebrow-gold">تذكيرات الأذكار المحلية</span>
+            <p class="setting-note">محلية بالكامل دون إنترنت أو حساب — يُتخطّى تذكير اليوم تلقائياً عند إتمامه.</p>
+          </div>
           <div class="setting-row setting-row-plain">
             <div class="setting-copy">
-              <label for="setting-adhkar-reminders" class="setting-title">تذكير محلي بأذكار الصباح والمساء</label>
-              <p class="setting-note">إشعار متصفح محلي فقط أثناء فتح التطبيق — بدون خادم خارجي، ومعطّل افتراضياً.</p>
+              <label for="setting-adhkar-morning-reminder" class="setting-title">تذكير أذكار الصباح</label>
             </div>
-            <input id="setting-adhkar-reminders" type="checkbox" />
+            <div class="reminder-inline-controls">
+              <input id="setting-adhkar-morning-time" type="time" value="06:00" aria-label="وقت أذكار الصباح" />
+              <input id="setting-adhkar-morning-reminder" type="checkbox" />
+            </div>
           </div>
-          <div id="adhkar-reminder-times" class="reminder-times-row">
-            <label class="time-field">
-              <span>وقت أذكار الصباح</span>
-              <input id="setting-adhkar-morning-time" type="time" value="06:00" />
-            </label>
-            <label class="time-field">
-              <span>وقت أذكار المساء</span>
-              <input id="setting-adhkar-evening-time" type="time" value="17:00" />
-            </label>
+          <div class="setting-row setting-row-plain">
+            <div class="setting-copy">
+              <label for="setting-adhkar-evening-reminder" class="setting-title">تذكير أذكار المساء</label>
+            </div>
+            <div class="reminder-inline-controls">
+              <input id="setting-adhkar-evening-time" type="time" value="17:00" aria-label="وقت أذكار المساء" />
+              <input id="setting-adhkar-evening-reminder" type="checkbox" />
+            </div>
+          </div>
+          <div class="reminder-actions-row">
+            <button id="btn-test-notification" class="btn btn-ghost btn-sm" type="button">اختبار الإشعار</button>
+            <button id="btn-notif-exact-alarm" class="btn btn-ghost btn-sm hidden" type="button">السماح بالتوقيت الدقيق</button>
+            <button id="btn-notif-battery" class="btn btn-ghost btn-sm hidden" type="button">استثناء تحسين البطارية</button>
           </div>
           <p id="adhkar-notif-status" class="setting-note hidden"></p>
+        </div>
+
+        <div class="setting-block setting-block-licenses">
+          <div class="setting-block-head">
+            <span class="home-card-eyebrow eyebrow-gold">المصادر والتراخيص</span>
+            <p class="setting-note">محرك ونموذج التسميع الصوتي يعمل محلياً دون إنترنت. النموذج الصوتي غير معدّل ومرخّص بموجب CC BY-SA 4.0.</p>
+          </div>
+          <p class="setting-note" dir="ltr" style="text-align:left;font-size:0.82rem;opacity:0.88;">Tasmee model by Golden Quran (https://github.com/Golden-Quran/tasmee-engine), CC BY-SA 4.0</p>
+          <p class="setting-note">
+            التراخيص المضمّنة محلياً:
+            <a href="/api/licenses/TasmeeEngine-NOTICE.txt" target="_blank" rel="noopener">NOTICE</a> •
+            <a href="/api/licenses/TasmeeEngine-MODEL_LICENSE.md" target="_blank" rel="noopener">MODEL_LICENSE</a> •
+            <a href="/api/licenses/CC-BY-SA-4.0.txt" target="_blank" rel="noopener">CC BY-SA 4.0</a> •
+            <a href="/api/licenses/ATTRIBUTION.md" target="_blank" rel="noopener">المصادر</a>
+          </p>
         </div>
 
         <div class="settings-footer">

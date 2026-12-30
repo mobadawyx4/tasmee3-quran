@@ -1,0 +1,22 @@
+{
+  "name": "tasmee-notifications",
+  "version": "1.0.0",
+  "description": "Offline local notifications Capacitor plugin for Same3 (سمع) / Tasmee3",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist/",
+    "android/src/",
+    "android/build.gradle",
+    "android/consumer-rules.pro"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=9.0.0"
+  },
+  "license": "MIT"
+}

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tasmee3"
-version = "0.1.0"
-description = "Offline Quran recitation checker (words & possible diacritics) powered by whisper.cpp"
+version = "1.1.0"
+description = "Offline Quran recitation checker (words & possible diacritics) powered by Golden Quran Tasmee Engine"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -15,7 +15,7 @@ dependencies = [
     "numpy==2.4.6; python_version < '3.12'",
     "numpy==2.6.0; python_version >= '3.12'",
     "python-multipart==0.0.37",
-    "pywhispercpp==1.5.3",
+    "tasmee==0.8.1",
     "uvicorn==0.58.0",
 ]
 
@@ -39,7 +39,9 @@ tasmee3 = [
     "static/fonts/*",
     "data/*.xml",
     "data/*.json",
+    "data/*.txt",
     "data/*.md",
+    "data/licenses/*",
 ]
 
 [tool.pytest.ini_options]

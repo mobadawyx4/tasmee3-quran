@@ -109,7 +109,7 @@ fi
 say "Installing dependencies (first run may take a minute)..."
 "$VENV_PY" -m pip install --disable-pip-version-check --upgrade "$SOURCE_DIR"
 
-say "Downloading and verifying the offline Quran speech model (~78 MiB)..."
+say "Verifying the offline Golden Quran speech model (~25 MiB)..."
 "$VENV_PY" -m tasmee3 --download-model
 
 # Resolve bundled brand icons from the source checkout (or installed package).

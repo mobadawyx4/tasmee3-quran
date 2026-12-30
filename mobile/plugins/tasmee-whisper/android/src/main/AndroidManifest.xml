@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!--
-        Microphone and storage permissions belong to the host app. This plugin
-        only decodes PCM buffers already captured by the host application.
-    -->
-</manifest>

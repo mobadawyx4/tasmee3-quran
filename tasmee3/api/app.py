@@ -11,10 +11,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 import anyio
-import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -24,6 +23,7 @@ from tasmee3.asr import QuranTranscriber
 from tasmee3.audio import AudioProcessingError, is_ffmpeg_available, load_audio_bytes_float32
 from tasmee3.config import (
     AUDIO_SAMPLE_RATE,
+    GOLDEN_LICENSES_DIR,
     PACKAGE_DIR,
     get_recitation_cache_dir,
     get_saved_recordings_dir,
@@ -61,6 +61,8 @@ class SettingsPatch(BaseModel):
     save_recordings: Optional[bool] = None
     live_alert_sound: Optional[bool] = None
     adhkar_reminders_enabled: Optional[bool] = None
+    adhkar_morning_reminder_enabled: Optional[bool] = None
+    adhkar_evening_reminder_enabled: Optional[bool] = None
     adhkar_morning_time: Optional[str] = None
     adhkar_evening_time: Optional[str] = None
     quran_wird_mode: Optional[str] = None
@@ -68,6 +70,8 @@ class SettingsPatch(BaseModel):
     quran_khatmah_days: Optional[int] = None
     quran_reminder_enabled: Optional[bool] = None
     quran_reminder_time: Optional[str] = None
+    quran_followup_enabled: Optional[bool] = None
+    quran_followup_delay_hours: Optional[int] = None
 
 
 class AdhkarProgressPatch(BaseModel):
@@ -133,6 +137,11 @@ def create_app(
     # app startup and clean recitations stay fast.
     similar_index_cache: list[SimilarVerseIndex] = []
 
+    def _get_similar_index() -> SimilarVerseIndex:
+        if not similar_index_cache:
+            similar_index_cache.append(get_similar_verse_index(quran))
+        return similar_index_cache[0]
+
     def _detect_similar_verse_slip(
         expected_ayat: list,
         transcribed_text: str,
@@ -141,9 +150,7 @@ def create_app(
     ) -> Optional[dict[str, Any]]:
         if word_error_count < 2 or report_score >= 88.0:
             return None
-        if not similar_index_cache:
-            similar_index_cache.append(get_similar_verse_index(quran))
-        return similar_index_cache[0].detect_slip(
+        return _get_similar_index().detect_slip(
             expected_ayat=expected_ayat,
             transcribed_text=transcribed_text,
             report_score=report_score,
@@ -578,30 +585,57 @@ def create_app(
                 detail="تعذر قراءة الملف الصوتي. تأكد من أن الملف بصيغة صوتية صالحة (WAV/MP3/OGG/M4A).",
             ) from exc
 
-        # Strictly blind transcription on worker thread (never blocks event loop!)
-        transcription = await anyio.to_thread.run_sync(asr.transcribe_array, audio_samples)
+        # Grade via Golden Quran engine (with all 5 mitigations) when supported,
+        # or fall back to word-level compare_recitation for mock/stub test transcribers.
+        if hasattr(asr, "check_passage"):
+            report, transcription = await anyio.to_thread.run_sync(
+                lambda: asr.check_passage(
+                    audio_samples,
+                    ayat,
+                    mode=effective_mode,
+                    confidence_threshold=effective_threshold,
+                    start_word_offset=max(0, int(start_word_offset)),
+                    similar_index_getter=_get_similar_index,
+                )
+            )
+            report_dict = report.to_dict()
+            if report_dict.get("similar_verse_slip") is None:
+                err_cnt = (
+                    report.counts["missing"]
+                    + report.counts["substituted"]
+                    + report.counts["extra"]
+                )
+                report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
+                    ayat,
+                    report.transcribed_text,
+                    report.score,
+                    err_cnt,
+                )
+        else:
+            # Strictly blind transcription on worker thread (never blocks event loop!)
+            transcription = await anyio.to_thread.run_sync(asr.transcribe_array, audio_samples)
 
-        report = compare_recitation(
-            ayat,
-            list(transcription.words),
-            mode=effective_mode,
-            confidence_threshold=effective_threshold,
-            start_word_offset=max(0, int(start_word_offset)),
-        )
-        report_dict = report.to_dict()
+            report = compare_recitation(
+                ayat,
+                list(transcription.words),
+                mode=effective_mode,
+                confidence_threshold=effective_threshold,
+                start_word_offset=max(0, int(start_word_offset)),
+            )
+            report_dict = report.to_dict()
 
-        # Feature 5: Similar-verse slip detection (only when clearly confident)
-        err_cnt = (
-            report.counts["missing"]
-            + report.counts["substituted"]
-            + report.counts["extra"]
-        )
-        report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
-            ayat,
-            report.transcribed_text,
-            report.score,
-            err_cnt,
-        )
+            # Feature 5: Similar-verse slip detection (only when clearly confident)
+            err_cnt = (
+                report.counts["missing"]
+                + report.counts["substituted"]
+                + report.counts["extra"]
+            )
+            report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
+                ayat,
+                report.transcribed_text,
+                report.score,
+                err_cnt,
+            )
 
         saved_audio_path: Optional[str] = None
         if should_save:
@@ -667,6 +701,13 @@ def create_app(
             confidence_threshold=effective_threshold,
             start_word_offset=req.start_word_offset,
         )
+        if hasattr(asr, "create_golden_session"):
+            gsess = asr.create_golden_session(
+                ayat,
+                mode=effective_mode,
+                start_word_offset=req.start_word_offset,
+            )
+            sess.attach_golden_session(gsess)
         return {
             "live_session_id": sess.session_id,
             "surah": sess.surah,
@@ -727,8 +768,32 @@ def create_app(
                 detail="تعذر قراءة المقطع الصوتي. سيستمر التسجيل بشكل طبيعي.",
             ) from exc
 
-        # Keep non-overlapping samples in RAM only for final reconciliation (wiped on finish/cancel)
         safe_overlap = max(0.0, min(2.0, float(overlap_seconds)))
+
+        if sess.has_golden_session():
+            if getattr(sess._golden_session, "is_async", False):
+                outcome = await sess.process_golden_audio_chunk_async(
+                    audio_samples,
+                    overlap_seconds=safe_overlap,
+                    latency_ms=(time.perf_counter() - t0) * 1000.0,
+                )
+            else:
+                outcome = await anyio.to_thread.run_sync(
+                    lambda: sess.process_golden_audio_chunk(
+                        audio_samples,
+                        overlap_seconds=safe_overlap,
+                        latency_ms=(time.perf_counter() - t0) * 1000.0,
+                    )
+                )
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            outcome.latency_ms = latency_ms
+            return {
+                "live_session_id": live_session_id,
+                "state": outcome.to_dict(),
+                "chunk_duration_seconds": round(len(audio_samples) / float(AUDIO_SAMPLE_RATE), 2),
+            }
+
+        # Keep non-overlapping samples in RAM only for final reconciliation (wiped on finish/cancel)
         sess.append_audio_samples(audio_samples, overlap_seconds=safe_overlap)
 
         # If the previous chunk was force-cut mid-speech, transcribe a continuous suffix
@@ -811,30 +876,56 @@ def create_app(
         if sess is None:
             raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
 
-        try:
-            # Reconcile any suspicious missing/substituted words against the unbroken full
-            # recording's blind transcription before finalizing, then wipe audio immediately.
-            full_audio = sess.get_full_audio_and_clear()
-            if full_audio is not None and len(full_audio) > 3200 and sess.has_suspicious_errors_for_reconciliation():
-                full_tr = await anyio.to_thread.run_sync(asr.transcribe_array, full_audio)
-                sess.reconcile_with_full_transcription(list(full_tr.words))
-        finally:
-            sess.clear_audio_buffer()
+        if sess.has_golden_session():
+            try:
+                if getattr(sess._golden_session, "is_async", False):
+                    report, final_alerts = await sess.finish_golden_session_async(
+                        similar_index=_get_similar_index()
+                    )
+                else:
+                    report, final_alerts = await anyio.to_thread.run_sync(
+                        lambda: sess.finish_golden_session(similar_index=_get_similar_index())
+                    )
+            finally:
+                sess.clear_audio_buffer()
+            report_dict = report.to_dict()
+            if report_dict.get("similar_verse_slip") is None:
+                err_cnt = (
+                    report.counts["missing"]
+                    + report.counts["substituted"]
+                    + report.counts["extra"]
+                )
+                report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
+                    sess.ayat,
+                    report.transcribed_text,
+                    report.score,
+                    err_cnt,
+                )
+        else:
+            try:
+                # Reconcile any suspicious missing/substituted words against the unbroken full
+                # recording's blind transcription before finalizing, then wipe audio immediately.
+                full_audio = sess.get_full_audio_and_clear()
+                if full_audio is not None and len(full_audio) > 3200 and sess.has_suspicious_errors_for_reconciliation():
+                    full_tr = await anyio.to_thread.run_sync(asr.transcribe_array, full_audio)
+                    sess.reconcile_with_full_transcription(list(full_tr.words))
+            finally:
+                sess.clear_audio_buffer()
 
-        final_alerts = sess.collect_final_missing_alerts()
-        report = sess.finalize_report()
-        report_dict = report.to_dict()
-        err_cnt = (
-            report.counts["missing"]
-            + report.counts["substituted"]
-            + report.counts["extra"]
-        )
-        report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
-            sess.ayat,
-            report.transcribed_text,
-            report.score,
-            err_cnt,
-        )
+            final_alerts = sess.collect_final_missing_alerts()
+            report = sess.finalize_report()
+            report_dict = report.to_dict()
+            err_cnt = (
+                report.counts["missing"]
+                + report.counts["substituted"]
+                + report.counts["extra"]
+            )
+            report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
+                sess.ayat,
+                report.transcribed_text,
+                report.score,
+                err_cnt,
+            )
 
         mean_lat = (
             round(sum(sess.chunk_latencies_ms) / len(sess.chunk_latencies_ms), 1)
@@ -1149,6 +1240,8 @@ def create_app(
         if not cached_path.exists() or cached_path.stat().st_size < 512:
             url = f"https://everyayah.com/data/Husary_128kbps/{filename}"
             try:
+                import httpx
+
                 with httpx.Client(follow_redirects=True, timeout=12.0) as client:
                     resp = client.get(url)
                     resp.raise_for_status()
@@ -1162,5 +1255,24 @@ def create_app(
                 ) from exc
 
         return FileResponse(str(cached_path), media_type="audio/mpeg", filename=filename)
+
+    @app.get("/api/licenses/{filename}", include_in_schema=False)
+    def get_license_file(filename: str):
+        allowed = {
+            "TasmeeEngine-NOTICE.txt",
+            "TasmeeEngine-MODEL_LICENSE.md",
+            "CC-BY-SA-4.0.txt",
+            "ATTRIBUTION.md",
+        }
+        if filename not in allowed:
+            raise HTTPException(status_code=404, detail="الملف غير موجود.")
+        target = (
+            (PACKAGE_DIR / "data" / "ATTRIBUTION.md")
+            if filename == "ATTRIBUTION.md"
+            else (GOLDEN_LICENSES_DIR / filename)
+        )
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="الملف غير موجود.")
+        return PlainTextResponse(target.read_text(encoding="utf-8"))
 
     return app

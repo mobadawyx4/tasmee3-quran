@@ -1,0 +1,199 @@
+package com.tasmee3.notifications;
+
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class ReminderScheduler {
+    private static final String TAG = "TasmeeNotifications";
+    public static final String CHANNEL_ID = "tasmee3_reminders";
+    public static final String PREFS_NAME = "tasmee3_local_notifications";
+    public static final String KEY_SCHEDULED = "scheduled_reminders_json";
+
+    public static final String EXTRA_ID = "tasmee3_notif_id";
+    public static final String EXTRA_KEY = "tasmee3_notif_key";
+    public static final String EXTRA_ACTION = "tasmee3_action";
+    public static final String EXTRA_TITLE = "tasmee3_notif_title";
+    public static final String EXTRA_BODY = "tasmee3_notif_body";
+    public static final String EXTRA_IS_FOLLOWUP = "tasmee3_notif_followup";
+
+    private static final int[] KNOWN_IDS = new int[]{1001, 1002, 1003, 1004};
+    private static final long DAY_MS = 24L * 60L * 60L * 1000L;
+
+    private ReminderScheduler() {}
+
+    public static void ensureChannel(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = context.getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            NotificationChannel existing = nm.getNotificationChannel(CHANNEL_ID);
+            if (existing != null) return;
+
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                "تذكيرات الأذكار والورد",
+                NotificationManager.IMPORTANCE_DEFAULT
+            );
+            channel.setDescription("تذكيرات محلية لأذكار الصباح والمساء والورد القرآني اليومي");
+            channel.enableVibration(true);
+            nm.createNotificationChannel(channel);
+        }
+    }
+
+    public static boolean canScheduleExact(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true;
+        }
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    public static int syncSchedule(Context context, JSONArray reminders) {
+        ensureChannel(context);
+        cancelAllKnown(context);
+
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (reminders == null || reminders.length() == 0) {
+            prefs.edit().remove(KEY_SCHEDULED).apply();
+            return 0;
+        }
+
+        prefs.edit().putString(KEY_SCHEDULED, reminders.toString()).apply();
+
+        long now = System.currentTimeMillis();
+        int scheduled = 0;
+        for (int i = 0; i < reminders.length(); i++) {
+            JSONObject item = reminders.optJSONObject(i);
+            if (item == null) continue;
+            long triggerAtMs = item.optLong("triggerAtMs", 0L);
+            if (triggerAtMs <= now) continue;
+            if (scheduleOne(context, item, triggerAtMs)) {
+                scheduled++;
+            }
+        }
+        return scheduled;
+    }
+
+    public static void rescheduleAll(Context context) {
+        ensureChannel(context);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_SCHEDULED, null);
+        if (raw == null || raw.isEmpty()) return;
+
+        try {
+            JSONArray arr = new JSONArray(raw);
+            JSONArray updated = new JSONArray();
+            long now = System.currentTimeMillis();
+
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject item = arr.optJSONObject(i);
+                if (item == null) continue;
+                long triggerAtMs = item.optLong("triggerAtMs", 0L);
+                boolean isFollowup = item.optBoolean("isFollowup", false);
+                if (triggerAtMs <= now) {
+                    if (isFollowup) {
+                        continue;
+                    }
+                    long daysBehind = ((now - triggerAtMs) / DAY_MS) + 1L;
+                    triggerAtMs += daysBehind * DAY_MS;
+                    item.put("triggerAtMs", triggerAtMs);
+                }
+                scheduleOne(context, item, triggerAtMs);
+                updated.put(item);
+            }
+            prefs.edit().putString(KEY_SCHEDULED, updated.toString()).apply();
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to reschedule reminders", e);
+        }
+    }
+
+    public static void scheduleNextDayAfterFire(Context context, int id) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_SCHEDULED, null);
+        if (raw == null || raw.isEmpty()) return;
+
+        try {
+            JSONArray arr = new JSONArray(raw);
+            long now = System.currentTimeMillis();
+            boolean changed = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject item = arr.optJSONObject(i);
+                if (item == null || item.optInt("id", -1) != id) continue;
+                boolean isFollowup = item.optBoolean("isFollowup", false);
+                if (isFollowup) {
+                    // Never auto-repeat a follow-up without fresh schedule sync.
+                    continue;
+                }
+                long triggerAtMs = item.optLong("triggerAtMs", now);
+                while (triggerAtMs <= now) {
+                    triggerAtMs += DAY_MS;
+                }
+                item.put("triggerAtMs", triggerAtMs);
+                scheduleOne(context, item, triggerAtMs);
+                changed = true;
+                break;
+            }
+            if (changed) {
+                prefs.edit().putString(KEY_SCHEDULED, arr.toString()).apply();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to roll forward daily reminder", e);
+        }
+    }
+
+    private static boolean scheduleOne(Context context, JSONObject item, long triggerAtMs) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return false;
+
+        int id = item.optInt("id", 1001);
+        Intent intent = new Intent(context, ReminderReceiver.class);
+        intent.putExtra(EXTRA_ID, id);
+        intent.putExtra(EXTRA_KEY, item.optString("key", ""));
+        intent.putExtra(EXTRA_ACTION, item.optString("action", ""));
+        intent.putExtra(EXTRA_TITLE, item.optString("title", "سمّع"));
+        intent.putExtra(EXTRA_BODY, item.optString("body", ""));
+        intent.putExtra(EXTRA_IS_FOLLOWUP, item.optBoolean("isFollowup", false));
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pi = PendingIntent.getBroadcast(context, id, intent, flags);
+
+        try {
+            if (canScheduleExact(context)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            }
+            return true;
+        } catch (SecurityException se) {
+            Log.w(TAG, "Exact alarm denied, falling back to inexact alarm", se);
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to schedule alarm id=" + id, e);
+            return false;
+        }
+    }
+
+    public static void cancelAllKnown(Context context) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        int flags = PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE;
+        for (int id : KNOWN_IDS) {
+            Intent intent = new Intent(context, ReminderReceiver.class);
+            PendingIntent pi = PendingIntent.getBroadcast(context, id, intent, flags);
+            if (pi != null) {
+                am.cancel(pi);
+                pi.cancel();
+            }
+        }
+    }
+}

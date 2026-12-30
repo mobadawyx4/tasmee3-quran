@@ -1,4 +1,4 @@
-"""First-run model downloader, SHA-256 verifier, and local cache manager."""
+"""First-run model downloader, SHA-256 verifier, and local cache manager for Golden model.tsm."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable, Optional
-
-import httpx
 
 from tasmee3.config import (
     MODEL_FILENAME,
@@ -53,7 +51,7 @@ def compute_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
 
 
 class ModelManager:
-    """Manages local model verification and resumable first-run download from Hugging Face."""
+    """Manages local Golden model.tsm verification and resumable first-run download."""
 
     def __init__(self, model_path: Optional[Path] = None) -> None:
         self._model_path = model_path or get_model_path()
@@ -108,7 +106,7 @@ class ModelManager:
         self,
         progress_callback: Optional[Callable[[int, int], None]] = None,
     ) -> Path:
-        """Verify existing cached model or download it synchronously from Hugging Face."""
+        """Verify existing cached model or download it synchronously."""
         if self._model_path.exists():
             actual_size = self._model_path.stat().st_size
             if actual_size == MODEL_SIZE_BYTES:
@@ -132,8 +130,10 @@ class ModelManager:
             else:
                 self._model_path.unlink(missing_ok=True)
 
+        import httpx
+
         self._model_path.parent.mkdir(parents=True, exist_ok=True)
-        part_path = self._model_path.with_suffix(".bin.part")
+        part_path = self._model_path.with_suffix(".tsm.part")
 
         last_error: Optional[Exception] = None
         for url in MODEL_URLS:

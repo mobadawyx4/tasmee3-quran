@@ -45,6 +45,8 @@
       save_recordings: false,
       live_alert_sound: true,
       adhkar_reminders_enabled: false,
+      adhkar_morning_reminder_enabled: false,
+      adhkar_evening_reminder_enabled: false,
       adhkar_morning_time: "06:00",
       adhkar_evening_time: "17:00",
       quran_wird_mode: "pages",
@@ -52,6 +54,8 @@
       quran_khatmah_days: 30,
       quran_reminder_enabled: false,
       quran_reminder_time: "18:00",
+      quran_followup_enabled: true,
+      quran_followup_delay_hours: 3,
     },
     quranWird: null,
     quranPage: null,
@@ -341,10 +345,13 @@
     settingLiveSound: $("setting-live-sound"),
     btnTestSound: $("btn-test-sound"),
     settingSaveAudio: $("setting-save-audio"),
-    settingAdhkarReminders: $("setting-adhkar-reminders"),
-    adhkarReminderTimes: $("adhkar-reminder-times"),
+    settingAdhkarMorningReminder: $("setting-adhkar-morning-reminder"),
+    settingAdhkarEveningReminder: $("setting-adhkar-evening-reminder"),
     settingAdhkarMorningTime: $("setting-adhkar-morning-time"),
     settingAdhkarEveningTime: $("setting-adhkar-evening-time"),
+    btnTestNotification: $("btn-test-notification"),
+    btnNotifExactAlarm: $("btn-notif-exact-alarm"),
+    btnNotifBattery: $("btn-notif-battery"),
     adhkarNotifStatus: $("adhkar-notif-status"),
     settingQuranMode: $("setting-quran-mode"),
     settingQuranGoalPagesWrap: $("setting-quran-goal-pages-wrap"),
@@ -354,6 +361,7 @@
     settingQuranReminder: $("setting-quran-reminder"),
     quranReminderTimeRow: $("quran-reminder-time-row"),
     settingQuranReminderTime: $("setting-quran-reminder-time"),
+    settingQuranFollowupDelay: $("setting-quran-followup-delay"),
     quranNotifStatus: $("quran-notif-status"),
     btnSaveSettings: $("btn-save-settings"),
     settingsSavedMsg: $("settings-saved-msg"),
@@ -781,6 +789,8 @@
             ayah: w.ayah,
             confidence: slot.confidence,
             diacritic_diffs: slot.diacritic_diffs || [],
+            note_ar: slot.note_ar || null,
+            harakat_reason: slot.harakat_reason || null,
           };
         } else if (slot.status === "uncertain") {
           cls += " mw-amber mw-tappable";
@@ -899,7 +909,7 @@
       els.modelProgressBar.style.width = `${pct}%`;
       els.modelProgressPct.textContent = `${pct.toFixed(1)}%`;
       const dlMb = ((data.downloaded_bytes || 0) / (1024 * 1024)).toFixed(1);
-      const totMb = ((data.total_bytes || 81768585) / (1024 * 1024)).toFixed(1);
+      const totMb = ((data.total_bytes || 24594952) / (1024 * 1024)).toFixed(1);
       els.modelProgressLabel.textContent =
         data.status === "verifying"
           ? "جارٍ التحقق من سلامة الملف (SHA-256)..."
@@ -1475,28 +1485,11 @@
       state.recordedChunks = [];
 
       const SILENCE_RMS = 0.014;
-      const OVERLAP_SEC = 0.85;
-
-      function extractTailSamples(chunks, tailSampleCount) {
-        let total = 0;
-        for (const c of chunks) total += c.length;
-        if (total === 0) return null;
-        const keep = Math.min(total, tailSampleCount);
-        const out = new Float32Array(keep);
-        let skip = total - keep;
-        let outPos = 0;
-        for (const c of chunks) {
-          if (skip >= c.length) {
-            skip -= c.length;
-            continue;
-          }
-          const slice = skip > 0 ? c.subarray(skip) : c;
-          out.set(slice, outPos);
-          outPos += slice.length;
-          skip = 0;
-        }
-        return out;
-      }
+      // Golden Tasmee Engine is natively streaming (100 ms chunks): send short non-overlapping
+      // chunks (~0.8 s) so word-by-word reveal is nearly immediate while still sending trailing
+      // quiet chunks after speech so Golden's silence gate closes cleanly.
+      const LIVE_CHUNK_SEC = 0.8;
+      let trailingQuietChunksSent = 0;
 
       processor.onaudioprocess = (ev) => {
         if (!state.isRecording) return;
@@ -1518,7 +1511,7 @@
           const chunkSec = state.livePendingSamples / state.inputSampleRate;
           const silenceSec = state.liveSilenceSamples / state.inputSampleRate;
 
-          if ((chunkSec >= 2.8 && silenceSec >= 0.35) || chunkSec >= 4.8) {
+          if (chunkSec >= LIVE_CHUNK_SEC) {
             const rawChunks = state.livePendingChunks;
             const peak = state.liveChunkPeakRms;
             const trailingSilenceSec = silenceSec;
@@ -1527,18 +1520,21 @@
             state.liveSilenceSamples = 0;
             state.liveChunkPeakRms = 0;
 
-            const prevTail = state.liveOverlapTail;
-            const nextTail = extractTailSamples(rawChunks, Math.round(OVERLAP_SEC * state.inputSampleRate));
-            state.liveOverlapTail = nextTail;
-
-            if (peak >= 0.015) {
-              const overlapSec = prevTail ? prevTail.length / state.inputSampleRate : 0.0;
-              const chunksToEncode = prevTail ? [prevTail, ...rawChunks] : rawChunks;
+            if (peak >= 0.012) {
+              trailingQuietChunksSent = 0;
               const endsMidSpeech = trailingSilenceSec < 0.2;
               enqueueLiveChunk(
-                encodeWav16kMono(chunksToEncode, state.inputSampleRate),
-                overlapSec,
+                encodeWav16kMono(rawChunks, state.inputSampleRate),
+                0.0,
                 endsMidSpeech
+              );
+            } else if (trailingQuietChunksSent < 3) {
+              // Feed up to ~2.4 s of trailing quiet so Golden's 1 s pause gate closes the take
+              trailingQuietChunksSent += 1;
+              enqueueLiveChunk(
+                encodeWav16kMono(rawChunks, state.inputSampleRate),
+                0.0,
+                false
               );
             }
           }
@@ -1811,10 +1807,14 @@
         });
       } else if (w.status === "diacritic_possible") {
         cls += "mw-amber";
-        const diffDesc = (w.diacritic_diffs || [])
-          .map((d) => `حرف «${d.letter}»: المتوقع ${d.expected_label_ar}، المسموع ${d.actual_label_ar}`)
-          .join("؛ ");
-        notes.push({ dot: "amber", text: `احتمال تشكيل في «${w.expected}»: ${diffDesc}` });
+        if (w.note_ar) {
+          notes.push({ dot: "amber", text: `«${w.expected}»: ${w.note_ar}` });
+        } else {
+          const diffDesc = (w.diacritic_diffs || [])
+            .map((d) => `حرف «${d.letter}»: المتوقع ${d.expected_label_ar}، المسموع ${d.actual_label_ar}`)
+            .join("؛ ");
+          notes.push({ dot: "amber", text: `احتمال تشكيل في «${w.expected}»: ${diffDesc}` });
+        }
       } else {
         cls += "mw-correct";
         if (w.self_corrected || w.note_ar === "صححتها بنفسك") {
@@ -1902,7 +1902,9 @@
     const ayahNum = w.ayah || state.startAyah;
     const confStr = w.confidence != null ? ` • الثقة: ${Math.round(w.confidence * 100)}%` : "";
     let extraInfo = "";
-    if (w.diacritic_diffs && w.diacritic_diffs.length > 0) {
+    if (w.status === "diacritic_possible" && w.note_ar) {
+      extraInfo = ` — ${w.note_ar}`;
+    } else if (w.diacritic_diffs && w.diacritic_diffs.length > 0) {
       extraInfo =
         " — " +
         w.diacritic_diffs
@@ -1910,7 +1912,7 @@
           .join("؛ ");
     }
     if (w.note_ar && w.self_corrected) {
-      extraInfo += ` — ${escapeHtml(w.note_ar)}`;
+      extraInfo += ` — ${w.note_ar}`;
     }
 
     containerEl.innerHTML = `
@@ -2032,7 +2034,11 @@
     els.settingHideText.checked = Boolean(s.hide_text_default);
     els.settingSaveAudio.checked = Boolean(s.save_recordings);
     els.settingLiveSound.checked = s.live_alert_sound !== false;
-    els.settingAdhkarReminders.checked = Boolean(s.adhkar_reminders_enabled);
+    const legacyAdhkar = Boolean(s.adhkar_reminders_enabled);
+    const morningOn = s.adhkar_morning_reminder_enabled !== undefined ? Boolean(s.adhkar_morning_reminder_enabled) : legacyAdhkar;
+    const eveningOn = s.adhkar_evening_reminder_enabled !== undefined ? Boolean(s.adhkar_evening_reminder_enabled) : legacyAdhkar;
+    els.settingAdhkarMorningReminder.checked = morningOn;
+    els.settingAdhkarEveningReminder.checked = eveningOn;
     els.settingAdhkarMorningTime.value = s.adhkar_morning_time || "06:00";
     els.settingAdhkarEveningTime.value = s.adhkar_evening_time || "17:00";
     els.settingQuranMode.value = s.quran_wird_mode === "khatmah" ? "khatmah" : "pages";
@@ -2040,28 +2046,100 @@
     els.settingQuranKhatmahDays.value = String(s.quran_khatmah_days || 30);
     els.settingQuranReminder.checked = Boolean(s.quran_reminder_enabled);
     els.settingQuranReminderTime.value = s.quran_reminder_time || "18:00";
+    const fDelay = s.quran_followup_enabled === false ? 0 : (s.quran_followup_delay_hours ?? 3);
+    if (els.settingQuranFollowupDelay) els.settingQuranFollowupDelay.value = String(fDelay);
     syncAdhkarReminderInputs();
     syncQuranSettingsInputs();
     syncQuranReminderInputs();
     syncLiveSoundButton();
-    syncAdhkarReminderScheduler();
-    syncQuranReminderScheduler();
+    syncAllNotifications();
   }
 
   function syncAdhkarReminderInputs() {
-    const enabled = Boolean(els.settingAdhkarReminders.checked);
-    els.adhkarReminderTimes.classList.toggle("is-disabled", !enabled);
-    els.settingAdhkarMorningTime.disabled = !enabled;
-    els.settingAdhkarEveningTime.disabled = !enabled;
+    els.settingAdhkarMorningTime.disabled = !els.settingAdhkarMorningReminder.checked;
+    els.settingAdhkarEveningTime.disabled = !els.settingAdhkarEveningReminder.checked;
   }
 
-  els.settingAdhkarReminders.addEventListener("change", () => {
-    syncAdhkarReminderInputs();
-    if (els.settingAdhkarReminders.checked) {
-      updateAdhkarNotifStatusNote();
+  async function refreshNotifPermissionUI(showIfEnabled = false) {
+    const anyOn = Boolean(
+      els.settingAdhkarMorningReminder.checked ||
+      els.settingAdhkarEveningReminder.checked ||
+      els.settingQuranReminder.checked
+    );
+    const nativeNotif = window.TasmeeNativeNotifications;
+    if (nativeNotif) {
+      try {
+        const st = await nativeNotif.checkPermissions();
+        if (els.btnNotifExactAlarm) {
+          els.btnNotifExactAlarm.classList.toggle("hidden", !anyOn || Boolean(st.exactAlarm));
+        }
+        if (els.btnNotifBattery) {
+          els.btnNotifBattery.classList.toggle("hidden", !anyOn || !Boolean(st.batteryOptimized));
+        }
+        let msg = "";
+        if (st.notifications === "denied") {
+          msg = "إذن الإشعارات غير مفعّل — فعّله من إعدادات التطبيق لتصلك التذكيرات في وقتها.";
+        } else if (st.notifications === "prompt") {
+          msg = "سنطلب إذن الإشعارات لإرسال تذكيرات الأذكار والورد محلياً دون إنترنت.";
+        } else if (!st.exactAlarm) {
+          msg = "الإشعارات مفعّلة. للسماح بالتوقيت الدقيق على أندرويد ١٢+ اضغط «السماح بالتوقيت الدقيق».";
+        } else if (st.batteryOptimized) {
+          msg = "الإشعارات مفعّلة. قد يؤخر توفير البطارية التذكيرات؛ يمكنك استثناء التطبيق من تحسين البطارية.";
+        } else {
+          msg = "الإشعارات المحلية مفعّلة وتعمل دون إنترنت حتى بعد إعادة تشغيل الجهاز.";
+        }
+        if (anyOn || showIfEnabled) {
+          els.adhkarNotifStatus.textContent = msg;
+          els.adhkarNotifStatus.classList.remove("hidden");
+        } else {
+          els.adhkarNotifStatus.classList.add("hidden");
+        }
+        return st;
+      } catch (_) {}
+    }
+
+    if (els.btnNotifExactAlarm) els.btnNotifExactAlarm.classList.add("hidden");
+    if (els.btnNotifBattery) els.btnNotifBattery.classList.add("hidden");
+    if (anyOn || showIfEnabled) {
+      els.adhkarNotifStatus.textContent = notifPermissionMessage();
+      els.adhkarNotifStatus.classList.remove("hidden");
     } else {
       els.adhkarNotifStatus.classList.add("hidden");
     }
+    return null;
+  }
+
+  async function requestNotifPermissionInContext() {
+    const nativeNotif = window.TasmeeNativeNotifications;
+    if (nativeNotif) {
+      try {
+        const st = await nativeNotif.checkPermissions();
+        if (st.notifications !== "granted") {
+          els.adhkarNotifStatus.textContent = "نحتاج إذن الإشعارات لتذكيرك بأذكارك ووردك اليومي محلياً دون إنترنت.";
+          els.adhkarNotifStatus.classList.remove("hidden");
+          await nativeNotif.requestPermissions();
+        }
+      } catch (_) {}
+      await refreshNotifPermissionUI(true);
+      return;
+    }
+    if ("Notification" in window && Notification.permission === "default") {
+      try {
+        await Notification.requestPermission();
+      } catch (_) {}
+    }
+    await refreshNotifPermissionUI(true);
+  }
+
+  [els.settingAdhkarMorningReminder, els.settingAdhkarEveningReminder].forEach((cb) => {
+    cb.addEventListener("change", async () => {
+      syncAdhkarReminderInputs();
+      if (cb.checked) {
+        await requestNotifPermissionInContext();
+      } else {
+        await refreshNotifPermissionUI();
+      }
+    });
   });
 
   function notifPermissionMessage() {
@@ -2072,14 +2150,9 @@
       return "إذن الإشعارات محجوب في المتصفح؛ فعّله من إعدادات الموقع ليصلك التذكير.";
     }
     if (Notification.permission === "granted") {
-      return "الإشعارات المحلية مفعّلة على هذا المتصفح (تعمل أثناء فتح التطبيق فقط).";
+      return "الإشعارات المحلية مفعّلة على هذا المتصفح (تعمل أثناء فتح التطبيق).";
     }
-    return "عند الحفظ سيطلب المتصفح إذن الإشعارات المحلي.";
-  }
-
-  function updateAdhkarNotifStatusNote() {
-    els.adhkarNotifStatus.textContent = notifPermissionMessage();
-    els.adhkarNotifStatus.classList.remove("hidden");
+    return "عند التفعيل سيطلب المتصفح إذن الإشعارات المحلي لتذكيرك دون إنترنت.";
   }
 
   function syncQuranSettingsInputs() {
@@ -2092,22 +2165,70 @@
     const enabled = Boolean(els.settingQuranReminder.checked);
     els.quranReminderTimeRow.classList.toggle("is-disabled", !enabled);
     els.settingQuranReminderTime.disabled = !enabled;
-  }
-
-  function updateQuranNotifStatusNote() {
-    els.quranNotifStatus.textContent = notifPermissionMessage();
-    els.quranNotifStatus.classList.remove("hidden");
+    if (els.settingQuranFollowupDelay) els.settingQuranFollowupDelay.disabled = !enabled;
   }
 
   els.settingQuranMode.addEventListener("change", () => syncQuranSettingsInputs());
-  els.settingQuranReminder.addEventListener("change", () => {
+  els.settingQuranReminder.addEventListener("change", async () => {
     syncQuranReminderInputs();
     if (els.settingQuranReminder.checked) {
-      updateQuranNotifStatusNote();
+      await requestNotifPermissionInContext();
     } else {
-      els.quranNotifStatus.classList.add("hidden");
+      await refreshNotifPermissionUI();
     }
   });
+
+  if (els.btnNotifExactAlarm) {
+    els.btnNotifExactAlarm.addEventListener("click", async () => {
+      if (window.TasmeeNativeNotifications) {
+        try { await window.TasmeeNativeNotifications.openExactAlarmSettings(); } catch (_) {}
+      }
+    });
+  }
+
+  if (els.btnNotifBattery) {
+    els.btnNotifBattery.addEventListener("click", async () => {
+      if (window.TasmeeNativeNotifications) {
+        try { await window.TasmeeNativeNotifications.openBatterySettings(); } catch (_) {}
+      }
+    });
+  }
+
+  if (els.btnTestNotification) {
+    els.btnTestNotification.addEventListener("click", async () => {
+      await requestNotifPermissionInContext();
+      const nativeNotif = window.TasmeeNativeNotifications;
+      if (nativeNotif) {
+        try {
+          const res = await nativeNotif.sendTestNotification({
+            title: "سمّع — اختبار الإشعار",
+            body: "تذكيرات الأذكار والورد تعمل بنجاح دون إنترنت.",
+            action: "quran_wird",
+          });
+          els.adhkarNotifStatus.textContent = res && res.sent
+            ? "تم إرسال إشعار تجريبي — تحقّق من شريط الإشعارات."
+            : "تعذّر إرسال الإشعار؛ تأكّد من تفعيل إذن الإشعارات في إعدادات الجهاز.";
+          els.adhkarNotifStatus.classList.remove("hidden");
+        } catch (_) {}
+        return;
+      }
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          const n = new Notification("سمّع — اختبار الإشعار", {
+            body: "تذكيرات الأذكار والورد تعمل بنجاح دون إنترنت.",
+            icon: "/static/brand/favicon-192.png",
+            dir: "rtl",
+            lang: "ar",
+          });
+          n.onclick = () => { window.focus(); handleNotificationAction("quran_wird"); n.close(); };
+          els.adhkarNotifStatus.textContent = "تم إرسال إشعار تجريبي بنجاح.";
+          els.adhkarNotifStatus.classList.remove("hidden");
+        } catch (_) {}
+      } else {
+        await refreshNotifPermissionUI(true);
+      }
+    });
+  }
 
   els.settingThreshold.addEventListener("input", () => {
     els.thresholdDisplay.textContent = `${Math.round(parseFloat(els.settingThreshold.value) * 100)}%`;
@@ -2119,14 +2240,14 @@
   });
 
   els.btnSaveSettings.addEventListener("click", async () => {
-    const remindersOn = Boolean(els.settingAdhkarReminders.checked);
+    const morningOn = Boolean(els.settingAdhkarMorningReminder.checked);
+    const eveningOn = Boolean(els.settingAdhkarEveningReminder.checked);
     const quranReminderOn = Boolean(els.settingQuranReminder.checked);
-    if ((remindersOn || quranReminderOn) && "Notification" in window && Notification.permission === "default") {
-      try {
-        await Notification.requestPermission();
-      } catch (_) {}
-      updateAdhkarNotifStatusNote();
-      if (quranReminderOn) updateQuranNotifStatusNote();
+    const followupDelay = els.settingQuranFollowupDelay
+      ? parseInt(els.settingQuranFollowupDelay.value, 10) || 0
+      : 3;
+    if (morningOn || eveningOn || quranReminderOn) {
+      await requestNotifPermissionInContext();
     }
     const payload = {
       mode: getModeRadio(),
@@ -2134,7 +2255,9 @@
       hide_text_default: els.settingHideText.checked,
       save_recordings: els.settingSaveAudio.checked,
       live_alert_sound: els.settingLiveSound.checked,
-      adhkar_reminders_enabled: remindersOn,
+      adhkar_reminders_enabled: morningOn || eveningOn,
+      adhkar_morning_reminder_enabled: morningOn,
+      adhkar_evening_reminder_enabled: eveningOn,
       adhkar_morning_time: els.settingAdhkarMorningTime.value || "06:00",
       adhkar_evening_time: els.settingAdhkarEveningTime.value || "17:00",
       quran_wird_mode: els.settingQuranMode.value || "pages",
@@ -2142,6 +2265,8 @@
       quran_khatmah_days: parseInt(els.settingQuranKhatmahDays.value, 10) || 30,
       quran_reminder_enabled: quranReminderOn,
       quran_reminder_time: els.settingQuranReminderTime.value || "18:00",
+      quran_followup_enabled: followupDelay > 0,
+      quran_followup_delay_hours: followupDelay,
     };
     const res = await fetch("/api/settings", {
       method: "PATCH",
@@ -2150,8 +2275,7 @@
     });
     if (res.ok) {
       applySettingsToUI(await res.json());
-      if (remindersOn) updateAdhkarNotifStatusNote();
-      if (quranReminderOn) updateQuranNotifStatusNote();
+      await refreshNotifPermissionUI();
       if (state.quranWird) await loadQuranWird();
       els.settingsSavedMsg.classList.remove("hidden");
       setTimeout(() => els.settingsSavedMsg.classList.add("hidden"), 2500);
@@ -2412,6 +2536,7 @@
     }
     if (data.wird) {
       state.adhkarWird = data.wird;
+      syncAllNotifications();
       refreshHomeWirdCard();
     }
 
@@ -2531,6 +2656,7 @@
     }
     if (data.wird) {
       state.adhkarWird = data.wird;
+      syncAllNotifications();
       refreshHomeWirdCard();
     }
     // Keep cached category summary synchronized
@@ -2750,36 +2876,177 @@
     }
   });
 
-  // ---------- Optional Local Browser Notification Reminders (OFF by default) ----------
-  function checkAdhkarLocalReminders() {
-    if (!state.settings.adhkar_reminders_enabled) return;
+  // ---------- Offline Local Notifications (Android Native + Desktop Web) ----------
+  function parseHHMM(val, fallback) {
+    const raw = String(val || "").trim();
+    const parts = raw.split(":");
+    if (parts.length === 2) {
+      const h = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      if (Number.isInteger(h) && Number.isInteger(m) && h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+        return [h, m];
+      }
+    }
+    const [fh, fm] = fallback.split(":");
+    return [parseInt(fh, 10), parseInt(fm, 10)];
+  }
+
+  function nextDailyTriggerDate(now, hhmm, fallback, completedToday) {
+    const [h, m] = parseHHMM(hhmm, fallback);
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+    if (completedToday || d.getTime() <= now.getTime()) {
+      d.setDate(d.getDate() + 1);
+    }
+    return d;
+  }
+
+  function computeUpcomingReminders(now = new Date()) {
+    const s = state.settings || {};
+    const adhkarWird = state.adhkarWird || {};
+    const quranToday = (state.quranWird && state.quranWird.today) || {};
+    const legacyAdhkar = Boolean(s.adhkar_reminders_enabled);
+    const morningOn = s.adhkar_morning_reminder_enabled !== undefined ? Boolean(s.adhkar_morning_reminder_enabled) : legacyAdhkar;
+    const eveningOn = s.adhkar_evening_reminder_enabled !== undefined ? Boolean(s.adhkar_evening_reminder_enabled) : legacyAdhkar;
+    const reminders = [];
+
+    if (morningOn) {
+      const t = nextDailyTriggerDate(now, s.adhkar_morning_time, "06:00", Boolean(adhkarWird.morning_done));
+      reminders.push({
+        id: 1001,
+        key: "adhkar_morning",
+        action: "adhkar_morning",
+        title: "أذكار الصباح",
+        body: "صباح النور — حان وقت أذكار الصباح.",
+        triggerAtMs: t.getTime(),
+        isFollowup: false,
+      });
+    }
+
+    if (eveningOn) {
+      const t = nextDailyTriggerDate(now, s.adhkar_evening_time, "17:00", Boolean(adhkarWird.evening_done));
+      reminders.push({
+        id: 1002,
+        key: "adhkar_evening",
+        action: "adhkar_evening",
+        title: "أذكار المساء",
+        body: "مساء الخير — حان وقت أذكار المساء.",
+        triggerAtMs: t.getTime(),
+        isFollowup: false,
+      });
+    }
+
+    if (Boolean(s.quran_reminder_enabled)) {
+      const wirdDone = Boolean(quranToday.completed);
+      const wirdTime = s.quran_reminder_time || "18:00";
+      const mainTrigger = nextDailyTriggerDate(now, wirdTime, "18:00", wirdDone);
+      reminders.push({
+        id: 1003,
+        key: "quran_wird",
+        action: "quran_wird",
+        title: "وقت وردك القرآني",
+        body: "افتح مصحفك وأكمل وردك اليومي من حيث توقفت.",
+        triggerAtMs: mainTrigger.getTime(),
+        isFollowup: false,
+      });
+
+      const delayHours = s.quran_followup_enabled === false ? 0 : (parseInt(s.quran_followup_delay_hours, 10) || 0);
+      if (delayHours > 0) {
+        const [h, m] = parseHHMM(wirdTime, "18:00");
+        const todayWird = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+        const todayFollowup = new Date(todayWird.getTime() + delayHours * 3600 * 1000);
+        const followupTrigger = (!wirdDone && todayFollowup.getTime() > now.getTime())
+          ? todayFollowup
+          : new Date(mainTrigger.getTime() + delayHours * 3600 * 1000);
+        reminders.push({
+          id: 1004,
+          key: "quran_wird_followup",
+          action: "quran_wird",
+          title: "تذكير لطيف بوردك القرآني",
+          body: "لم يُسجَّل إتمام وردك اليوم بعد — دقائق قليلة تكفي.",
+          triggerAtMs: followupTrigger.getTime(),
+          isFollowup: true,
+        });
+      }
+    }
+    return reminders;
+  }
+
+  function handleNotificationAction(action) {
+    if (!action) return;
+    if (action === "adhkar_morning") {
+      openAdhkarCategory("morning");
+    } else if (action === "adhkar_evening") {
+      openAdhkarCategory("evening");
+    } else if (action === "quran_wird") {
+      openQuranView();
+    }
+  }
+
+  function checkDesktopLocalReminders() {
+    if (window.TasmeeNativeNotifications) return;
     if (!("Notification" in window) || Notification.permission !== "granted") return;
 
     const now = new Date();
     const today = localDayStr(now);
     const nowHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    const wird = state.adhkarWird || {};
+    const s = state.settings || {};
+    const adhkarWird = state.adhkarWird || {};
+    const quranToday = (state.quranWird && state.quranWird.today) || {};
+    const legacyAdhkar = Boolean(s.adhkar_reminders_enabled);
+    const morningOn = s.adhkar_morning_reminder_enabled !== undefined ? Boolean(s.adhkar_morning_reminder_enabled) : legacyAdhkar;
+    const eveningOn = s.adhkar_evening_reminder_enabled !== undefined ? Boolean(s.adhkar_evening_reminder_enabled) : legacyAdhkar;
 
-    const slots = [
-      {
-        key: "morning",
-        time: state.settings.adhkar_morning_time || "06:00",
-        done: Boolean(wird.morning_done),
-        title: "سمّع — أذكار الصباح",
-        body: "حان وقت أذكار الصباح.",
-      },
-      {
-        key: "evening",
-        time: state.settings.adhkar_evening_time || "17:00",
-        done: Boolean(wird.evening_done),
-        title: "سمّع — أذكار المساء",
-        body: "حان وقت أذكار المساء.",
-      },
-    ];
+    const slots = [];
+    if (morningOn) {
+      slots.push({
+        key: "adhkar_morning",
+        time: s.adhkar_morning_time || "06:00",
+        done: Boolean(adhkarWird.morning_done),
+        title: "أذكار الصباح",
+        body: "صباح النور — حان وقت أذكار الصباح.",
+        action: "adhkar_morning",
+      });
+    }
+    if (eveningOn) {
+      slots.push({
+        key: "adhkar_evening",
+        time: s.adhkar_evening_time || "17:00",
+        done: Boolean(adhkarWird.evening_done),
+        title: "أذكار المساء",
+        body: "مساء الخير — حان وقت أذكار المساء.",
+        action: "adhkar_evening",
+      });
+    }
+    if (Boolean(s.quran_reminder_enabled)) {
+      const wirdTime = s.quran_reminder_time || "18:00";
+      const wirdDone = Boolean(quranToday.completed);
+      slots.push({
+        key: "quran_wird",
+        time: wirdTime,
+        done: wirdDone,
+        title: "وقت وردك القرآني",
+        body: "افتح مصحفك وأكمل وردك اليومي من حيث توقفت.",
+        action: "quran_wird",
+      });
+      const delayHours = s.quran_followup_enabled === false ? 0 : (parseInt(s.quran_followup_delay_hours, 10) || 0);
+      if (delayHours > 0) {
+        const [h, m] = parseHHMM(wirdTime, "18:00");
+        const fH = (h + delayHours) % 24;
+        const fHHMM = `${String(fH).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+        slots.push({
+          key: "quran_wird_followup",
+          time: fHHMM,
+          done: wirdDone,
+          title: "تذكير لطيف بوردك القرآني",
+          body: "لم يُسجَّل إتمام وردك اليوم بعد — دقائق قليلة تكفي.",
+          action: "quran_wird",
+        });
+      }
+    }
 
     for (const slot of slots) {
       if (slot.done || nowHHMM !== slot.time) continue;
-      const lsKey = `tasmee3_adhkar_reminded_${today}_${slot.key}`;
+      const lsKey = `tasmee3_reminded_${today}_${slot.key}`;
       try {
         if (localStorage.getItem(lsKey) === "1") continue;
         localStorage.setItem(lsKey, "1");
@@ -2793,21 +3060,34 @@
         });
         n.onclick = () => {
           window.focus();
-          openAdhkarCategory(slot.key);
+          handleNotificationAction(slot.action);
           n.close();
         };
       } catch (_) {}
     }
   }
 
-  function syncAdhkarReminderScheduler() {
+  function syncAllNotifications() {
     if (state.adhkarReminderTimer) {
       clearInterval(state.adhkarReminderTimer);
       state.adhkarReminderTimer = null;
     }
-    if (!state.settings.adhkar_reminders_enabled) return;
-    checkAdhkarLocalReminders();
-    state.adhkarReminderTimer = setInterval(checkAdhkarLocalReminders, 30000);
+    const nativeNotif = window.TasmeeNativeNotifications;
+    if (nativeNotif) {
+      const reminders = computeUpcomingReminders();
+      nativeNotif.syncSchedule(reminders).catch(() => {});
+      return;
+    }
+    const s = state.settings || {};
+    const anyOn = Boolean(
+      s.adhkar_morning_reminder_enabled ||
+      s.adhkar_evening_reminder_enabled ||
+      s.adhkar_reminders_enabled ||
+      s.quran_reminder_enabled
+    );
+    if (!anyOn) return;
+    checkDesktopLocalReminders();
+    state.adhkarReminderTimer = setInterval(checkDesktopLocalReminders, 30000);
   }
 
   // ---------- Quran Daily Wird, Mushaf Pages & Khatmah ----------
@@ -3217,6 +3497,7 @@
   function refreshQuranDashboard() {
     const w = state.quranWird;
     if (!w) return;
+    syncAllNotifications();
     const today = w.today || {};
     const kh = w.khatmah || {};
     const pagesRead = Number(today.pages_read) || 0;
@@ -3676,44 +3957,7 @@
     }
   });
 
-  function checkQuranLocalReminders() {
-    if (!state.settings.quran_reminder_enabled) return;
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
-    const now = new Date();
-    const today = localDayStr(now);
-    const nowHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    if (nowHHMM !== (state.settings.quran_reminder_time || "18:00")) return;
-    const todayInfo = state.quranWird && state.quranWird.today;
-    if (todayInfo && todayInfo.completed) return;
-    const lsKey = `tasmee3_quran_reminded_${today}`;
-    try {
-      if (localStorage.getItem(lsKey) === "1") return;
-      localStorage.setItem(lsKey, "1");
-    } catch (_) {}
-    try {
-      const n = new Notification("سمّع — الورد القرآني", {
-        body: "حان وقت وردك القرآني اليوم.",
-        icon: "/static/brand/favicon-192.png",
-        dir: "rtl",
-        lang: "ar",
-      });
-      n.onclick = () => {
-        window.focus();
-        openQuranView();
-        n.close();
-      };
-    } catch (_) {}
-  }
-
-  function syncQuranReminderScheduler() {
-    if (state.quranReminderTimer) {
-      clearInterval(state.quranReminderTimer);
-      state.quranReminderTimer = null;
-    }
-    if (!state.settings.quran_reminder_enabled) return;
-    checkQuranLocalReminders();
-    state.quranReminderTimer = setInterval(checkQuranLocalReminders, 30000);
-  }
+  // Notification scheduler is unified in syncAllNotifications().
 
   // ---------- Mistakes («أخطائي») & Drill Mode ----------
   function renderMistakesList(data = state.mistakesData) {
@@ -4043,6 +4287,15 @@
     setHiddenMode(state.settings.hide_text_default);
     showView("home", { pushPrev: false });
     refreshHomeCards();
+    syncAllNotifications();
+    if (window.TasmeeNativeNotifications) {
+      window.TasmeeNativeNotifications.onAction((action) => handleNotificationAction(action));
+      window.TasmeeNativeNotifications.getPendingAction()
+        .then((res) => {
+          if (res && res.action) handleNotificationAction(res.action);
+        })
+        .catch(() => {});
+    }
     prefetchBootResources();
   }
 

@@ -43,6 +43,8 @@ const ANDROID_PERMISSIONS = [
   "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
   "android.permission.WAKE_LOCK",
   "android.permission.POST_NOTIFICATIONS",
+  "android.permission.SCHEDULE_EXACT_ALARM",
+  "android.permission.RECEIVE_BOOT_COMPLETED",
 ];
 
 function assertExists(target, label) {

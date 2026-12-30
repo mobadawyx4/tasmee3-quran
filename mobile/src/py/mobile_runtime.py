@@ -1,14 +1,14 @@
 """In-browser Python runtime for Same3 (سمع) / Tasmee3.
 
-Runs inside Pyodide on Android and iOS (via the Capacitor WebView). It wraps
-the existing FastAPI application unchanged, bridges ASR calls to the native
-whisper.cpp Capacitor plugin, and exposes a tiny ASGI bridge to JavaScript.
+Runs inside Pyodide on Android (via the Capacitor WebView). It wraps the
+existing FastAPI application, bridges Golden Quran Tasmee Engine calls to the
+native `TasmeeGolden` Capacitor plugin (libtasmee_golden.so + model.tsm), and
+exposes an ASGI bridge to JavaScript.
 
-The JavaScript bootstrap (static/mobile/bootstrap.js) is responsible for:
-  * writing ``/pyodide/app.zip`` into Pyodide's virtual filesystem,
-  * restoring ``/data/history.db`` before ``mobile_init()`` is called,
-  * calling ``mobile_handle_request()`` for every ``/api/*`` request,
-  * persisting ``/data/history.db`` back to IndexedDB after mutations.
+Pyodide is retained intentionally so the entire existing FastAPI backend,
+SQLite history/mistakes/adhkar/quran-wird database (preserving 100% upgrade
+compatibility with v1.0.1 IndexedDB backups), and shared Python grading +
+mitigation logic work identically on Desktop and Android.
 """
 
 from __future__ import annotations
@@ -20,13 +20,13 @@ import io
 import json
 import os
 import pathlib
-import struct
 import sys
+import time
 import traceback
-import types
+import uuid
 import zipfile
+from typing import Any, Optional
 
-# Optional globals set by bootstrap.js (kept for compatibility with early builds).
 try:
     APPZIP  # type: ignore[name-defined]
 except NameError:
@@ -36,7 +36,6 @@ try:
 except NameError:
     RESTORE_DB_B64 = ""
 
-# Request per-call globals populated by bootstrap.js before mobile_handle_request().
 _MOBILE_REQ_META = "{}"
 _MOBILE_REQ_BODY_PATH = "/tmp/tasmee3_req_body"
 
@@ -53,53 +52,9 @@ def _log(msg: str) -> None:
 
 
 def _install_stubs() -> None:
-    """Install lightweight stubs for native-only modules before importing app code."""
+    """Patch anyio.to_thread.run_sync to run inline/awaitable inside Pyodide."""
     if "tasmee3.api.app" in sys.modules:
         return
-
-    pw = types.ModuleType("_pywhispercpp")
-
-    def whisper_token_eot(ctx):
-        return ctx.eot
-
-    def whisper_full_n_segments(ctx):
-        return len(ctx.segments)
-
-    def whisper_full_n_tokens(ctx, seg_idx):
-        return len(ctx.segments[seg_idx])
-
-    def whisper_full_get_token_id(ctx, seg_idx, tok_idx):
-        return ctx.segments[seg_idx][tok_idx][0]
-
-    def whisper_full_get_token_p(ctx, seg_idx, tok_idx):
-        return ctx.segments[seg_idx][tok_idx][1]
-
-    def whisper_token_to_bytes(ctx, tok_id):
-        return ctx.token_bytes.get(tok_id, b"")
-
-    for fn in (
-        whisper_token_eot,
-        whisper_full_n_segments,
-        whisper_full_n_tokens,
-        whisper_full_get_token_id,
-        whisper_full_get_token_p,
-        whisper_token_to_bytes,
-    ):
-        setattr(pw, fn.__name__, fn)
-    sys.modules["_pywhispercpp"] = pw
-
-    pwm = types.ModuleType("pywhispercpp")
-    pwm_model = types.ModuleType("pywhispercpp.model")
-
-    class _UnavailableModel:  # pragma: no cover - never instantiated on mobile
-        def __init__(self, *args, **kwargs):
-            raise RuntimeError("Native whisper.cpp is provided by the Capacitor plugin on mobile.")
-
-    pwm_model.Model = _UnavailableModel
-    pwm.model = pwm_model
-    pwm.Model = _UnavailableModel
-    sys.modules["pywhispercpp"] = pwm
-    sys.modules["pywhispercpp.model"] = pwm_model
 
     import anyio.to_thread
 
@@ -135,7 +90,6 @@ def _setup_environment() -> None:
                 _log(f"could not read {zip_path}: {exc}")
 
     if raw:
-        # Only extract when /app does not contain the package yet.
         if not os.path.exists("/app/tasmee3/api/app.py"):
             with zipfile.ZipFile(io.BytesIO(raw)) as zf:
                 zf.extractall("/app")
@@ -147,7 +101,6 @@ def _setup_environment() -> None:
     os.environ["TASMEE3_DATA_DIR"] = "/data"
     os.environ["TASMEE3_MODEL_DIR"] = "/models"
 
-    # Restore persisted SQLite database, if bootstrap passed one as base64.
     db_b64 = str(RESTORE_DB_B64 or "")
     if db_b64:
         try:
@@ -158,112 +111,840 @@ def _setup_environment() -> None:
             _log(f"could not restore database: {exc}")
 
 
-class _FakeCtx:
-    __slots__ = ("eot", "segments", "token_bytes")
+class _JsGoldenBridge:
+    """Thin awaitable wrapper around window.tasmee3Native Golden plugin methods."""
 
-    def __init__(self):
-        self.eot = 1 << 30
-        self.segments = [[]]
-        self.token_bytes = {}
+    @staticmethod
+    def _bridge():
+        import js
+
+        scope = getattr(js, "window", None) or js
+        bridge = getattr(scope, "tasmee3Native", None)
+        if bridge is None:
+            raise RuntimeError("Native Golden speech recognition bridge is not available.")
+        return bridge
+
+    async def check_passage(
+        self, pcm_b64: str, surah: int, start_ayah: int, end_ayah: int, start_word_offset: int = 0
+    ) -> dict[str, Any]:
+        raw = await self._bridge().checkPassage(
+            pcm_b64, int(surah), int(start_ayah), int(end_ayah), int(start_word_offset)
+        )
+        return json.loads(str(raw or "{}"))
+
+    async def live_start(
+        self, session_id: str, surah: int, start_ayah: int, end_ayah: int, start_word_offset: int = 0
+    ) -> dict[str, Any]:
+        raw = await self._bridge().liveStart(
+            session_id, int(surah), int(start_ayah), int(end_ayah), int(start_word_offset)
+        )
+        return json.loads(str(raw or "{}"))
+
+    async def live_feed(self, session_id: str, pcm_b64: str) -> dict[str, Any]:
+        raw = await self._bridge().liveFeed(session_id, pcm_b64)
+        return json.loads(str(raw or "{}"))
+
+    async def live_skip(self, session_id: str, ayah_idx: int, word_idx: int) -> dict[str, Any]:
+        raw = await self._bridge().liveSkip(session_id, int(ayah_idx), int(word_idx))
+        return json.loads(str(raw or "{}"))
+
+    async def live_resync(
+        self, session_id: str, from_ayah: int, to_ayah: int, phonemes: str
+    ) -> dict[str, Any]:
+        raw = await self._bridge().liveResync(session_id, int(from_ayah), int(to_ayah), str(phonemes or ""))
+        return json.loads(str(raw or "{}"))
+
+    async def live_end(self, session_id: str) -> dict[str, Any]:
+        raw = await self._bridge().liveEnd(session_id)
+        return json.loads(str(raw or "{}"))
+
+    async def live_cancel(self, session_id: str) -> None:
+        try:
+            await self._bridge().liveCancel(session_id)
+        except Exception:
+            pass
+
+    async def matcher_grade(self, surah: int, ayah: int, phonemes: str) -> Optional[dict[str, Any]]:
+        try:
+            raw = await self._bridge().matcherGrade(int(surah), int(ayah), str(phonemes or ""))
+            if not raw or str(raw) == "null":
+                return None
+            return json.loads(str(raw))
+        except Exception:
+            return None
+
+    async def locate(self, phonemes: str) -> Optional[dict[str, Any]]:
+        try:
+            raw = await self._bridge().locate(str(phonemes or ""))
+            if not raw or str(raw) == "null":
+                return None
+            return json.loads(str(raw))
+        except Exception:
+            return None
 
 
-def _parse_native_tokens(blob: bytes):
-    """Decode the binary token stream produced by the native whisper plugin.
+def _samples_to_pcm16_b64(audio) -> str:
+    import numpy as np
 
-    Format: repeated records of [float32 prob (little endian)][uint32 len][bytes].
-    """
-    ctx = _FakeCtx()
-    seg = ctx.segments[0]
-    pos = 0
-    idx = 0
-    n = len(blob)
-    while pos + 8 <= n:
-        (prob,) = struct.unpack_from("<f", blob, pos)
-        pos += 4
-        (length,) = struct.unpack_from("<I", blob, pos)
-        pos += 4
-        if length > n - pos:
-            break
-        tok_bytes = blob[pos : pos + length]
-        pos += length
-        if not tok_bytes:
+    if audio is None or len(audio) == 0:
+        return ""
+    arr = np.ascontiguousarray(audio.reshape(-1), dtype=np.float32)
+    pcm = np.clip(np.round(arr * 32768.0), -32768, 32767).astype("<i2")
+    return base64.b64encode(pcm.tobytes()).decode("ascii")
+
+
+def _find_near_twin_swaps_from_skels(exp_skel: str, heard_skel: str, *, is_ta_end: bool = False):
+    from tasmee3.golden_engine import _NEAR_TWIN_SET, _align_skeletons
+
+    if not exp_skel or not heard_skel or exp_skel == heard_skel:
+        return []
+    swaps = []
+    for pos, e_ch, h_ch in _align_skeletons(exp_skel, heard_skel):
+        if (e_ch, h_ch) not in _NEAR_TWIN_SET:
             continue
-        token_id = idx
-        idx += 1
-        ctx.token_bytes[token_id] = tok_bytes
-        seg.append((token_id, float(prob)))
-    return ctx
+        if pos == len(exp_skel) - 1 and {e_ch, h_ch} == {"ه", "ت"}:
+            continue
+        if is_ta_end and pos == len(exp_skel) - 1 and h_ch in ("ه", "ت"):
+            continue
+        swaps.append((pos, e_ch, h_ch))
+    return swaps
 
 
-class _BridgeTranscriber:
-    """Async transcriber that delegates whisper.cpp inference to the native plugin."""
+class _MobileGoldenSession:
+    """Mobile adapter mirroring GoldenMitigatedSession over the native TasmeeGolden plugin."""
+
+    is_async = True
+
+    def __init__(
+        self,
+        *,
+        bridge: _JsGoldenBridge,
+        lock: asyncio.Lock,
+        ayat: list,
+        mode: str = "normal",
+        start_word_offset: int = 0,
+        stall_timeout_s: float = 4.5,
+    ) -> None:
+        from tasmee3.engine.normalize import tokenize_reference_ayat
+
+        self._bridge = bridge
+        self._lock = lock
+        self._sid = uuid.uuid4().hex
+        self._started = False
+        self._closed = False
+        self.ayat = list(ayat)
+        self.surah = ayat[0].surah
+        self.start_ayah = ayat[0].ayah
+        self.end_ayah = ayat[-1].ayah
+        self.mode = mode
+        self.start_word_offset = max(0, int(start_word_offset))
+        self.stall_timeout_s = max(1.0, float(stall_timeout_s))
+
+        all_refs = tokenize_reference_ayat(ayat)
+        self.ref_words = (
+            all_refs[self.start_word_offset :]
+            if 0 < self.start_word_offset < len(all_refs)
+            else all_refs
+        )
+        self.expected_text = " ".join(w.text for w in self.ref_words)
+
+        self._ayah_tanzil_offsets: list[tuple[int, int]] = []
+        cursor_t = 0
+        for ay in self.ayat:
+            cnt = len(tokenize_reference_ayat([ay]))
+            self._ayah_tanzil_offsets.append((cursor_t, cnt))
+            cursor_t += cnt
+
+        self._native_ayahs: list[dict[str, Any]] = [
+            {
+                "number": ay.ayah,
+                "complete": False,
+                "words": [
+                    {"index": i, "status": "pending", "reason": None, "heard": "", "excluded": False}
+                    for i in range(len(tokenize_reference_ayat([ay])))
+                ],
+            }
+            for ay in self.ayat
+        ]
+        self.done = False
+        self.all_finals: list[str] = []
+        self.all_readable_finals: list[str] = []
+        self._pending_partial = ""
+        self.extras: list[Any] = []
+        self._extra_keys: set[str] = set()
+        self._near_twin_map: dict[tuple[int, int], list[tuple[int, str, str]]] = {}
+        self._forced_status: dict[tuple[int, int], tuple[str, str]] = {}
+        self._ever_errored: set[tuple[int, int]] = set()
+        self._self_corrected: set[tuple[int, int]] = set()
+        self._locator_result: Optional[dict[str, Any]] = None
+        self._total_audio_s = 0.0
+        self._last_progress_audio_s = 0.0
+        self._last_progress_wall = time.monotonic()
+        self._speech_seen = False
+
+    def _golden_to_tanzil_slot(self, a_idx: int, g_idx: int) -> int:
+        if not (0 <= a_idx < len(self._ayah_tanzil_offsets)):
+            return len(self.ref_words)
+        start, t_cnt = self._ayah_tanzil_offsets[a_idx]
+        g_cnt = len(self._native_ayahs[a_idx]["words"]) if a_idx < len(self._native_ayahs) else t_cnt
+        if g_cnt <= 0 or t_cnt <= 0:
+            return max(0, start - self.start_word_offset)
+        rel = g_idx if g_cnt == t_cnt else min(t_cnt - 1, int(g_idx * t_cnt / g_cnt))
+        return max(0, start + rel - self.start_word_offset)
+
+    def _ayah_end_tanzil_slot(self, a_idx: int) -> int:
+        if 0 <= a_idx < len(self._ayah_tanzil_offsets):
+            start, cnt = self._ayah_tanzil_offsets[a_idx]
+            return max(0, start + cnt - self.start_word_offset)
+        return len(self.ref_words)
+
+    def _count_judged(self) -> int:
+        cnt = 0
+        for ay in self._native_ayahs:
+            for w in ay.get("words", ()):
+                if w.get("status") in ("correct", "harakat", "wrong"):
+                    cnt += 1
+        return cnt
+
+    def _current_ayah_index(self) -> int:
+        for i, ay in enumerate(self._native_ayahs):
+            if not ay.get("complete"):
+                return i
+        return max(0, len(self._native_ayahs) - 1)
+
+    def _apply_native_payload(self, data: dict[str, Any]) -> None:
+        if not data:
+            return
+        if isinstance(data.get("ayahs"), list) and data["ayahs"]:
+            self._native_ayahs = data["ayahs"]
+            for a_idx, ay in enumerate(self._native_ayahs):
+                for w_idx, w in enumerate(ay.get("words", ())):
+                    key = (a_idx, w_idx)
+                    st = w.get("status")
+                    if st == "wrong":
+                        self._ever_errored.add(key)
+                    elif st in ("correct", "harakat") and key in self._ever_errored:
+                        self._self_corrected.add(key)
+        if "done" in data:
+            self.done = bool(data["done"])
+        if data.get("pending_partial"):
+            self._pending_partial = str(data["pending_partial"])
+            self._speech_seen = True
+        for f in data.get("new_finals") or ():
+            if f:
+                self.all_finals.append(str(f))
+                self._speech_seen = True
+        for rf in data.get("new_readable_finals") or ():
+            if rf:
+                self.all_readable_finals.append(str(rf))
+        if isinstance(data.get("finals"), list) and data["finals"]:
+            self.all_finals = [str(x) for x in data["finals"] if x]
+        if isinstance(data.get("readable_finals"), list) and data["readable_finals"]:
+            self.all_readable_finals = [str(x) for x in data["readable_finals"] if x]
+        if data.get("locator"):
+            self._locator_result = data["locator"]
+
+    async def _run_final_mitigations(
+        self, new_finals: list[str], cur_before: int, before_judged: int, after_judged: int
+    ) -> None:
+        from tasmee3.engine.normalize import tokenize_reference_ayat
+        from tasmee3.golden_engine import GoldenExtraRecord, _skeleton_similarity
+
+        for final_clean in new_finals:
+            if not final_clean:
+                continue
+            # Strict near-twin + mid-ayah extra check on completed/touched ayat
+            cur_after = self._current_ayah_index()
+            for a_idx in range(cur_before, min(len(self.ayat), cur_after + 1)):
+                ay_num = self.ayat[a_idx].ayah
+                mg = await self._bridge.matcher_grade(self.surah, ay_num, final_clean)
+                if not mg:
+                    continue
+                words_mg = mg.get("words") or []
+                is_ta_last = self.ayat[a_idx].text.strip().endswith(("ة", "ةً", "ةٌ", "ةٍ", "ةَ", "ةُ", "ةِ"))
+                n_w = len(words_mg)
+                for mw in words_mg:
+                    w_i = int(mw.get("word_index", 0))
+                    grade = int(mw.get("grade", 5))
+                    e_sk = str(mw.get("exp_skel") or "")
+                    h_sk = str(mw.get("heard_skel") or "")
+                    if grade == 0 and e_sk and h_sk:
+                        swaps = _find_near_twin_swaps_from_skels(
+                            e_sk, h_sk, is_ta_end=(is_ta_last and w_i == n_w - 1)
+                        )
+                        if swaps:
+                            self._near_twin_map[(a_idx, w_i)] = swaps
+
+            # Repeated completed ayah check when final made zero forward progress
+            if after_judged == before_judged and cur_before > 0:
+                best_rep = None
+                for prev_idx in range(cur_before):
+                    if not self._native_ayahs[prev_idx].get("complete"):
+                        continue
+                    if len(self._native_ayahs[prev_idx].get("words") or ()) < 2:
+                        continue
+                    ay_num = self.ayat[prev_idx].ayah
+                    mg = await self._bridge.matcher_grade(self.surah, ay_num, final_clean)
+                    if not mg:
+                        continue
+                    matched = int(mg.get("matched", 0))
+                    exp_len = max(1, int(mg.get("full_exp_skel_len", 1)))
+                    h_len = max(1, int(mg.get("full_heard_skel_len", 1)))
+                    ratio = matched / float(exp_len)
+                    len_ratio = min(h_len, exp_len) / float(max(h_len, exp_len))
+                    if ratio >= 0.68 and matched >= 4 and len_ratio >= 0.60:
+                        score_c = 0.65 * ratio + 0.35 * len_ratio
+                        if best_rep is None or (score_c, prev_idx) > (best_rep[0], best_rep[1]):
+                            best_rep = (score_c, prev_idx, ay_num)
+                if best_rep is not None:
+                    _, prev_idx, ay_num = best_rep
+                    t_words = tokenize_reference_ayat([self.ayat[prev_idx]])
+                    pos = self._ayah_end_tanzil_slot(prev_idx)
+                    for wi, tw in enumerate(t_words):
+                        k = f"rep-ayah:{prev_idx}:{len(self.all_finals)}:{wi}"
+                        if k not in self._extra_keys:
+                            self._extra_keys.add(k)
+                            self.extras.append(GoldenExtraRecord(pos, tw.text, ay_num, k))
+                    continue
+
+            # Lookahead resync if current ayah stalled
+            if (
+                not self.done
+                and cur_before + 1 < len(self.ayat)
+                and not self._native_ayahs[cur_before].get("complete")
+            ):
+                cur_mg = await self._bridge.matcher_grade(self.surah, self.ayat[cur_before].ayah, final_clean)
+                cur_ratio = (
+                    int(cur_mg.get("matched", 0)) / float(max(1, int(cur_mg.get("full_exp_skel_len", 1))))
+                    if cur_mg
+                    else 0.0
+                )
+                best_t = None
+                for t_idx in range(cur_before + 1, min(len(self.ayat), cur_before + 4)):
+                    t_mg = await self._bridge.matcher_grade(self.surah, self.ayat[t_idx].ayah, final_clean)
+                    if not t_mg:
+                        continue
+                    t_matched = int(t_mg.get("matched", 0))
+                    t_full = max(1, int(t_mg.get("full_exp_skel_len", 1)))
+                    t_ratio = t_matched / float(t_full)
+                    if t_ratio >= 0.72 and t_matched >= 4 and (
+                        t_ratio >= cur_ratio + 0.15 or (after_judged == before_judged and cur_ratio < 0.65)
+                    ):
+                        if best_t is None or t_ratio > best_t[1]:
+                            best_t = (t_idx, t_ratio, t_mg)
+                if best_t is not None and self._started:
+                    t_idx, _, _ = best_t
+                    for skip_a in range(cur_before, t_idx):
+                        for w_i, wd in enumerate(self._native_ayahs[skip_a].get("words") or ()):
+                            if wd.get("status") in ("pending", "current", "wrong"):
+                                self._forced_status[(skip_a, w_i)] = ("missing", "")
+                    resync_data = await self._bridge.live_resync(self._sid, cur_before, t_idx, final_clean)
+                    self._apply_native_payload(resync_data)
+
+    async def feed_audio_async(self, samples) -> None:
+        if self.done or self._closed:
+            return
+        async with self._lock:
+            if not self._started:
+                init_data = await self._bridge.live_start(
+                    self._sid, self.surah, self.start_ayah, self.end_ayah, self.start_word_offset
+                )
+                self._started = True
+                self._apply_native_payload(init_data)
+            if samples is None or len(samples) == 0:
+                return
+            self._total_audio_s += len(samples) / 16000.0
+            cur_before = self._current_ayah_index()
+            before_judged = self._count_judged()
+            pcm_b64 = _samples_to_pcm16_b64(samples)
+            data = await self._bridge.live_feed(self._sid, pcm_b64)
+            self._apply_native_payload(data)
+            after_judged = self._count_judged()
+            if after_judged > before_judged:
+                self._last_progress_audio_s = self._total_audio_s
+                self._last_progress_wall = time.monotonic()
+            new_finals = [str(f) for f in (data.get("new_finals") or ()) if f]
+            if new_finals:
+                await self._run_final_mitigations(new_finals, cur_before, before_judged, after_judged)
+
+    async def end_audio_async(self) -> None:
+        if self._closed:
+            return
+        async with self._lock:
+            if self._started:
+                cur_before = self._current_ayah_index()
+                before_judged = self._count_judged()
+                data = await self._bridge.live_end(self._sid)
+                self._started = False
+                self._apply_native_payload(data)
+                after_judged = self._count_judged()
+                new_finals = [str(f) for f in (data.get("new_finals") or ()) if f]
+                if new_finals:
+                    await self._run_final_mitigations(new_finals, cur_before, before_judged, after_judged)
+        self._finalize_incomplete_words()
+
+    def check_stall_watchdog(self, now: Optional[float] = None):
+        if self.done or not self._speech_seen:
+            return None
+        ts = time.monotonic() if now is None else now
+        if (self._total_audio_s - self._last_progress_audio_s) < self.stall_timeout_s and (
+            ts - self._last_progress_wall
+        ) < self.stall_timeout_s:
+            return None
+        cur_a = self._current_ayah_index()
+        words = self._native_ayahs[cur_a].get("words") or []
+        for w_idx, wd in enumerate(words):
+            if wd.get("status") in ("pending", "current"):
+                wd["status"] = "wrong"
+                self._forced_status[(cur_a, w_idx)] = ("missing", "")
+                self._last_progress_audio_s = self._total_audio_s
+                self._last_progress_wall = ts
+                return (cur_a, w_idx, "missing")
+        return None
+
+    def skip_at(self, a_idx: int, w_idx: int) -> None:
+        if 0 <= a_idx < len(self._native_ayahs):
+            words = self._native_ayahs[a_idx].get("words") or []
+            if 0 <= w_idx < len(words):
+                words[w_idx]["status"] = "wrong"
+                self._forced_status[(a_idx, w_idx)] = ("missing", "")
+
+    def close(self) -> None:
+        self._closed = True
+        if self._started:
+            sid = self._sid
+            self._started = False
+            try:
+                asyncio.ensure_future(self._bridge.live_cancel(sid))
+            except Exception:
+                pass
+
+    def _finalize_incomplete_words(self) -> None:
+        for a_idx, ay in enumerate(self._native_ayahs):
+            for w_idx, wd in enumerate(ay.get("words") or ()):
+                if wd.get("excluded"):
+                    continue
+                if wd.get("status") in ("pending", "current") and (a_idx, w_idx) not in self._forced_status:
+                    heard = str(wd.get("heard") or "")
+                    self._forced_status[(a_idx, w_idx)] = ("substituted" if heard else "missing", heard)
+
+    def map_to_tanzil_slots(self) -> list[dict[str, Any]]:
+        from tasmee3.engine.normalize import tokenize_reference_ayat
+
+        mapped: list[dict[str, Any]] = []
+        global_t = 0
+        for a_idx, ay in enumerate(self.ayat):
+            t_refs = tokenize_reference_ayat([ay])
+            g_words = self._native_ayahs[a_idx].get("words", []) if a_idx < len(self._native_ayahs) else []
+            t_cnt = len(t_refs)
+            g_cnt = len(g_words)
+            for t_i, rw in enumerate(t_refs):
+                if global_t < self.start_word_offset:
+                    global_t += 1
+                    continue
+                slot_idx = global_t - self.start_word_offset
+                global_t += 1
+                g_idx = t_i if g_cnt == t_cnt else min(max(0, g_cnt - 1), int(t_i * g_cnt / max(1, t_cnt)))
+                gw = g_words[g_idx] if g_cnt > 0 else {}
+                forced = self._forced_status.get((a_idx, g_idx))
+                mapped.append(
+                    {
+                        "slot_index": slot_idx,
+                        "ayah_idx": a_idx,
+                        "golden_idx": g_idx,
+                        "ref": rw,
+                        "golden_status": str(gw.get("status") or "pending"),
+                        "reason": gw.get("reason"),
+                        "heard": forced[1] if forced else str(gw.get("heard") or ""),
+                        "forced_kind": forced[0] if forced else None,
+                        "near_twin_swaps": self._near_twin_map.get((a_idx, g_idx), []),
+                        "self_corrected": (a_idx, g_idx) in self._self_corrected,
+                    }
+                )
+        return mapped
+
+    def build_report(
+        self,
+        *,
+        similar_index=None,
+        similar_index_getter=None,
+        hinted_slots: Optional[set[int]] = None,
+    ):
+        from tasmee3.config import DEFAULT_UNCERTAIN_THRESHOLD
+        from tasmee3.engine.compare import ComparisonReport, WordDiff, _compute_score
+        from tasmee3.golden_engine import _harakat_note_and_diffs, _near_twin_note_and_diffs
+
+        self._finalize_incomplete_words()
+        hinted_set = hinted_slots or set()
+        mapped = self.map_to_tanzil_slots()
+
+        extras_by_pos: dict[int, list[Any]] = {}
+        for ex in self.extras:
+            extras_by_pos.setdefault(ex.before_slot_index, []).append(ex)
+
+        word_diffs: list[WordDiff] = []
+        counts = {
+            "correct": 0,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0,
+        }
+
+        def _emit_extras(pos: int) -> None:
+            for ex in extras_by_pos.get(pos, ()):
+                counts["extra"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="extra",
+                        layer1_status="extra",
+                        color="red",
+                        expected=None,
+                        actual=ex.text,
+                        surah=self.surah,
+                        ayah=ex.ayah,
+                        confidence=None,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="كلمة زائدة",
+                        word_index_in_ayah=None,
+                    )
+                )
+
+        for entry in mapped:
+            idx = entry["slot_index"]
+            _emit_extras(idx)
+            rw = entry["ref"]
+            g_status = entry["golden_status"]
+            reason = entry["reason"]
+            heard = entry["heard"]
+            forced_kind = entry["forced_kind"]
+            swaps = entry["near_twin_swaps"]
+            self_corr = entry["self_corrected"]
+
+            if idx in hinted_set:
+                counts["hinted"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="hinted",
+                        layer1_status="hinted",
+                        color="gold",
+                        expected=rw.text,
+                        actual=heard or None,
+                        surah=rw.surah,
+                        ayah=rw.ayah,
+                        confidence=None,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="تلميح — لم تُقرأ من الذاكرة (-0.35)",
+                        word_index_in_ayah=rw.word_index_in_ayah,
+                    )
+                )
+            elif forced_kind == "missing":
+                counts["missing"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="missing",
+                        layer1_status="missing",
+                        color="red",
+                        expected=rw.text,
+                        actual=None,
+                        surah=rw.surah,
+                        ayah=rw.ayah,
+                        confidence=None,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="كلمة ناقصة",
+                        word_index_in_ayah=rw.word_index_in_ayah,
+                    )
+                )
+            elif forced_kind == "substituted":
+                counts["substituted"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="substituted",
+                        layer1_status="substituted",
+                        color="red",
+                        expected=rw.text,
+                        actual=heard or None,
+                        surah=rw.surah,
+                        ayah=rw.ayah,
+                        confidence=None,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="كلمة مُبدَلة",
+                        word_index_in_ayah=rw.word_index_in_ayah,
+                    )
+                )
+            elif g_status == "correct":
+                if self.mode == "strict" and swaps:
+                    counts["correct"] += 1
+                    counts["diacritic_possible"] += 1
+                    note_ar, diffs = _near_twin_note_and_diffs(swaps)
+                    word_diffs.append(
+                        WordDiff(
+                            status="diacritic_possible",
+                            layer1_status="correct",
+                            color="yellow",
+                            expected=rw.text,
+                            actual=heard or rw.text,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=False,
+                            diacritic_diffs=diffs,
+                            note_ar=note_ar,
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                            harakat_reason="near_twin",
+                        )
+                    )
+                else:
+                    counts["correct"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="correct",
+                            layer1_status="correct",
+                            color="green",
+                            expected=rw.text,
+                            actual=heard or rw.text,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar=("صححتها بنفسك" if self_corr else None),
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                            self_corrected=self_corr,
+                        )
+                    )
+            elif g_status == "harakat":
+                if self.mode == "light":
+                    counts["correct"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="correct",
+                            layer1_status="correct",
+                            color="green",
+                            expected=rw.text,
+                            actual=heard or rw.text,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar=None,
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                        )
+                    )
+                else:
+                    counts["correct"] += 1
+                    counts["diacritic_possible"] += 1
+                    note_ar, diffs = _harakat_note_and_diffs(reason, rw.text)
+                    word_diffs.append(
+                        WordDiff(
+                            status="diacritic_possible",
+                            layer1_status="correct",
+                            color="yellow",
+                            expected=rw.text,
+                            actual=heard or rw.text,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=False,
+                            diacritic_diffs=diffs,
+                            note_ar=note_ar,
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                            harakat_reason=reason or "vowel",
+                        )
+                    )
+            elif g_status == "wrong":
+                if heard:
+                    counts["substituted"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="substituted",
+                            layer1_status="substituted",
+                            color="red",
+                            expected=rw.text,
+                            actual=heard,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar="كلمة مُبدَلة",
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                        )
+                    )
+                else:
+                    counts["missing"] += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="missing",
+                            layer1_status="missing",
+                            color="red",
+                            expected=rw.text,
+                            actual=None,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=False,
+                            diacritic_diffs=(),
+                            note_ar="كلمة ناقصة",
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                        )
+                    )
+            else:
+                counts["missing"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="missing",
+                        layer1_status="missing",
+                        color="red",
+                        expected=rw.text,
+                        actual=None,
+                        surah=rw.surah,
+                        ayah=rw.ayah,
+                        confidence=None,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="كلمة ناقصة",
+                        word_index_in_ayah=rw.word_index_in_ayah,
+                    )
+                )
+
+        _emit_extras(len(self.ref_words))
+
+        score = _compute_score(
+            len(self.ref_words),
+            missing=counts["missing"],
+            substituted=counts["substituted"],
+            extra=counts["extra"],
+            uncertain_mismatch=0,
+            diacritic_possible=counts["diacritic_possible"],
+            mode=self.mode,
+            hinted=counts["hinted"],
+        )
+
+        err_cnt = counts["missing"] + counts["substituted"] + counts["extra"]
+        slip_payload = None
+        if err_cnt >= 2 and score < 88.0 and self._locator_result and self._locator_result.get("found"):
+            eff_index = similar_index or (similar_index_getter() if similar_index_getter else None)
+            if eff_index is not None:
+                slip_payload = eff_index.build_slip_for_candidate(
+                    expected_ayat=self.ayat,
+                    candidate_surah=int(self._locator_result["surah"]),
+                    candidate_start_ayah=int(self._locator_result["ayah"]),
+                    confidence=0.9,
+                    matched_words=4,
+                )
+
+        leading_basmala = (
+            "required"
+            if (self.surah == 1 and self.start_ayah == 1)
+            else (
+                "omitted"
+                if (self.start_ayah == 1 and self.surah != 9 and self.ayat[0].bismillah)
+                else "not_applicable"
+            )
+        )
+
+        return ComparisonReport(
+            surah=self.surah,
+            start_ayah=self.start_ayah,
+            end_ayah=self.end_ayah,
+            mode=self.mode,
+            confidence_threshold=DEFAULT_UNCERTAIN_THRESHOLD,
+            score=score,
+            total_expected_words=len(self.ref_words),
+            counts=counts,
+            words=tuple(word_diffs),
+            expected_text=self.expected_text,
+            transcribed_text=" ".join(self.all_readable_finals).strip(),
+            stripped_istiadha=False,
+            leading_basmala=leading_basmala,
+            similar_verse_slip=slip_payload,
+        )
+
+
+class _GoldenBridgeTranscriber:
+    """Async transcriber delegating Golden Quran Tasmee Engine inference to the native Android plugin."""
 
     def __init__(self, lock: asyncio.Lock):
         self._lock = lock
 
-    async def transcribe_array(self, audio):
-        import numpy as np
-        from tasmee3.asr import (
-            AUDIO_SAMPLE_RATE,
-            TranscribedWord,
-            TranscriptionResult,
-            _extract_words_from_ctx,
-            split_audio_on_pauses,
+    async def check_passage(
+        self,
+        audio,
+        ayat: list,
+        *,
+        mode: str = "normal",
+        confidence_threshold: float = 0.55,
+        start_word_offset: int = 0,
+        similar_index=None,
+        similar_index_getter=None,
+    ):
+        from tasmee3.asr import TranscribedWord, TranscriptionResult
+        from tasmee3.config import AUDIO_SAMPLE_RATE
+
+        duration_sec = float(len(audio)) / float(AUDIO_SAMPLE_RATE) if audio is not None else 0.0
+        msess = _MobileGoldenSession(
+            bridge=_MOBILE_BRIDGE,
+            lock=self._lock,
+            ayat=ayat,
+            mode=mode,
+            start_word_offset=start_word_offset,
         )
-
-        if audio.ndim != 1:
-            audio = audio.reshape(-1)
-        audio = np.ascontiguousarray(audio, dtype=np.float32)
-        duration_sec = float(len(audio)) / float(AUDIO_SAMPLE_RATE)
-
-        if len(audio) < int(AUDIO_SAMPLE_RATE * 0.15):
-            return TranscriptionResult(
-                raw_text="",
-                words=(),
-                mean_confidence=0.0,
-                duration_seconds=duration_sec,
-                chunk_count=0,
-            )
-
-        chunks = split_audio_on_pauses(audio, sr=AUDIO_SAMPLE_RATE)
-        all_words: list[TranscribedWord] = []
-
         async with self._lock:
-            for chunk in chunks:
-                pcm = np.clip(np.round(chunk * 32768.0), -32768, 32767).astype("<i2")
-                pcm_b64 = base64.b64encode(pcm.tobytes()).decode("ascii")
-                raw_b64 = await _MOBILE_BRIDGE.decode_pcm(pcm_b64)
-                if not raw_b64:
-                    continue
-                blob = base64.b64decode(raw_b64)
-                ctx = _parse_native_tokens(blob)
-                if ctx.segments[0]:
-                    chunk_words = _extract_words_from_ctx(ctx)
-                    if chunk_words:
-                        all_words.extend(chunk_words)
+            pcm_b64 = _samples_to_pcm16_b64(audio)
+            data = await _MOBILE_BRIDGE.check_passage(
+                pcm_b64, msess.surah, msess.start_ayah, msess.end_ayah, msess.start_word_offset
+            )
+            msess._apply_native_payload(data)
+            if msess.all_finals:
+                await msess._run_final_mitigations(msess.all_finals, 0, 0, msess._count_judged())
 
-        raw_text = " ".join(w.text for w in all_words)
-        mean_conf = (
-            sum(w.confidence for w in all_words) / len(all_words) if all_words else 0.0
+        report = msess.build_report(
+            similar_index=similar_index,
+            similar_index_getter=similar_index_getter,
         )
-        return TranscriptionResult(
+        raw_text = report.transcribed_text
+        tr = TranscriptionResult(
             raw_text=raw_text,
-            words=tuple(all_words),
-            mean_confidence=round(mean_conf, 4),
-            duration_seconds=duration_sec,
-            chunk_count=len(chunks),
+            words=tuple(
+                TranscribedWord(text=t, confidence=0.95, min_token_prob=0.95, token_count=1)
+                for t in raw_text.split()
+                if t
+            ),
+            mean_confidence=0.95 if raw_text else 0.0,
+            duration_seconds=round(duration_sec, 2),
+            chunk_count=max(1, len(msess.all_finals)),
+        )
+        return report, tr
+
+    def create_golden_session(
+        self,
+        ayat: list,
+        *,
+        mode: str = "normal",
+        start_word_offset: int = 0,
+    ) -> _MobileGoldenSession:
+        return _MobileGoldenSession(
+            bridge=_MOBILE_BRIDGE,
+            lock=self._lock,
+            ayat=ayat,
+            mode=mode,
+            start_word_offset=start_word_offset,
         )
 
 
 def _make_model_manager():
-    from tasmee3.config import (
-        MODEL_FILENAME,
-        MODEL_NAME,
-        MODEL_SIZE_BYTES,
-    )
+    from tasmee3.config import MODEL_FILENAME, MODEL_NAME, MODEL_SIZE_BYTES
 
     class MobileModelManager:
-        """The GGML model is bundled inside the native app, so it is always ready."""
+        """Golden model.tsm is bundled unmodified inside the native APK, so it is always ready."""
 
         def __init__(self):
             self._model_path = pathlib.Path("/models") / MODEL_FILENAME
@@ -292,22 +973,6 @@ def _make_model_manager():
             return self.get_status()
 
     return MobileModelManager()
-
-
-class _JsNativeBridge:
-    """Thin awaitable wrapper around window.tasmee3Native.decodePcm."""
-
-    async def decode_pcm(self, pcm_b64: str) -> str:
-        import js
-
-        scope = getattr(js, "window", None) or js
-        bridge = getattr(scope, "tasmee3Native", None)
-        if bridge is None:
-            raise RuntimeError("Native speech recognition bridge is not available.")
-        result = await getattr(bridge, "decodePcm")(pcm_b64)
-        if result is None:
-            return ""
-        return str(result)
 
 
 async def _invoke_asgi(
@@ -409,15 +1074,15 @@ def init_mobile_sync() -> None:
     from tasmee3.storage import LocalStorage
 
     _MOBILE_LOCK = asyncio.Lock()
-    _MOBILE_BRIDGE = _JsNativeBridge()
-    transcriber = _BridgeTranscriber(_MOBILE_LOCK)
+    _MOBILE_BRIDGE = _JsGoldenBridge()
+    transcriber = _GoldenBridgeTranscriber(_MOBILE_LOCK)
     storage = LocalStorage(pathlib.Path("/data/history.db"))
     _MOBILE_APP = create_app(
         transcriber=transcriber,
         model_manager=_make_model_manager(),
         storage=storage,
     )
-    _log("FastAPI app ready")
+    _log("FastAPI app ready (Golden Quran Tasmee Engine)")
 
 
 async def mobile_init() -> str:
@@ -426,12 +1091,6 @@ async def mobile_init() -> str:
 
 
 async def mobile_handle_request() -> str:
-    """Entry point called by bootstrap.js for every /api/* request.
-
-    Reads ``_MOBILE_REQ_META`` (JSON string) and the request body from
-    ``_MOBILE_REQ_BODY_PATH`` (if present), runs the ASGI app and returns a
-    JSON envelope with base64-encoded response bytes.
-    """
     if _MOBILE_APP is None:
         raise RuntimeError("mobile runtime is not initialized")
 
@@ -487,7 +1146,6 @@ async def mobile_call_api(
     headers_json: str,
     body_b64: str,
 ) -> str:
-    """Direct helper kept for debugging / Node-side tests."""
     if _MOBILE_APP is None:
         raise RuntimeError("mobile runtime is not initialized")
     try:
@@ -505,7 +1163,6 @@ async def mobile_call_api(
 
 
 def mobile_export_db_b64() -> str:
-    """Export the SQLite database as base64 (diagnostics/fallback persistence)."""
     try:
         path = pathlib.Path("/data/history.db")
         if not path.exists():
@@ -517,7 +1174,6 @@ def mobile_export_db_b64() -> str:
 
 
 def mobile_restore_db_b64(b64: str) -> None:
-    """Replace the database file with persisted bytes (used before init)."""
     try:
         if not b64:
             return
