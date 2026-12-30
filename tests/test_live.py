@@ -632,3 +632,55 @@ def test_recovery_prefix_trim_handles_repeated_word_earlier_in_ayah():
     assert out3.words[8]["status"] == "correct"
     assert out3.completed is True
     assert sess.finalize_report().score == 100.0
+
+
+def test_live_mistake_in_ayah1_does_not_cascade_to_ayah2():
+    ayat = CORPUS.get_ayat(112, 1, 2)
+    sess = LiveRecitationSession(session_id="nc-1", ayat=ayat, surah_name_ar="الإخلاص", mode="normal")
+    # Wrong word in ayah 1 (كَبِيرٌ instead of أَحَدٌ), then correct ayah 2
+    sess.process_chunk_words(_tw("قُلْ هُوَ اللَّهُ كَبِيرٌ"))
+    sess.process_chunk_words(_tw("اللَّهُ الصَّمَدُ"))
+    report = sess.finalize_report()
+    red = [w for w in report.words if w.color == "red"]
+    assert len(red) == 1
+    assert red[0].ayah == 1
+    ayah2_words = [w for w in report.words if w.ayah == 2]
+    assert all(w.status == "correct" for w in ayah2_words)
+
+
+def test_live_skip_whole_ayah_marks_missing_once_and_recovers_next():
+    ayat = CORPUS.get_ayat(112, 1, 3)
+    sess = LiveRecitationSession(session_id="nc-2", ayat=ayat, surah_name_ar="الإخلاص", mode="normal")
+    sess.process_chunk_words(_tw("قُلْ هُوَ اللَّهُ أَحَدٌ"))
+    # Skip ayah 2 (اللَّهُ الصَّمَدُ) completely and recite ayah 3
+    sess.process_chunk_words(_tw("لَمْ يَلِدْ وَلَمْ يُولَدْ"))
+    report = sess.finalize_report()
+    ayah2_words = [w for w in report.words if w.ayah == 2]
+    ayah3_words = [w for w in report.words if w.ayah == 3]
+    assert all(w.status == "missing" for w in ayah2_words)
+    assert all(w.status == "correct" for w in ayah3_words)
+
+
+def test_live_jump_ahead_2_ayat_recovers_without_cascade():
+    ayat = CORPUS.get_ayat(112, 1, 4)
+    sess = LiveRecitationSession(session_id="nc-3", ayat=ayat, surah_name_ar="الإخلاص", mode="normal")
+    sess.process_chunk_words(_tw("قُلْ هُوَ اللَّهُ أَحَدٌ"))
+    # Jump ahead 2 ayat straight to ayah 4
+    sess.process_chunk_words(_tw("وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ"))
+    report = sess.finalize_report()
+    ayah4_words = [w for w in report.words if w.ayah == 4]
+    assert all(w.status == "correct" for w in ayah4_words)
+    assert all(w.status == "missing" for w in report.words if w.ayah in (2, 3))
+
+
+def test_live_repeat_previous_ayah_recovers_without_penalty():
+    ayat = CORPUS.get_ayat(112, 1, 2)
+    sess = LiveRecitationSession(session_id="nc-4", ayat=ayat, surah_name_ar="الإخلاص", mode="normal")
+    sess.process_chunk_words(_tw("قُلْ هُوَ اللَّهُ أَحَدٌ"))
+    # Repeat ayah 1 again for memorization, then continue to ayah 2
+    sess.process_chunk_words(_tw("قُلْ هُوَ اللَّهُ أَحَدٌ"))
+    sess.process_chunk_words(_tw("اللَّهُ الصَّمَدُ"))
+    report = sess.finalize_report()
+    assert report.score == 100.0
+    assert report.counts["extra"] == 0
+    assert report.counts["substituted"] == 0

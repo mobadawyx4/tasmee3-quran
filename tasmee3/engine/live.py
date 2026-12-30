@@ -1216,6 +1216,27 @@ class LiveRecitationSession:
                         self._record_alert(alerts, reason="extra", word_index=total, actual=w.text, key=key)
             return
 
+        # 0. Check if user is repeating the previous ayah (memorization repeat):
+        # if incoming (2+ words) matches an already-passed ayah cleanly, move pointer back
+        # and re-listen without marking extra/wrong or penalizing score.
+        if len(incoming) >= 2 and self.pointer > 0:
+            cur_ayah = self.ref_words[min(self.pointer, total - 1)].ayah
+            prev_start = self.pointer
+            for idx in range(self.pointer - 1, -1, -1):
+                if self.ref_words[idx].ayah >= cur_ayah - 1:
+                    prev_start = idx
+                else:
+                    break
+            if prev_start < self.pointer:
+                check_len = min(4, len(incoming))
+                for cand in range(prev_start, self.pointer - check_len + 1):
+                    if all(
+                        words_match(self.ref_words[cand + k].text, incoming[k].text)
+                        for k in range(check_len)
+                    ):
+                        self.pointer = cand
+                        break
+
         # Find the best prefix of ref_words[pointer : window_end] that aligns with `incoming`.
         # We run DP on a generous lookahead window, then trim trailing unconsumed `missing` ops
         # so words the user simply hasn't reached yet remain `hidden`!
@@ -1249,6 +1270,42 @@ class LiveRecitationSession:
                 best_cost = cost
                 best_matches = matches
                 best_ops = ops
+
+        # Continuous non-cascading lookahead resync across next 2 ayat:
+        # If local alignment found few matches, search ahead up to +2 ayat for a clean 2+ word
+        # anchor. If found, mark skipped words once as missing and resync pointer there so
+        # subsequent correct words stay green instead of cascading red.
+        if len(incoming) >= 2 and best_matches < max(2, len(incoming) // 2):
+            cur_ayah = self.ref_words[self.pointer].ayah
+            lookahead_end = self.pointer
+            while lookahead_end < total and self.ref_words[lookahead_end].ayah <= cur_ayah + 2:
+                lookahead_end += 1
+            anchor_len = min(3, len(incoming))
+            found_jump: Optional[int] = None
+            for cand in range(self.pointer + 1, max(self.pointer + 1, lookahead_end - anchor_len + 1)):
+                if all(
+                    words_match(self.ref_words[cand + k].text, incoming[k].text)
+                    for k in range(anchor_len)
+                ):
+                    found_jump = cand
+                    break
+            if found_jump is not None:
+                for skip_i in range(self.pointer, found_jump):
+                    s = self.slots[skip_i]
+                    if s.status == "hidden" and not s.hinted and not s.skipped_by_user:
+                        s.status = "missing"
+                        s.layer1_status = "missing"
+                        s.color = "red"
+                        s.note_ar = "كلمة ناقصة"
+                        if skip_i == self.pointer and not s.alert_played:
+                            s.alert_played = True
+                            self._record_alert(alerts, reason="missing", word_index=skip_i, expected=s.ref.text)
+                self.pointer = found_jump
+                window_size = min(total - self.pointer, len(incoming) + 6)
+                window_refs = self.ref_words[self.pointer : self.pointer + window_size]
+                best_ops = align_words(window_refs[: min(window_size, len(incoming))], incoming)
+                while best_ops and best_ops[-1].op == "missing":
+                    best_ops.pop()
 
         if not best_ops:
             return
