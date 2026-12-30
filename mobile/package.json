@@ -1,8 +1,9 @@
 {
   "name": "tasmee3-mobile",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "tasmee3": {
-    "androidVersionCode": 1
+    "androidVersionCode": 2,
+    "iosBuildNumber": 2
   },
   "private": true,
   "description": "Same3 (سمع) / Tasmee3 mobile shell — Capacitor 9 + offline Pyodide/FastAPI + on-device whisper.cpp",

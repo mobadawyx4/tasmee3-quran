@@ -490,3 +490,1064 @@ body.m-native-audio-mode .m-native-player {
   direction: ltr;
   padding: 0 2px;
 }
+
+/* =========================================================================
+   RESPONSIVE HARDENING (320–768px, landscape, 130% font scale, safe areas)
+   ========================================================================= */
+
+:root {
+  --tap-target: 44px;
+}
+
+html,
+body {
+  max-width: 100%;
+}
+
+body {
+  overflow-x: clip;
+}
+
+/* ---------- Safe-area aware fixed / overlay surfaces ---------- */
+.m-boot-overlay {
+  padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right))
+    calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+}
+
+.m-boot-card {
+  max-height: none;
+  overflow: visible;
+}
+
+.m-boot-retry {
+  min-height: var(--tap-target);
+  min-width: 120px;
+  padding: 10px 20px;
+  font-size: 0.92rem;
+}
+
+.m-status-toast {
+  max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 32px);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.slim-bottom-bar {
+  left: calc(10px + var(--safe-left));
+  right: calc(10px + var(--safe-right));
+  bottom: calc(10px + var(--safe-bottom));
+  width: auto;
+  max-width: 620px;
+  margin-inline: auto;
+  transform: none;
+  padding: 6px 10px;
+}
+
+.quran-sheet-backdrop {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.quran-sheet-body {
+  padding-bottom: calc(18px + var(--safe-bottom));
+}
+
+/* ---------- Minimum 44px tap targets ---------- */
+.btn,
+.btn-sm,
+.btn-lg,
+.icon-btn,
+.icon-btn-sm,
+.icon-btn-xs,
+.icon-btn.quran-sheet-close,
+.quran-topbar-btn,
+.quran-jump-btn,
+.quran-mark-btn,
+.quran-today-progress,
+.back-link-btn,
+.slim-action-btn,
+.nav-pill-btn,
+.quick-chip,
+.surah-dd-item,
+.quran-font-btn,
+.quran-surah-chip,
+.quran-juz-chip,
+.quran-search-result,
+.m-update-download,
+.m-update-dismiss {
+  min-height: var(--tap-target);
+}
+
+.icon-btn,
+.icon-btn-sm,
+.icon-btn-xs,
+.quran-topbar-btn,
+.quran-sheet-close {
+  width: var(--tap-target);
+  height: var(--tap-target);
+  min-width: var(--tap-target);
+  flex: 0 0 auto;
+}
+
+.icon-btn-xs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.btn {
+  min-height: var(--tap-target);
+}
+
+.btn-sm {
+  padding: 8px 14px;
+}
+
+.quran-topbar-btn {
+  border-radius: 50%;
+}
+
+.quran-jump-btn {
+  height: var(--tap-target);
+  padding: 0 11px;
+}
+
+.quran-sheet-close {
+  border-radius: 50%;
+}
+
+.quran-today-progress {
+  padding: 4px 0;
+  justify-content: center;
+}
+
+.quran-mark-btn {
+  min-height: var(--tap-target);
+  padding: 10px 16px;
+}
+
+.quran-sheet-close,
+.quran-edge-zone {
+  min-width: var(--tap-target);
+}
+
+.quran-edge-zone {
+  width: var(--tap-target);
+}
+
+.quran-edge-arrow {
+  width: 34px;
+  height: 34px;
+}
+
+.quran-jump-page-row .btn,
+.quran-jump-page-field input,
+.quran-setting-field select,
+.quran-setting-field input,
+.quran-search-box input,
+.time-field input[type="time"],
+select,
+input[type="number"],
+input[type="time"],
+input[type="search"],
+input[type="text"] {
+  min-height: var(--tap-target);
+}
+
+.quran-font-btn {
+  min-width: var(--tap-target);
+  width: var(--tap-target);
+  height: var(--tap-target);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+input[type="range"] {
+  height: var(--tap-target);
+  min-height: var(--tap-target);
+  cursor: pointer;
+}
+
+/* Checkboxes get a 44px hit area with a compact 24px visual box. */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  min-width: var(--tap-target);
+  margin: 0;
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+input[type="checkbox"]:checked::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 13px;
+  width: 8px;
+  height: 14px;
+  border: solid #fff;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -6px;
+  border-radius: 10px;
+}
+
+details.raw-details summary {
+  min-height: var(--tap-target);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.quran-surah-chip,
+.quran-juz-chip {
+  min-height: var(--tap-target);
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.quran-juz-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.25;
+}
+
+.surah-dd-item {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.mistake-pill {
+  padding: 2px 6px;
+}
+
+.mistake-pill-del {
+  width: var(--tap-target);
+  height: var(--tap-target);
+  margin: -12px -8px -12px -6px;
+  padding: 0;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+}
+
+/* ---------- Home top bar: scrollable single-line nav pills ---------- */
+.home-topbar {
+  width: 100%;
+  gap: 8px;
+  padding: calc(12px + var(--safe-top)) 12px 0;
+}
+
+.home-topbar-nav {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px;
+  margin: -2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.home-topbar-nav::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.home-topbar-tools {
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.nav-pill-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--tap-target);
+  min-height: var(--tap-target);
+  padding: 0 12px;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.nav-pill-btn > span:not(.nav-badge) {
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.nav-pill-btn .ui-icon {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+}
+
+.nav-badge {
+  flex: 0 0 auto;
+}
+
+/* ---------- Home content spacing ---------- */
+.home-main {
+  padding: 24px 16px calc(30px + var(--safe-bottom));
+}
+
+.home-hero {
+  margin-bottom: 26px;
+}
+
+.home-brand-lockup {
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.home-subtitle {
+  text-wrap: balance;
+}
+
+.quick-picks {
+  gap: 8px;
+}
+
+.quick-chip {
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+
+.home-card {
+  min-width: 0;
+  padding: 18px 16px;
+}
+
+.home-card > *,
+.home-card-body,
+.wird-card-top > div {
+  min-width: 0;
+}
+
+.home-card-review .home-card-actions {
+  flex-wrap: wrap;
+}
+
+.home-card .btn {
+  max-width: 100%;
+}
+
+.wird-card-top {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.wird-card-top > div {
+  flex: 1 1 180px;
+}
+
+.wird-card-foot {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiet-footer {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+/* ---------- Reader top bar + column ---------- */
+.reader-topbar-inner,
+.subpage-topbar-inner {
+  height: auto;
+  min-height: 58px;
+  padding: 6px 10px;
+  gap: 6px;
+}
+
+.reader-topbar-start {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px;
+}
+
+.reader-topbar-end {
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.reader-brand-btn {
+  flex: 0 0 auto;
+}
+
+.surah-trigger {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--tap-target);
+  padding: 4px 6px;
+  gap: 5px;
+}
+
+.surah-trigger-title {
+  font-size: clamp(0.95rem, 4vw, 1.38rem);
+  line-height: 1.3;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.surah-trigger-range {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.reader-column {
+  padding: 22px 16px calc(150px + var(--safe-bottom));
+}
+
+.reader-topbar .range-popover {
+  padding: 14px;
+  max-height: calc(100dvh - 90px - var(--safe-top));
+  overflow-y: auto;
+}
+
+.popover-grid {
+  gap: 10px;
+}
+
+.popover-footer {
+  gap: 10px;
+}
+
+.slim-bar-row {
+  gap: 4px;
+}
+
+.slim-action-btn {
+  padding: 8px 10px;
+  gap: 5px;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  flex: 0 0 auto;
+}
+
+.round-record-btn {
+  height: 52px;
+  min-width: 96px;
+  padding: 0 14px;
+  flex: 0 0 auto;
+}
+
+.slim-bottom-bar.is-live {
+  padding: 8px 10px 10px;
+  border-radius: 20px;
+}
+
+.live-status-line,
+.live-controls-row {
+  gap: 6px;
+  min-width: 0;
+}
+
+.live-status-line {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.live-controls-row {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.slim-pill-btn {
+  min-height: var(--tap-target);
+}
+
+/* ---------- Subpages (Adhkar, Mistakes, History, Settings) ---------- */
+.subpage-topbar-tools {
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.subpage-title {
+  min-width: 0;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.back-link-btn {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  gap: 4px;
+  line-height: 1.3;
+}
+
+.subpage-column {
+  padding: 18px 14px calc(42px + var(--safe-bottom));
+}
+
+.subpage-head-row {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.subpage-desc {
+  flex: 1 1 200px;
+}
+
+.subpage-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adhkar-hero-strip {
+  padding: 14px;
+  gap: 10px;
+}
+
+.adhkar-hero-copy {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.adhkar-wird-summary {
+  gap: 6px;
+}
+
+.adhkar-meta-pill,
+.streak-pill {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.adhkar-cat-card {
+  padding: 14px;
+}
+
+.adhkar-cat-title,
+.adhkar-cat-sub {
+  overflow-wrap: anywhere;
+}
+
+.dhikr-card {
+  padding: 18px 14px;
+}
+
+.dhikr-text {
+  font-size: 1.5rem;
+  line-height: 2.2;
+  overflow-wrap: anywhere;
+}
+
+.dhikr-card-badge-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dhikr-nav-bar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dhikr-nav-bar .btn {
+  flex: 1 1 auto;
+}
+
+.dhikr-complete-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dhikr-complete-actions .btn {
+  flex: 1 1 140px;
+}
+
+.mistake-group-card,
+.history-item,
+.settings-panel {
+  padding: 14px;
+}
+
+.mistake-group-head h3,
+.mistake-ayah-text,
+.mistake-pill-word {
+  overflow-wrap: anywhere;
+}
+
+.mistake-ayah-text {
+  font-size: 1.45rem;
+  line-height: 2.15;
+}
+
+.mistake-words-row {
+  gap: 6px;
+}
+
+.history-item {
+  gap: 10px;
+}
+
+.history-info,
+.history-actions {
+  min-width: 0;
+}
+
+.history-actions {
+  flex-wrap: wrap;
+}
+
+.settings-panel {
+  padding: 16px 14px;
+}
+
+.mode-cards {
+  gap: 8px;
+}
+
+.mode-option {
+  padding: 12px;
+}
+
+.setting-row {
+  gap: 10px;
+}
+
+.setting-copy {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+
+.setting-controls {
+  flex-wrap: wrap;
+}
+
+.setting-row > input[type="range"] {
+  flex: 1 1 140px;
+  min-width: 100px;
+  max-width: 220px;
+}
+
+.quran-settings-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.setting-block-head,
+.quran-setting-field,
+.setting-title,
+.setting-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-footer {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ---------- Quran daily wird view ---------- */
+.quran-topbar-inner {
+  height: auto;
+  min-height: 56px;
+  padding: 5px 8px;
+  gap: 4px;
+}
+
+.quran-topbar-side {
+  gap: 2px;
+}
+
+.quran-topbar-center {
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.quran-topbar-surah {
+  line-height: 1.45;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.quran-topbar-meta {
+  flex-wrap: wrap;
+  white-space: normal;
+  row-gap: 1px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.quran-topbar-meta > * {
+  white-space: nowrap;
+}
+
+.quran-jump-btn {
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 0 10px;
+  font-size: 0.76rem;
+}
+
+.quran-reader-stage {
+  padding: 6px 6px 0;
+}
+
+.quran-page-sheet {
+  padding: 20px 22px 12px;
+}
+
+.quran-page-ribbon {
+  inset-inline-start: 12px;
+  max-width: calc(100% - 78px);
+}
+
+.quran-bottom-inner {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.quran-today-progress {
+  flex: 1 1 150px;
+}
+
+.quran-today-progress-head {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+#quran-today-bar-text {
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.quran-today-bar-state {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.7;
+}
+
+.quran-mark-btn {
+  flex: 0 0 auto;
+}
+
+.quran-sheet {
+  max-height: min(90vh, 90dvh);
+}
+
+.quran-sheet-head {
+  padding: 12px 14px 8px;
+}
+
+.quran-sheet-body {
+  padding: 12px 14px calc(18px + var(--safe-bottom));
+}
+
+.quran-juz-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.quran-surah-grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.quran-surah-chip {
+  padding: 8px 10px;
+}
+
+.quran-surah-chip-name {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.quran-surah-chip-page {
+  white-space: nowrap;
+}
+
+.quran-jump-page-row {
+  align-items: stretch;
+}
+
+.quran-jump-page-row .btn {
+  height: auto;
+  min-height: var(--tap-target);
+}
+
+.quran-font-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- Update banner ---------- */
+.m-update-banner {
+  left: calc(10px + var(--safe-left));
+  right: calc(10px + var(--safe-right));
+  bottom: calc(10px + var(--safe-bottom));
+  padding: 12px;
+  gap: 10px;
+}
+
+.m-update-banner-copy {
+  flex: 1 1 150px;
+}
+
+.m-update-download,
+.m-update-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-target);
+  padding: 8px 14px;
+  line-height: 1.3;
+}
+
+@media (max-width: 380px) {
+  .home-topbar {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .home-main {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .nav-pill-btn {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 0.8rem;
+  }
+
+  .home-calligraphy {
+    font-size: 3.1rem;
+  }
+
+  .home-brand-icon {
+    width: 56px;
+    height: 56px;
+  }
+
+  .reader-column {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .surah-caret {
+    display: none;
+  }
+
+  .quran-jump-btn {
+    width: var(--tap-target);
+    padding: 0;
+  }
+
+  .quran-jump-btn span {
+    display: none;
+  }
+
+  .quran-jump-btn .ui-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .quran-topbar-surah {
+    font-size: 1.02rem;
+  }
+
+  .quran-topbar-meta {
+    font-size: 0.64rem;
+  }
+
+  .quran-page-sheet {
+    padding: 14px 16px 8px;
+  }
+
+  .quran-ayat-flow {
+    line-height: 2.02;
+  }
+
+  .quran-page-hint {
+    margin-top: 5px;
+    font-size: 0.62rem;
+  }
+
+  .quran-surah-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .subpage-column {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .back-link-btn {
+    padding-left: 6px;
+    padding-right: 6px;
+    gap: 2px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .quran-page-sheet {
+    padding-top: 18px;
+    padding-bottom: 8px;
+  }
+
+  .quran-reader-stage {
+    padding-top: 4px;
+  }
+
+  .reader-column {
+    padding-top: 16px;
+  }
+}
+
+
+@media (max-height: 380px) {
+  .m-boot-overlay {
+    padding-top: calc(12px + var(--safe-top));
+    padding-bottom: calc(12px + var(--safe-bottom));
+  }
+
+  .m-boot-card {
+    gap: 5px;
+    width: min(100%, 460px);
+  }
+
+  .m-boot-icon {
+    width: 68px;
+    height: 68px;
+    border-radius: 18px;
+  }
+
+  .m-boot-glow {
+    display: none;
+  }
+
+  .m-boot-title {
+    margin-top: 0;
+    font-size: 1.7rem;
+    line-height: 1.2;
+  }
+
+  .m-boot-subtitle {
+    line-height: 1.3;
+  }
+
+  .m-boot-progress {
+    margin-top: 4px;
+  }
+
+  .m-boot-status {
+    margin-top: 0;
+  }
+}
+
+
+/* Keep the page behind the boot overlay from showing a scrollbar. */
+html.m-booting,
+html.m-booting body {
+  height: 100%;
+  overflow: hidden;
+}
+
+.m-boot-overlay {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+/* On phones (portrait and small landscape) a compact 2x2 grid keeps every
+   navigation pill fully visible, single-line and equally sized with no edge
+   clipping or hidden off-screen items. */
+@media (max-width: 600px) {
+  .home-topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: calc(10px + var(--safe-top)) 12px 0;
+  }
+
+  .home-topbar-tools {
+    justify-self: end;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+  }
+
+  .home-topbar-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    overscroll-behavior-x: auto;
+  }
+
+  .home-topbar-nav .nav-pill-btn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    padding: 0 8px;
+    gap: 5px;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+
+  .home-topbar-nav .nav-pill-btn > span:not(.nav-badge) {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .home-topbar-nav .nav-pill-btn {
+    font-size: 0.78rem;
+    padding: 0 6px;
+  }
+}

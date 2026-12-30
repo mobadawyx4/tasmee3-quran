@@ -200,6 +200,13 @@ function rewriteIndexHtml() {
     </div>
   </div>
 `;
+  // Lock page scrolling while the full-screen boot overlay is mounted so no
+  // underlying scrollbar can appear at the screen edge during startup.
+  html = html.replace(/<html([^>]*)>/i, (m, attrs) => {
+    if (/\bclass=/.test(attrs)) return `<html${attrs.replace(/class=(["'])(.*?)\1/, (cm, q, val) => `class=${q}${val} m-booting${q}`)}>`;
+    return `<html${attrs} class="m-booting">`;
+  });
+
   const bodyOpenRe = /<body[^>]*>/i;
   if (!bodyOpenRe.test(html)) fail("body tag not found in index.html");
   html = html.replace(bodyOpenRe, (m) => `${m}${overlay}`);

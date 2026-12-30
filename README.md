@@ -31,9 +31,9 @@
   </a>
 </p>
 
-**رابط التحميل المباشر (أحدث إصدار):** <https://github.com/mobadawyx4/tasmee3-quran/releases/latest/download/Tasmee3-Android.apk> (أو رابط الإصدار الحالي: <https://github.com/mobadawyx4/tasmee3-quran/releases/download/v1.0.0/Tasmee3-Android.apk>)
+**رابط التحميل المباشر (أحدث إصدار):** <https://github.com/mobadawyx4/tasmee3-quran/releases/latest/download/Tasmee3-Android.apk> (أو رابط الإصدار الحالي: <https://github.com/mobadawyx4/tasmee3-quran/releases/download/v1.0.1/Tasmee3-Android.apk>)
 
-الإصدار الحالي: **1.0.0 (versionCode 1)** — الحجم: **135,199,185 bytes (128.9 MiB)** — يتطلب أندرويد 8.0 أو أحدث (arm64-v8a).
+الإصدار الحالي: **1.0.1 (versionCode 2)** — الحجم: **135,199,541 bytes (128.9 MiB)** — يتطلب أندرويد 8.0 أو أحدث (arm64-v8a). الإصدار 1.0.1 يصلح عرض الواجهة على جميع الهواتف (شريط تنقل 2×2، شاشة بداية موسّطة، هوامش آمنة، لمس ≥ 44px) ويثبَّت فوق 1.0.0 دون فقدان البيانات — التفاصيل في [docs/releases/android-v1.0.1.md](docs/releases/android-v1.0.1.md).
 
 ### طريقة التثبيت على الهاتف (لأي شخص)
 

@@ -7,7 +7,7 @@ This folder wraps the existing Tasmee3 web app (same UI, features, Quran text, a
 **Direct download (always latest release):**
 <https://github.com/mobadawyx4/tasmee3-quran/releases/latest/download/Tasmee3-Android.apk>
 
-Current release **v1.0.0** (versionCode 1): `135,199,185 bytes (128.9 MiB)`, SHA-256 `dc11714b0f281d8afbe50ee8c8465d486e6e6ca7c9ba993fffda2588297e2b21`.
+Current release **v1.0.1** (versionCode 2): `135,199,541 bytes (128.9 MiB)`, SHA-256 `0b9382063eda8fa8b66b70dc5a1923f1237219822737caa76244962007869a8f`. Same package id and release signing certificate as v1.0.0 (cert SHA-256 `79f58834a8eb8dca605aedfce0bbc7aaa056d2c484784a9d3d990ad13dd68ee4`), so it installs in place over v1.0.0 and keeps app data. Release notes: [`docs/releases/android-v1.0.1.md`](../docs/releases/android-v1.0.1.md); responsive verification screenshots: [`docs/screenshots/mobile-responsive/`](../docs/screenshots/mobile-responsive/README.md).
 
 ### طريقة التثبيت على الأندرويد (خطوات بسيطة)
 

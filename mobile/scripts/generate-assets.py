@@ -159,7 +159,7 @@ def build_splash(icon: Image.Image, width: int, height: int) -> Image.Image:
     # Soft gold glow behind the emblem.
     glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(glow)
-    cx, cy = width // 2, int(height * 0.41)
+    cx, cy = width // 2, int(height * 0.342)
     for radius, alpha in ((520, 26), (380, 34), (250, 44)):
         r = max(1, int(round(radius * scale)))
         gdraw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(196, 148, 72, alpha))
@@ -202,7 +202,7 @@ def build_splash(icon: Image.Image, width: int, height: int) -> Image.Image:
         max(12, int(round(height * 0.115))),
         BROWN,
         cx,
-        int(height * 0.665),
+        int(height * 0.597),
         rtl=True,
     )
     draw_centered_text(
@@ -212,13 +212,13 @@ def build_splash(icon: Image.Image, width: int, height: int) -> Image.Image:
         max(8, int(round(height * 0.026))),
         MUTED,
         cx,
-        int(height * 0.755),
+        int(height * 0.687),
         rtl=True,
     )
 
     # Thin gold rule and latin wordmark.
     draw = ImageDraw.Draw(canvas)
-    line_y = int(height * 0.795)
+    line_y = int(height * 0.727)
     half = max(8, int(round(170 * scale)))
     draw.line(
         (cx - half, line_y, cx + half, line_y),
@@ -232,7 +232,7 @@ def build_splash(icon: Image.Image, width: int, height: int) -> Image.Image:
         max(7, int(round(height * 0.018))),
         GOLD,
         cx,
-        int(height * 0.825),
+        int(height * 0.757),
         rtl=False,
         tracking=max(1, round(12 * scale)),
     )

@@ -1848,6 +1848,7 @@
 
   function finishBoot() {
     bootFinished = true;
+    document.documentElement.classList.remove("m-booting");
     setBootProgress(100, "جاهز");
     const overlay = getEl("tasmee3-boot-overlay");
     if (overlay) {

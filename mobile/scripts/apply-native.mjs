@@ -113,6 +113,14 @@ function applyAndroidManifest() {
     /^[ \t]*<uses-feature\s+android:name="android\.hardware\.microphone"[^>]*\/>[ \t]*\r?\n/gm,
     ""
   );
+  xml = xml.replace(
+    /^[ \t]*<!-- Audio recording, background playback and offline\/online recitation audio -->[ \t]*\r?\n/gm,
+    ""
+  );
+
+  // Collapse accumulated blank lines right after <manifest ...> so repeated
+  // runs stay byte-identical.
+  xml = xml.replace(/(<manifest\b[^>]*>)(?:[ \t]*\r?\n)+/, "$1\n");
 
   const permissionBlock = ANDROID_PERMISSIONS.map(
     (permission) => `    <uses-permission android:name="${permission}" />`
