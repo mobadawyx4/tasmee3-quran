@@ -270,3 +270,56 @@ def test_low_confidence_words_shown_as_uncertain_yellow_not_red():
     assert all(w.color == "yellow" for w in uncertain_items)
     assert all(w.low_confidence for w in uncertain_items)
     assert "غير متأكد" in (uncertain_items[0].note_ar or "")
+
+
+def test_word_level_only_one_wrong_word_in_long_ayah():
+    # Ayat Al-Kursi (2:255, 50 words): substitute ONLY one word (سِنَةٌ -> نَوْمٌ)
+    ayat = CORPUS.get_ayat(2, 255, 255)
+    words = ayat[0].text.split()
+    words[8] = "كِتَابٌ"  # deliberate wrong word at index 8
+    report = compare_recitation(ayat, _tw(" ".join(words)))
+    assert report.counts["substituted"] == 1
+    assert report.counts["missing"] == 0
+    assert report.counts["extra"] == 0
+    assert report.counts["correct"] == report.total_expected_words - 1
+    red_words = [w for w in report.words if w.color == "red"]
+    assert len(red_words) == 1
+
+
+def test_ayah_repeated_twice_scores_same_as_once():
+    ayat = CORPUS.get_ayat(112, 1, 2)
+    once = "قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ"
+    twice = "قُلْ هُوَ اللَّهُ أَحَدٌ قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ"
+    r_once = compare_recitation(ayat, _tw(once))
+    r_twice = compare_recitation(ayat, _tw(twice))
+    assert r_once.score == 100.0
+    assert r_twice.score == r_once.score
+    assert r_twice.counts["extra"] == 0
+    assert r_twice.counts["substituted"] == 0
+
+
+def test_word_repeated_twice_and_reconnection_no_penalty():
+    ayat = CORPUS.get_ayat(1, 2, 2)
+    # Single word repeated twice
+    r1 = compare_recitation(ayat, _tw("الْحَمْدُ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ"))
+    assert r1.score == 100.0
+    assert r1.counts["extra"] == 0
+    # Last 2 words repeated to reconnect after pause
+    r2 = compare_recitation(ayat, _tw("الْحَمْدُ لِلَّهِ رَبِّ لِلَّهِ رَبِّ الْعَالَمِينَ"))
+    assert r2.score == 100.0
+    assert r2.counts["extra"] == 0
+
+
+def test_wrong_word_then_restarted_self_correction_no_penalty():
+    ayat = CORPUS.get_ayat(1, 1, 1)
+    # Slip on word 3 (الْكَرِيمِ instead of الرَّحْمَٰنِ), then restart from بِسْمِ اللَّهِ
+    report = compare_recitation(
+        ayat,
+        _tw("بِسْمِ اللَّهِ الْكَرِيمِ بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"),
+    )
+    assert report.score == 100.0
+    assert report.counts["extra"] == 0
+    assert report.counts["substituted"] == 0
+    sc = [w for w in report.words if w.self_corrected]
+    assert len(sc) == 1
+    assert sc[0].note_ar == "صححتها بنفسك"

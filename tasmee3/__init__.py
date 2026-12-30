@@ -1,3 +1,3 @@
 """Tasmee3 (سمّع) — Offline Quran recitation checker."""
 
-__version__ = "1.5.3"
+__version__ = "1.5.4"

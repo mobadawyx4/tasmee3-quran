@@ -159,6 +159,79 @@ def _starts_with_phrase(actual_words: list[ActualWord], phrase: tuple[str, ...])
     )
 
 
+def _collapse_repetitions_and_restarts(
+    ref_words: list[ReferenceWord],
+    actual_words: list[ActualWord],
+) -> tuple[list[ActualWord], set[int]]:
+    """Allow memorization repetitions and ayah restarts without penalty.
+
+    - Consecutive duplicate words (unless expected consecutively in ref_words)
+      are collapsed to the latest reading.
+    - Consecutive repeated phrases / full ayat (length >= 2, unless expected
+      consecutively in ref_words) keep the latest complete attempt.
+    - Partial ayah attempt with a slip followed by restarting from the same
+      2+ word prefix keeps the restarted attempt and records the corrected
+      word index so it can be flagged as self-corrected («صححتها بنفسك»).
+    """
+    if len(actual_words) < 2:
+        return actual_words, set()
+
+    ref_norms = [normalize_word(w.text) for w in ref_words]
+    ref_ngrams: set[tuple[str, ...]] = set()
+    for n in range(1, min(16, len(ref_norms) // 2 + 1)):
+        for i in range(len(ref_norms) - 2 * n + 1):
+            if ref_norms[i : i + n] == ref_norms[i + n : i + 2 * n]:
+                ref_ngrams.add(tuple(ref_norms[i : i + n]))
+
+    ref_prefix_counts: dict[tuple[str, str], int] = {}
+    for i in range(len(ref_norms) - 1):
+        p2 = (ref_norms[i], ref_norms[i + 1])
+        ref_prefix_counts[p2] = ref_prefix_counts.get(p2, 0) + 1
+
+    words = list(actual_words)
+    self_corrected_actual_indices: set[int] = set()
+
+    # Pass 1: Collapse ayah/phrase restarts with a slip between identical 2+ word prefixes
+    # Only when the recitation has extra words beyond ref_words and the prefix is unique.
+    changed = True
+    while changed and len(words) > len(ref_words):
+        changed = False
+        norms = [normalize_word(w.text) for w in words]
+        n_words = len(words)
+        for i in range(n_words - 4):
+            prefix = (norms[i], norms[i + 1])
+            if ref_prefix_counts.get(prefix, 0) > 1 or prefix in ref_ngrams:
+                continue
+            for j in range(i + 3, min(n_words - 1, i + 25)):
+                if (norms[j], norms[j + 1]) == prefix:
+                    words = words[:i] + words[j:]
+                    if i + 2 < len(words):
+                        self_corrected_actual_indices.add(i + 2)
+                    changed = True
+                    break
+            if changed:
+                break
+
+    # Pass 2: Collapse consecutive repeated phrases (longest first) and repeated single words
+    changed = True
+    while changed and len(words) > len(ref_words):
+        changed = False
+        norms = [normalize_word(w.text) for w in words]
+        n_words = len(words)
+        max_len = min(40, n_words // 2)
+        for span in range(max_len, 0, -1):
+            for i in range(n_words - 2 * span + 1):
+                chunk = tuple(norms[i : i + span])
+                if chunk == tuple(norms[i + span : i + 2 * span]) and chunk not in ref_ngrams:
+                    words = words[:i] + words[i + span :]
+                    changed = True
+                    break
+            if changed:
+                break
+
+    return words, self_corrected_actual_indices
+
+
 def _compute_score(
     total_expected: int,
     *,
@@ -259,6 +332,11 @@ def compare_recitation(
         else:
             leading_basmala = "omitted"
 
+    # 2b. Collapse memorization repetitions (word/phrase/ayah repeats & restarts)
+    actual_words, self_corrected_actual_indices = _collapse_repetitions_and_restarts(
+        ref_words, actual_words
+    )
+
     # 3. Layer 1: Global word alignment
     ops = align_words(ref_words, actual_words)
 
@@ -346,6 +424,7 @@ def compare_recitation(
                 )
             else:
                 counts["correct"] += exp_count
+                is_sc = any(idx in self_corrected_actual_indices for idx in op.actual_indices)
                 word_diffs.append(
                     WordDiff(
                         status="correct",
@@ -358,8 +437,9 @@ def compare_recitation(
                         confidence=word_conf,
                         low_confidence=False,
                         diacritic_diffs=(),
-                        note_ar=None,
+                        note_ar="صححتها بنفسك" if is_sc else None,
                         word_index_in_ayah=w_in_ayah,
+                        self_corrected=is_sc,
                     )
                 )
 
