@@ -3750,16 +3750,14 @@
       : `الجزء ${toArabicDigits(data.juz || 1)}`;
     const pageText = `صفحة ${toArabicDigits(data.page)}`;
     const surahs = data.surahs || [];
-    let html = "";
-    if (surahs.length && surahs[0].start_ayah !== 1) {
-      html += `<div class="quran-page-running-head" aria-hidden="true"><span class="running-meta">${juzText}</span><span class="running-surah">سورة ${escapeHtml(surahs[0].name_ar)}</span><span class="running-meta">${pageText}</span></div>`;
-    }
+    const firstSurahName = surahs.length ? `سورة ${escapeHtml(surahs[0].name_ar)}` : "المصحف";
+    let html = `<div class="quran-page-running-head"><span class="running-surah">${firstSurahName}</span><span class="running-meta">${juzText}</span></div>`;
     for (const g of surahs) {
       html += `<section class="quran-surah-block" data-surah="${g.surah}">`;
       if (g.start_ayah === 1) {
-        html += `<div class="quran-surah-header"><span class="quran-surah-side">${juzText}</span><span class="quran-surah-name">سورة ${escapeHtml(g.name_ar)}</span><span class="quran-surah-side">${pageText}</span></div>`;
+        html += `<div class="quran-surah-header"><span class="surah-floral" aria-hidden="true"><svg viewBox="0 0 28 20" fill="none"><path d="M2 10C6 4 12 4 14 10C12 16 6 16 2 10Z" stroke="currentColor" stroke-width="1.2" fill="currentColor" fill-opacity="0.16"/><circle cx="14" cy="10" r="2.2" fill="currentColor"/><path d="M17 10H26" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span><span class="quran-surah-name">سورة ${escapeHtml(g.name_ar)}</span><span class="surah-floral surah-floral-flip" aria-hidden="true"><svg viewBox="0 0 28 20" fill="none"><path d="M2 10C6 4 12 4 14 10C12 16 6 16 2 10Z" stroke="currentColor" stroke-width="1.2" fill="currentColor" fill-opacity="0.16"/><circle cx="14" cy="10" r="2.2" fill="currentColor"/><path d="M17 10H26" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></span></div>`;
         if (g.show_bismillah) {
-          html += `<div class="quran-bismillah-wrap"><div class="quran-bismillah">${escapeHtml(g.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")}</div><div class="quran-bismillah-divider" aria-hidden="true"><span class="bismillah-line"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="12,3 21,12 12,21 3,12"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span class="bismillah-line"></span></div></div>`;
+          html += `<div class="quran-bismillah-wrap"><div class="quran-bismillah">${escapeHtml(g.bismillah || "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")}</div></div>`;
         }
       }
       html += `<p class="quran-ayat-flow">`;
@@ -4060,6 +4058,32 @@
     const ayah = parseInt(ayahEl.dataset.ayah, 10);
     if (Number.isFinite(surah) && Number.isFinite(ayah)) saveQuranAyahBookmark(surah, ayah);
   });
+
+  // Tap mushaf page (outside ayah/buttons) toggles immersive reading controls with auto-hide
+  const viewQuranEl = $("view-quran");
+  let quranChromeTimer = null;
+  function showQuranControlsTemporarily(show) {
+    if (!viewQuranEl) return;
+    if (quranChromeTimer) {
+      clearTimeout(quranChromeTimer);
+      quranChromeTimer = null;
+    }
+    viewQuranEl.classList.toggle("is-controls-visible", Boolean(show));
+    if (show) {
+      quranChromeTimer = setTimeout(() => {
+        if (viewQuranEl && !document.querySelector(".quran-sheet-backdrop:not(.hidden)")) {
+          viewQuranEl.classList.remove("is-controls-visible");
+        }
+      }, 4500);
+    }
+  }
+  if (els.quranPageSheet) {
+    els.quranPageSheet.addEventListener("click", (ev) => {
+      if (ev.target.closest && ev.target.closest(".quran-ayah, button, a, input, select")) return;
+      const isVis = viewQuranEl && viewQuranEl.classList.contains("is-controls-visible");
+      showQuranControlsTemporarily(!isVis);
+    });
+  }
 
   // Topbar bookmark & menu popover + bottom navigation
   const btnQuranBookmark = $("btn-quran-bookmark");

@@ -91,7 +91,7 @@ def test_mushaf_redesign_markup_and_styles():
 
     for token in (
         "quran-page-cartouche-num",
-        "quran-bismillah-divider",
+        "surah-floral",
         "btn-qnav-home",
         "sheikh-waveform",
     ):
