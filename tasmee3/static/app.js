@@ -677,15 +677,8 @@
     if (totalUnique > 0) {
       els.homeMistakesBadge.textContent = toArabicDigits(totalUnique);
       els.homeMistakesBadge.classList.remove("hidden");
-      els.homeReviewCard.classList.remove("hidden");
-      els.homeReviewTitle.textContent = arabicWordsCount(totalUnique);
-      const topGroup = (m.groups || [])[0];
-      els.homeReviewMeta.textContent = topGroup
-        ? `أكثرها في سورة ${topGroup.surah_name_ar} — الآية ${toArabicDigits(topGroup.ayah)} (${toArabicDigits(m.surahs_count)} سور)`
-        : `موزعة على ${toArabicDigits(m.surahs_count)} سور`;
     } else {
       els.homeMistakesBadge.classList.add("hidden");
-      els.homeReviewCard.classList.add("hidden");
     }
 
     refreshHomeWirdCard();
@@ -699,8 +692,8 @@
     openReaderWithRange(cont.surah, cont.start, cont.end);
   });
 
-  els.btnHomeDrill.addEventListener("click", () => startMistakesDrill(null));
-  els.btnHomeViewMistakes.addEventListener("click", () => showView("mistakes"));
+  if (els.btnHomeDrill) els.btnHomeDrill.addEventListener("click", () => startMistakesDrill(null));
+  if (els.btnHomeViewMistakes) els.btnHomeViewMistakes.addEventListener("click", () => showView("mistakes"));
 
   async function openReaderWithRange(surahNum, startAyah, endAyah) {
     state.currentSurah = surahNum;
