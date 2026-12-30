@@ -120,9 +120,12 @@ def main() -> None:
         if (rep.counts["substituted"] + rep.counts["missing"] + rep.counts["extra"]) >= 1:
             b1_caught += 1
 
+    b1_total = len(B1_DELIBERATE_MISTAKES)
+    b1_missed = b1_total - b1_caught
     print(f"Ordinary-voice words tested: {total_words}")
-    print(f"v1.2.0 (calm + Hafs variants): {v12_red} false reds ({v12_red / total_words * 100:.2f}/100), {v12_amber} amber uncertain (no beep)")
-    print(f"B1 deliberate mistakes caught: {b1_caught}/{len(B1_DELIBERATE_MISTAKES)} (target >= 7/8)")
+    print(f"v1.4.0 (calm + Hafs variants): {v12_red} false reds ({v12_red / total_words * 100:.2f}/100), {v12_amber} amber uncertain (no beep)")
+    print(f"B1 deliberate mistakes caught: {b1_caught}/{b1_total} (target >= 7/8)")
+    print(f"Silent misses (missed-detection rate): {b1_missed}/{b1_total} ({b1_missed / b1_total * 100:.2f}%)")
 
 
 if __name__ == "__main__":

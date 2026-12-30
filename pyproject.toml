@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tasmee3"
-version = "1.3.0"
+version = "1.4.0"
 description = "Offline Quran recitation checker (words & possible diacritics) powered by Golden Quran Tasmee Engine"
 readme = "README.md"
 license = { file = "LICENSE" }

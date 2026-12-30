@@ -1186,3 +1186,32 @@ class LocalStorage:
                 (max(1, min(int(limit), 1000)),),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def list_reviewable_exceptions(self, *, min_repeats: int = 3) -> list[dict[str, Any]]:
+        """Return repeated 'دي مش غلطة' pairs for user review/undo (never silently auto-applied)."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT expected_word, heard_phonemes, COUNT(*) AS repeat_count,
+                       MAX(created_at) AS last_reported_at
+                FROM false_alarm_reports
+                GROUP BY expected_word, heard_phonemes
+                HAVING COUNT(*) >= ?
+                ORDER BY repeat_count DESC, last_reported_at DESC
+                """,
+                (max(1, int(min_repeats)),),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_false_alarm_exception(self, expected_word: str, heard_phonemes: str) -> int:
+        """Undo/remove a reviewable false-alarm exception."""
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                """
+                DELETE FROM false_alarm_reports
+                WHERE expected_word = ? AND heard_phonemes = ?
+                """,
+                (str(expected_word).strip(), str(heard_phonemes).strip()),
+            )
+            conn.commit()
+            return int(cur.rowcount)

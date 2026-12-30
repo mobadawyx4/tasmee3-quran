@@ -231,3 +231,15 @@ Tested across **12 passages** (Surahs 1, 2:1–5, 2:255 Ayat al-Kursi, 93, 103, 
 - **Speech Recognition Model:** [`tarteel-ai/whisper-base-ar-quran`](https://huggingface.co/tarteel-ai/whisper-base-ar-quran) by **Tarteel AI** (**Apache License 2.0**), GGML `q8_0` conversion hosted publicly on Hugging Face and executed via [`whisper.cpp`](https://github.com/ggml-org/whisper.cpp) / [`pywhispercpp`](https://github.com/absadiki/pywhispercpp) (MIT).
 - **Quranic Font:** [Amiri Quran](https://github.com/aliftype/amiri) by Khaled Hosny / The Amiri Project Authors (**SIL Open Font License 1.1**).
 - Full attribution details are in [tasmee3/data/ATTRIBUTION.md](tasmee3/data/ATTRIBUTION.md).
+
+## تدقيق الخصوصية (Privacy Audit)
+
+- **صفر تتبّع وتحليلات:** لا يحتوي التطبيق على أي حزم تحليلات أو تتبّع أو تقارير أعطال (لا Firebase، لا Sentry، لا Google Analytics، لا إعلانات).
+- **يعمل في وضع الطيران (Offline-First):** التسميع الصوتي (Golden Quran Tasmee Engine)، الأذكار، الورد القرآني، والإشعارات المحلية تعمل ١٠٠٪ على الجهاز دون أي اتصال بالإنترنت.
+- **الصوت لا يغادر جهازك أبداً:** التسجيلات الصوتية تُعالج محلياً داخل الذاكرة فقط، وتقارير «دي مش غلطة» نصية ومحلية بالكامل ولا تُرسل لأي خادم.
+- **أذونات APK المعلنة في `AndroidManifest.xml`:**
+  - `RECORD_AUDIO` / `MODIFY_AUDIO_SETTINGS`: للتسميع الصوتي ومعايرة الميكروفون فقط.
+  - `POST_NOTIFICATIONS` / `SCHEDULE_EXACT_ALARM` / `RECEIVE_BOOT_COMPLETED`: اختيارية لتذكيرات الأذكار والورد (معطّلة افتراضياً).
+  - `INTERNET` / `ACCESS_NETWORK_STATE`: تُستخدم فقط عند طلب الاستماع الأول لآية من EveryAyah (ثم تُحفظ محلياً) أو فحص التحديثات من GitHub Releases.
+  - `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PLAYBACK` / `WAKE_LOCK`: لتشغيل تلاوة الشيخ في الخلفية مع أزرار شاشة القفل.
+- **المصادر والتراخيص:** النص القرآني من **Tanzil** (العثماني)، ومحرك ونموذج التسميع من **Golden Quran Tasmee Engine** (CC BY-SA 4.0).

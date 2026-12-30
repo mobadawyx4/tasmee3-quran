@@ -1329,6 +1329,17 @@ def create_app(
         """Return local false-alarm reports for one-tap export/share."""
         return {"reports": storage.list_false_alarm_reports(limit=limit)}
 
+    @app.get("/api/false-alarms/exceptions")
+    def list_false_alarm_exceptions(min_repeats: int = 3):
+        """Return repeated false-alarm pairs for explicit user review/undo (never auto-applied)."""
+        return {"exceptions": storage.list_reviewable_exceptions(min_repeats=min_repeats)}
+
+    @app.delete("/api/false-alarms/exceptions")
+    def delete_false_alarm_exception(expected_word: str, heard_phonemes: str):
+        """Undo a reviewable false-alarm exception."""
+        removed = storage.delete_false_alarm_exception(expected_word, heard_phonemes)
+        return {"removed": removed}
+
     @app.post("/api/calibrate-mic")
     def calibrate_mic(body: MicCalibrationIn):
         """Compute per-device gain normalization and Arabic mic-level guidance."""

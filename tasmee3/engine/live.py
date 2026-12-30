@@ -1040,6 +1040,38 @@ class LiveRecitationSession:
 
         return incoming
 
+    def find_lost_recovery_ayah(
+        self,
+        incoming: list[ActualWord],
+        *,
+        min_match_words: int = 2,
+    ) -> Optional[dict[str, Any]]:
+        """When alignment diverges or reciter resumes elsewhere, search expected passage.
+
+        Returns a gentle prompt («هل تبدأ من آية X؟») instead of marking every
+        subsequent word wrong.
+        """
+        if len(incoming) < min_match_words or len(self.slots) < min_match_words:
+            return None
+        for idx in range(len(self.slots) - min_match_words + 1):
+            if abs(idx - self.pointer) <= 1:
+                continue
+            matched = True
+            for k in range(min_match_words):
+                exp = self.slots[idx + k].ref.text
+                act = incoming[k].text
+                if not (words_match(exp, act) or is_accepted_variant(exp, act)):
+                    matched = False
+                    break
+            if matched:
+                ayah_num = self.slots[idx].ref.ayah
+                return {
+                    "suggested_ayah": ayah_num,
+                    "suggested_index": idx,
+                    "prompt_ar": f"هل تبدأ من آية {ayah_num}؟",
+                }
+        return None
+
     def _process_strict_chunk(
         self,
         incoming: list[ActualWord],
