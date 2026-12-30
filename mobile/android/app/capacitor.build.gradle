@@ -17,7 +17,8 @@ dependencies {
     implementation project(':capacitor-status-bar')
     implementation project(':capawesome-capacitor-audio-session')
     implementation project(':capgo-capacitor-native-audio')
-    implementation project(':tasmee-whisper')
+    implementation project(':tasmee-golden')
+    implementation project(':tasmee-notifications')
 
 }
 

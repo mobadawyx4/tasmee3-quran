@@ -1,0 +1,32 @@
+{
+  "name": "tasmee-golden",
+  "version": "0.8.1",
+  "description": "On-device Golden Quran Tasmee Engine (v0.8.1) Capacitor plugin for Same3 (سمع) / Tasmee3",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist/",
+    "android/src/",
+    "android/build.gradle",
+    "android/consumer-rules.pro"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=9.0.0"
+  },
+  "license": "MIT",
+  "keywords": [
+    "capacitor",
+    "golden-quran",
+    "tasmee",
+    "asr",
+    "quran",
+    "android",
+    "on-device",
+    "offline"
+  ]
+}

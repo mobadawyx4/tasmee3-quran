@@ -229,8 +229,8 @@ const nativeMockScript = `
     lastAssetId: null,
     assetSeq: 0,
     online: true,
-    releaseTag: "v1.0.1",
-    releaseAssetSize: 150000000,
+    releaseTag: "v1.1.0",
+    releaseAssetSize: 38000000,
   };
   window.__mock = mock;
   const log = (plugin, method, args) => {
@@ -289,24 +289,43 @@ const nativeMockScript = `
         },
       },
       App: {
-        getInfo: async () => ({ version: "1.0.0", build: "1", name: "Same3 (سمع)", id: "com.tasmee3.app" }),
+        getInfo: async () => ({ version: "1.0.1", build: "2", name: "Same3 (سمع)", id: "com.tasmee3.app" }),
         addListener: (event, cb) => {
           mock.listeners["app:" + event] = cb;
           return Promise.resolve({ remove: async () => {} });
         },
         exitApp: async () => log("App", "exitApp", []),
       },
-      TasmeeWhisper: {
+      TasmeeGolden: {
         isReady: async () => ({ ready: true }),
-        load: async (opts) => {
-          log("TasmeeWhisper", "load", opts);
-          return { ready: true, model: opts && opts.model };
+        load: async () => {
+          log("TasmeeGolden", "load", {});
+          return { ready: true, version: "0.8.1", kernels: "mock" };
         },
-        decodePcm: async (opts) => {
-          log("TasmeeWhisper", "decodePcm", { pcmLen: opts && opts.pcm ? opts.pcm.length : 0 });
-          const next = (window.__mockTokens && window.__mockTokens.shift()) || "";
-          return { tokens: next };
+        checkPassage: async (opts) => {
+          log("TasmeeGolden", "checkPassage", { surah: opts && opts.surah, startAyah: opts && opts.startAyah, endAyah: opts && opts.endAyah });
+          return { json: JSON.stringify(window.__mockGoldenCheck || { done: true, finals: [], readable_finals: [], ayahs: [], locator: null }) };
         },
+        liveStart: async (opts) => {
+          log("TasmeeGolden", "liveStart", opts);
+          return { json: JSON.stringify(window.__mockGoldenLiveInit || { done: false, new_finals: [], new_readable_finals: [], ayahs: [] }) };
+        },
+        liveFeed: async (opts) => {
+          log("TasmeeGolden", "liveFeed", { sessionId: opts && opts.sessionId });
+          return { json: JSON.stringify(window.__mockGoldenLiveFeed || { done: false, new_finals: [], new_readable_finals: [], ayahs: [] }) };
+        },
+        liveSkip: async (opts) => ({ json: JSON.stringify({ done: false, new_finals: [], new_readable_finals: [], ayahs: [] }) }),
+        liveResync: async (opts) => ({ json: JSON.stringify({ done: false, new_finals: [], new_readable_finals: [], ayahs: [] }) }),
+        liveEnd: async (opts) => {
+          log("TasmeeGolden", "liveEnd", opts);
+          return { json: JSON.stringify(window.__mockGoldenLiveEnd || { done: true, finals: [], readable_finals: [], ayahs: [], locator: null }) };
+        },
+        liveCancel: async (opts) => {
+          log("TasmeeGolden", "liveCancel", opts);
+          return { cancelled: true };
+        },
+        matcherGrade: async () => ({ json: "null" }),
+        locate: async () => ({ json: "null" }),
       },
       Filesystem: {
         writeFile: async (opts) => {
@@ -423,16 +442,28 @@ async function main() {
     assert(state.visibleViews.includes("view-home"), "home view is visible");
     assert(state.dir === "rtl", "document direction is RTL");
 
-    console.log("[smoke] /api/check with mocked native token stream…");
+    console.log("[smoke] /api/check with mocked native Golden Quran engine…");
     const check = await page.evaluate(`(async () => {
-      const blobs = ${JSON.stringify(tokenBlobs)};
       const wavB64 = ${JSON.stringify(wavB64)};
-      window.__decodeBlobs = blobs.slice();
-      const decodeCalls = [];
-      window.tasmee3Native.decodePcm = async (pcm) => {
-        decodeCalls.push(pcm.length);
-        return window.__decodeBlobs.shift() || "";
+      const checkCalls = [];
+      const fatiha14 = {
+        done: true,
+        finals: ["بِسمِلَّاهِرَّحمَانِرَّحِيم", "الحَمدُلِلَّاهِرَبِّلعَالَمِين", "الرَّحمَانِرَّحِيم", "مَالِكِيَومِدِّين"],
+        readable_finals: ["بسم الله الرحمن الرحيم", "الحمد لله رب العالمين", "الرحمن الرحيم", "مالك يوم الدين"],
+        ayahs: [
+          { number: 1, complete: true, words: [0,1,2,3].map((i) => ({ index: i, status: "correct", reason: null, heard: "", excluded: false })) },
+          { number: 2, complete: true, words: [0,1,2,3].map((i) => ({ index: i, status: "correct", reason: null, heard: "", excluded: false })) },
+          { number: 3, complete: true, words: [0,1].map((i) => ({ index: i, status: "correct", reason: null, heard: "", excluded: false })) },
+          { number: 4, complete: true, words: [0,1,2].map((i) => ({ index: i, status: "correct", reason: null, heard: "", excluded: false })) },
+        ],
+        locator: null,
       };
+      window.tasmee3Native.checkPassage = async (pcm, surah, startAyah, endAyah) => {
+        checkCalls.push({ pcmLen: pcm.length, surah, startAyah, endAyah });
+        return JSON.stringify(fatiha14);
+      };
+      window.tasmee3Native.matcherGrade = async () => "null";
+      window.tasmee3Native.locate = async () => "null";
       const bin = atob(wavB64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
@@ -447,7 +478,7 @@ async function main() {
       const history = await (await fetch("/api/history")).json();
       return {
         status: res.status,
-        decodeCalls,
+        checkCalls,
         counts: data.report && data.report.counts,
         score: data.report && data.report.score,
         sessionId: data.session_id,
@@ -457,7 +488,7 @@ async function main() {
     })()`);
     console.log("[smoke] check result:", JSON.stringify(check));
     assert(check.status === 200, "/api/check returns 200");
-    assert(check.decodeCalls.length === 3, "three pause chunks were decoded natively");
+    assert(check.checkCalls.length === 1, "passage was graded natively by Golden plugin");
     assert(check.counts.correct === 13, "all 13 words of Al-Fatiha 1-4 are correct");
     assert(check.score === 100, "score is 100");
     assert(check.historyIds.includes(check.sessionId), "check result is saved to history");
@@ -534,11 +565,18 @@ async function main() {
 
     console.log("[smoke] /api/check with MP3 upload (client-side decode to 16k WAV)…");
     const mp3Check = await page.evaluate(`(async () => {
-      window.__decodeBlobs = [${JSON.stringify(tokenBlobs[0])}];
-      const decodeCalls = [];
-      window.tasmee3Native.decodePcm = async (pcm) => {
-        decodeCalls.push(pcm.length);
-        return window.__decodeBlobs.shift() || "";
+      const checkCalls = [];
+      window.tasmee3Native.checkPassage = async (pcm) => {
+        checkCalls.push(pcm.length);
+        return JSON.stringify({
+          done: true,
+          finals: ["بِسمِلَّاهِرَّحمَانِرَّحِيم"],
+          readable_finals: ["بسم الله الرحمن الرحيم"],
+          ayahs: [
+            { number: 1, complete: true, words: [0,1,2,3].map((i) => ({ index: i, status: "correct", reason: null, heard: "", excluded: false })) },
+          ],
+          locator: null,
+        });
       };
       const audioRes = await fetch("/api/listen?surah=1&ayah=1");
       const mp3 = await audioRes.blob();
@@ -552,28 +590,39 @@ async function main() {
       return {
         status: res.status,
         detail: data.detail,
-        decodeCalls,
+        checkCalls,
         counts: data.report && data.report.counts,
         score: data.report && data.report.score,
       };
     })()`);
     console.log("[smoke] mp3 check result:", JSON.stringify(mp3Check));
     assert(mp3Check.status === 200, "MP3 upload is converted and accepted");
-    assert(mp3Check.decodeCalls.length === 1, "single-ayah MP3 was decoded as one chunk");
+    assert(mp3Check.checkCalls.length === 1, "single-ayah MP3 was graded natively by Golden");
     assert(mp3Check.counts.correct === 4 && mp3Check.score === 100, "Ayah 1 recitation scores 100");
 
     console.log("[smoke] live session endpoints…");
     const live = await page.evaluate(`(async () => {
-      const blob = new Blob([new Uint8Array(1024).fill(0)], { type: "audio/wav" });
-      // A real 16k mono PCM16 WAV with the fixture payload is already in window? reload fixture:
       const wavB64 = ${JSON.stringify(wavB64)};
       const bin = atob(wavB64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
       const wavBlob = new Blob([bytes], { type: "audio/wav" });
 
-      window.__decodeBlobs = ${JSON.stringify(tokenBlobs)}.slice();
-      window.tasmee3Native.decodePcm = async () => window.__decodeBlobs.shift() || "";
+      const ayah12Done = [
+        { number: 1, complete: true, words: [0,1,2,3].map((i) => ({ index: i, status: "correct", reason: null, heard: "", excluded: false })) },
+        { number: 2, complete: false, words: [
+          { index: 0, status: "correct", reason: null, heard: "", excluded: false },
+          { index: 1, status: "current", reason: null, heard: "", excluded: false },
+          { index: 2, status: "pending", reason: null, heard: "", excluded: false },
+          { index: 3, status: "pending", reason: null, heard: "", excluded: false },
+        ]},
+        { number: 3, complete: false, words: [0,1].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+        { number: 4, complete: false, words: [0,1,2].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+      ];
+      window.tasmee3Native.liveStart = async () => JSON.stringify({ done: false, new_finals: [], new_readable_finals: [], ayahs: ayah12Done });
+      window.tasmee3Native.liveFeed = async () => JSON.stringify({ done: false, new_finals: ["بِسمِلَّاهِرَّحمَانِرَّحِيم"], new_readable_finals: ["بسم الله الرحمن الرحيم"], ayahs: ayah12Done });
+      window.tasmee3Native.liveEnd = async () => JSON.stringify({ done: true, finals: ["بِسمِلَّاهِرَّحمَانِرَّحِيم"], readable_finals: ["بسم الله الرحمن الرحيم"], ayahs: ayah12Done, locator: null });
+      window.tasmee3Native.liveCancel = async () => {};
 
       const startRes = await fetch("/api/live/start", {
         method: "POST",
@@ -693,7 +742,7 @@ async function main() {
         splashHide: by("SplashScreen", "hide").length,
         statusStyle: by("StatusBar", "setStyle").map((c) => c.args && c.args.style),
         audioConfigure: by("NativeAudio", "configure").length,
-        whisperLoad: by("TasmeeWhisper", "load").map((c) => c.args && c.args.model),
+        goldenLoad: by("TasmeeGolden", "load").length,
       };
 
       const el = document.getElementById("ayah-audio-player");
@@ -779,7 +828,7 @@ async function main() {
 
       // Up-to-date release: no banner, clear status.
       if (dismissBtn) dismissBtn.click();
-      window.__mock.releaseTag = "v1.0.0";
+      window.__mock.releaseTag = "v1.0.1";
       if (manualBtn) manualBtn.click();
       await new Promise((r) => setTimeout(r, 250));
       const upToDateStatus = document.getElementById("tasmee3-update-status")?.textContent || "";
@@ -793,7 +842,7 @@ async function main() {
       await new Promise((r) => setTimeout(r, 250));
       const offlineUpdateStatus = document.getElementById("tasmee3-update-status")?.textContent || "";
       window.__mock.online = true;
-      window.__mock.releaseTag = "v1.0.1";
+      window.__mock.releaseTag = "v1.1.0";
 
       const update = {
         launchBanner,
@@ -853,8 +902,8 @@ async function main() {
     assert(native.initial.statusStyle.includes("LIGHT"), "status bar starts in light style");
     assert(native.initial.audioConfigure >= 1, "NativeAudio.configure is called at boot");
     assert(
-      native.initial.whisperLoad.includes("ggml-whisper-base-ar-quran-q8_0"),
-      "native whisper model is preloaded"
+      native.initial.goldenLoad >= 1,
+      "native Golden Quran Tasmee model is preloaded"
     );
     assert(native.afterPlay.playOnce && native.afterPlay.playOnce.args.isUrl === true, "play() triggers NativeAudio.playOnce");
     assert(
@@ -885,20 +934,20 @@ async function main() {
       "launch update check shows Arabic update banner"
     );
     assert(
-      native.update.launchBanner.meta.includes("1.0.1") &&
-        native.update.launchBanner.meta.includes("1.0.0") &&
+      native.update.launchBanner.meta.includes("1.1.0") &&
+        native.update.launchBanner.meta.includes("1.0.1") &&
         native.update.launchBanner.meta.includes("ثبّته فوق النسخة الحالية"),
-      "update banner shows new/current versions and in-place install note"
+      "update banner shows new/current versions (1.0.1 -> 1.1.0) and in-place install note"
     );
     assert(
       native.update.browserOpen ===
-        "https://github.com/mobadawyx4/tasmee3-quran/releases/download/v1.0.1/Tasmee3-Android.apk",
+        "https://github.com/mobadawyx4/tasmee3-quran/releases/download/v1.1.0/Tasmee3-Android.apk",
       "download button opens Tasmee3-Android.apk release URL"
     );
     assert(native.update.bannerHiddenAfterDismiss, "update banner can be dismissed (no forced update)");
     assert(
-      native.update.settingsBlockExists && native.update.settingsCurrent.includes("1.0.0"),
-      "settings shows current app version and update check"
+      native.update.settingsBlockExists && native.update.settingsCurrent.includes("1.0.1"),
+      "settings shows current app version (1.0.1) and update check"
     );
     assert(
       native.update.manualUpdateStatus.includes("يوجد تحديث جديد") &&

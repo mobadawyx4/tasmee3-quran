@@ -66,7 +66,7 @@ jobs:
           "Tasmee3.exe --download-model" once from PowerShell/CMD).
 
           The app opens http://127.0.0.1:8765 in your browser. Everything runs
-          offline on your device after the model download (~78 MiB).
+          offline on your device (Golden Quran Tasmee model ~25 MiB, CC BY-SA 4.0).
           "@ | Set-Content -Path "package\README-Windows.txt" -Encoding UTF8
           Compress-Archive -Path "package\*" -DestinationPath "dist\Tasmee3-Windows-x64.zip" -Force
 

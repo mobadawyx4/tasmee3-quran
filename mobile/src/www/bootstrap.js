@@ -25,12 +25,6 @@
     "typing-extensions",
     "anyio",
     "sniffio",
-    "ssl",
-    "libopenssl",
-    "httpx",
-    "httpcore",
-    "h11",
-    "certifi",
     "idna",
   ];
 
@@ -38,7 +32,6 @@
   const AUDIO_CACHE_LIMIT_BYTES = 160 * 1024 * 1024;
   const AUDIO_ERROR_DETAIL =
     "تعذر تشغيل التلاوة الصحيحة: يتطلب الاستماع للآية اتصالاً بالإنترنت في المرة الأولى فقط (الملفات الصوتية غير مضمّنة في البرنامج).";
-  const WHISPER_MODEL_NAME = "ggml-whisper-base-ar-quran-q8_0";
   const HUSARY_BASE_URL = "https://everyayah.com/data/Husary_128kbps/";
   const UPDATE_API_URL =
     "https://api.github.com/repos/mobadawyx4/tasmee3-quran/releases/latest";
@@ -780,56 +773,128 @@
   }
 
   // -------------------------------------------------------------------------
-  // Native whisper.cpp bridge (window.tasmee3Native.decodePcm)
+  // Native Golden Quran Tasmee Engine bridge (window.tasmee3Native)
   // -------------------------------------------------------------------------
 
-  const whisperState = {
+  const goldenState = {
     ready: false,
     loadingPromise: null,
   };
 
-  async function loadNativeWhisperModel() {
-    const plugin = getPlugin("TasmeeWhisper");
+  async function loadNativeGoldenModel() {
+    const plugin = getPlugin("TasmeeGolden");
     if (!plugin) return false;
-    if (whisperState.ready) return true;
-    if (whisperState.loadingPromise) return whisperState.loadingPromise;
+    if (goldenState.ready) return true;
+    if (goldenState.loadingPromise) return goldenState.loadingPromise;
 
-    whisperState.loadingPromise = (async () => {
+    goldenState.loadingPromise = (async () => {
       try {
-        const result = await plugin.load({ model: WHISPER_MODEL_NAME });
-        whisperState.ready = Boolean(result && result.ready);
-        if (!whisperState.ready) whisperState.loadingPromise = null;
-        return whisperState.ready;
+        const result = await plugin.load();
+        goldenState.ready = Boolean(result && result.ready);
+        if (!goldenState.ready) goldenState.loadingPromise = null;
+        return goldenState.ready;
       } catch (err) {
-        whisperState.loadingPromise = null;
-        console.warn("[tasmee3-mobile] native whisper model load failed", err);
+        goldenState.loadingPromise = null;
+        console.warn("[tasmee3-mobile] native Golden model load failed", err);
         throw err;
       }
     })();
-    return whisperState.loadingPromise;
+    return goldenState.loadingPromise;
   }
 
-  function setupNativeWhisperBridge() {
-    if (window.tasmee3Native && typeof window.tasmee3Native.decodePcm === "function") {
+  function setupNativeGoldenBridge() {
+    if (window.tasmee3Native && typeof window.tasmee3Native.checkPassage === "function") {
       return;
     }
+    const ensurePlugin = async () => {
+      const plugin = getPlugin("TasmeeGolden");
+      if (!plugin) {
+        throw new Error("Native Golden speech recognition bridge is not available.");
+      }
+      if (!goldenState.ready) {
+        try {
+          await loadNativeGoldenModel();
+        } catch (_) {}
+      }
+      return plugin;
+    };
+
     window.tasmee3Native = {
-      async decodePcm(pcmB64) {
-        const plugin = getPlugin("TasmeeWhisper");
-        if (!plugin) {
-          throw new Error("Native speech recognition bridge is not available.");
-        }
-        if (!whisperState.ready) {
-          try {
-            await loadNativeWhisperModel();
-          } catch (_) {}
-        }
-        const result = await plugin.decodePcm({ pcm: String(pcmB64 || "") });
-        if (!result || !result.tokens) return "";
-        return String(result.tokens);
-      },
       async loadModel() {
-        return loadNativeWhisperModel();
+        return loadNativeGoldenModel();
+      },
+      async checkPassage(pcmB64, surah, startAyah, endAyah, startWordOffset = 0) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.checkPassage({
+          pcm: String(pcmB64 || ""),
+          surah: Number(surah),
+          startAyah: Number(startAyah),
+          endAyah: Number(endAyah),
+          startWordOffset: Number(startWordOffset || 0),
+        });
+        return (res && res.json) || "{}";
+      },
+      async liveStart(sessionId, surah, startAyah, endAyah, startWordOffset = 0) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.liveStart({
+          sessionId: String(sessionId),
+          surah: Number(surah),
+          startAyah: Number(startAyah),
+          endAyah: Number(endAyah),
+          startWordOffset: Number(startWordOffset || 0),
+        });
+        return (res && res.json) || "{}";
+      },
+      async liveFeed(sessionId, pcmB64) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.liveFeed({
+          sessionId: String(sessionId),
+          pcm: String(pcmB64 || ""),
+        });
+        return (res && res.json) || "{}";
+      },
+      async liveSkip(sessionId, ayahIndex, wordIndex) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.liveSkip({
+          sessionId: String(sessionId),
+          ayahIndex: Number(ayahIndex),
+          wordIndex: Number(wordIndex),
+        });
+        return (res && res.json) || "{}";
+      },
+      async liveResync(sessionId, fromAyahIndex, toAyahIndex, phonemes) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.liveResync({
+          sessionId: String(sessionId),
+          fromAyahIndex: Number(fromAyahIndex),
+          toAyahIndex: Number(toAyahIndex),
+          phonemes: String(phonemes || ""),
+        });
+        return (res && res.json) || "{}";
+      },
+      async liveEnd(sessionId) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.liveEnd({ sessionId: String(sessionId) });
+        return (res && res.json) || "{}";
+      },
+      async liveCancel(sessionId) {
+        const plugin = getPlugin("TasmeeGolden");
+        if (!plugin) return;
+        await plugin.liveCancel({ sessionId: String(sessionId) });
+      },
+      async matcherGrade(surah, ayah, phonemes) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.matcherGrade({
+          surah: Number(surah),
+          ayah: Number(ayah),
+          phonemes: String(phonemes || ""),
+        });
+        return (res && res.json) || "null";
+      },
+      async locate(phonemes) {
+        const plugin = await ensurePlugin();
+        const res = await plugin.locate({ phonemes: String(phonemes || "") });
+        return (res && res.json) || "null";
       },
     };
   }
@@ -1873,10 +1938,32 @@
 
     setupUpdateUi();
 
-    // Configure audio + warm up the bundled model in the background.
+    // Expose native offline notifications plugin to the web app if available.
+    const NotifPlugin = getPlugin("TasmeeNotifications");
+    if (NotifPlugin) {
+      window.TasmeeNativeNotifications = {
+        checkPermissions: () => NotifPlugin.checkPermissions(),
+        requestPermissions: () => NotifPlugin.requestPermissions(),
+        openExactAlarmSettings: () => NotifPlugin.openExactAlarmSettings(),
+        openBatterySettings: () => NotifPlugin.openBatterySettings(),
+        syncSchedule: (reminders) => NotifPlugin.syncSchedule({ reminders }),
+        sendTestNotification: (opts) => NotifPlugin.sendTestNotification(opts || {}),
+        getPendingAction: () => NotifPlugin.getPendingAction(),
+        onAction: (cb) => {
+          if (typeof NotifPlugin.addListener === "function") {
+            return NotifPlugin.addListener("notificationAction", (data) => {
+              if (data && data.action) cb(data.action);
+            });
+          }
+          return null;
+        },
+      };
+    }
+
+    // Configure audio + warm up the bundled Golden model in the background.
     ensureNativeAudioConfigured().catch(() => {});
-    if (getPlugin("TasmeeWhisper")) {
-      loadNativeWhisperModel().catch(() => {});
+    if (getPlugin("TasmeeGolden")) {
+      loadNativeGoldenModel().catch(() => {});
     }
     const Network = getPlugin("Network");
     if (Network && typeof Network.getStatus === "function") {
@@ -1917,7 +2004,7 @@
 
       // Install bridges before app.js starts making requests.
       installFetchBridge();
-      setupNativeWhisperBridge();
+      setupNativeGoldenBridge();
       initNativeAudio();
 
       setBootProgress(90, "جارٍ فتح واجهة سمّع...");

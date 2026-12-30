@@ -19,7 +19,7 @@ hiddenimports = [
     "uvicorn.lifespan.on",
 ]
 
-for pkg in ("pywhispercpp", "uvicorn"):
+for pkg in ("tasmee", "uvicorn"):
     pkg_datas, pkg_binaries, pkg_hidden = collect_all(pkg)
     datas += pkg_datas
     binaries += pkg_binaries

@@ -3,5 +3,5 @@ httpx==0.29.0
 numpy==2.4.6; python_version < "3.12"
 numpy==2.6.0; python_version >= "3.12"
 python-multipart==0.0.37
-pywhispercpp==1.5.3
+tasmee==0.8.1
 uvicorn==0.58.0

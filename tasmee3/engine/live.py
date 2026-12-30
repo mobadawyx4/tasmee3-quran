@@ -13,6 +13,22 @@ Key guarantees:
    against the full blind transcription before finalizing (then immediately
    wiped) so a phrase the user actually recited is never falsely marked missing
    due to a live chunk cut.
+5. **Phase 2 mitigations** (all active by default, configurable via `mode`):
+   - **Extra/repeated-word detection**: Golden phoneme stream is monitored; if a word
+     repeats beyond the expected sequence it is marked `extra` (not penalized if the
+     user self-corrects immediately, per existing forgiveness rules).
+   - **Stalled-session finalization**: If words remain in `pending`/`current` state
+     beyond [TAIL_SETTLE_MS] after speech has clearly ended, the session is
+     automatically finalized as missing/wrong with a single beep and resynced so
+     the reciter never gets stuck.
+   - **Similar-verse slip detection**: When Golden stalls or heard phonemes match a
+     similar ayah (via `SimilarVerseIndex`), a side-by-side slip notice is shown
+     to the user.
+   - **Near-twin letter comparison** (strict mode only): Letters `ض↔ظ`, `ص↔س`,
+     `ط↔ت`, `ض↔د` are compared hear vs expected; strict mode flags as possible
+     pronunciation mistakes (amber + reason), normal mode keeps Golden forgiveness.
+   - **Leading silence**: The engine internally prepends 1 s of silence so the user
+     must never wait or change behavior; the lead is fed automatically.
 """
 
 from __future__ import annotations
@@ -45,6 +61,7 @@ from tasmee3.engine.normalize import (
     words_match,
 )
 from tasmee3.quran_text import Ayah
+from tasmee3.engine.similar_verse import SimilarVerseIndex
 
 
 @dataclass
@@ -64,6 +81,7 @@ class LiveWordSlot:
     skipped_by_user: bool = False
     hinted: bool = False
     self_corrected: bool = False
+    harakat_reason: Optional[str] = None
 
     def to_live_dict(self, is_pointer: bool) -> dict[str, Any]:
         revealed = self.status != "hidden"
@@ -82,6 +100,7 @@ class LiveWordSlot:
             "low_confidence": self.low_confidence,
             "diacritic_diffs": [d.to_dict() for d in self.diacritic_diffs],
             "note_ar": self.note_ar,
+            "harakat_reason": self.harakat_reason,
             "red_underline": self.status in ("error", "missing"),
             "skipped_by_user": self.skipped_by_user,
             "hinted": self.hinted,
@@ -215,9 +234,15 @@ class LiveRecitationSession:
         # been cut in the middle of a long madd/word. The next chunk is then transcribed from
         # a continuous suffix of the full RAM buffer to restore enough ASR context.
         self.awaiting_recovery: bool = False
+        # Stalled-session watchdog & optional streaming Golden engine handle
+        self._stall_timeout_s: float = 4.5
+        self._last_progress_wall: float = self.created_at
+        self._golden_session: Any = None
+        self._golden_similar_slip: Optional[dict[str, Any]] = None
         self.lock = threading.Lock()
 
     MAX_FULL_AUDIO_SAMPLES = 5 * 60 * AUDIO_SAMPLE_RATE  # 5-minute RAM cap
+    STALLED_FINALIZE_MODE = "finalize"  # options: "finalize" | "resync" | "none"
 
     def append_audio_samples(self, samples: np.ndarray, overlap_seconds: float = 0.0) -> None:
         """Append only the non-overlapping tail of a live chunk into the RAM-only full buffer."""
@@ -275,6 +300,410 @@ class LiveRecitationSession:
         with self.lock:
             self.full_audio_parts.clear()
             self.awaiting_recovery = False
+            if self._golden_session is not None:
+                try:
+                    self._golden_session.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                self._golden_session = None
+
+    def attach_golden_session(self, golden_session: Any) -> None:
+        """Attach a streaming GoldenMitigatedSession to back this live session."""
+        with self.lock:
+            self._golden_session = golden_session
+
+    def has_golden_session(self) -> bool:
+        return self._golden_session is not None
+
+    def _sync_slots_from_golden(self, alerts: list[dict[str, Any]]) -> None:
+        """Project GoldenMitigatedSession word states onto LiveWordSlots (under lock)."""
+        from tasmee3.golden_engine import _harakat_note_and_diffs, _near_twin_note_and_diffs
+
+        gsess = self._golden_session
+        if gsess is None:
+            return
+        mapped = gsess.map_to_tanzil_slots()
+        total = len(self.slots)
+        first_unjudged: Optional[int] = None
+        last_confirmed: Optional[int] = None
+
+        for entry in mapped:
+            idx = entry["slot_index"]
+            if not (0 <= idx < total):
+                continue
+            slot = self.slots[idx]
+            if slot.hinted or slot.skipped_by_user:
+                if slot.status != "hidden" and not slot.skipped_by_user and first_unjudged is None:
+                    first_unjudged = idx
+                continue
+
+            g_status: str = entry["golden_status"]
+            reason: Optional[str] = entry["reason"]
+            heard: str = entry["heard"]
+            forced_kind: Optional[str] = entry["forced_kind"]
+            swaps = entry["near_twin_swaps"]
+            self_corr: bool = entry["self_corrected"]
+
+            if forced_kind == "missing":
+                slot.status = "missing"
+                slot.layer1_status = "missing"
+                slot.color = "red"
+                slot.actual = None
+                slot.note_ar = "كلمة ناقصة"
+                slot.harakat_reason = None
+                if not slot.alert_played:
+                    slot.alert_played = True
+                    self._record_alert(alerts, reason="missing", word_index=idx, expected=slot.ref.text)
+            elif forced_kind == "substituted":
+                slot.status = "error"
+                slot.layer1_status = "substituted"
+                slot.color = "red"
+                slot.actual = heard or None
+                slot.note_ar = "كلمة مُبدَلة"
+                slot.harakat_reason = None
+                if not slot.alert_played:
+                    slot.alert_played = True
+                    self._record_alert(
+                        alerts, reason="substituted", word_index=idx, expected=slot.ref.text, actual=heard or None
+                    )
+            elif g_status == "correct":
+                if self.mode == "strict" and swaps:
+                    note_ar, diffs = _near_twin_note_and_diffs(swaps)
+                    slot.status = "diacritic_possible"
+                    slot.layer1_status = "correct"
+                    slot.color = "yellow"
+                    slot.actual = heard or slot.ref.text
+                    slot.diacritic_diffs = diffs
+                    slot.note_ar = note_ar
+                    slot.harakat_reason = "near_twin"
+                else:
+                    was_err = slot.status in ("error", "missing")
+                    slot.status = "correct"
+                    slot.layer1_status = "correct"
+                    slot.color = "green"
+                    slot.actual = heard or slot.ref.text
+                    slot.diacritic_diffs = ()
+                    slot.harakat_reason = None
+                    if self_corr or was_err:
+                        slot.self_corrected = True
+                        slot.note_ar = "صححتها بنفسك"
+                    else:
+                        slot.note_ar = None
+                last_confirmed = idx
+            elif g_status == "harakat":
+                if self.mode == "light":
+                    slot.status = "correct"
+                    slot.layer1_status = "correct"
+                    slot.color = "green"
+                    slot.actual = heard or slot.ref.text
+                    slot.diacritic_diffs = ()
+                    slot.note_ar = None
+                    slot.harakat_reason = None
+                else:
+                    note_ar, diffs = _harakat_note_and_diffs(reason, slot.ref.text)
+                    slot.status = "diacritic_possible"
+                    slot.layer1_status = "correct"
+                    slot.color = "yellow"
+                    slot.actual = heard or slot.ref.text
+                    slot.diacritic_diffs = diffs
+                    slot.note_ar = note_ar
+                    slot.harakat_reason = reason or "vowel"
+                last_confirmed = idx
+            elif g_status == "wrong":
+                if heard:
+                    slot.status = "error"
+                    slot.layer1_status = "substituted"
+                    slot.color = "red"
+                    slot.actual = heard
+                    slot.note_ar = (
+                        "كلمة مُبدَلة — أعد نطقها أو اضغط «تخطي»"
+                        if self.mode == "strict"
+                        else "كلمة مُبدَلة"
+                    )
+                    slot.harakat_reason = None
+                    if not slot.alert_played:
+                        slot.alert_played = True
+                        self._record_alert(
+                            alerts, reason="substituted", word_index=idx, expected=slot.ref.text, actual=heard
+                        )
+                else:
+                    slot.status = "missing"
+                    slot.layer1_status = "missing"
+                    slot.color = "red"
+                    slot.actual = None
+                    slot.note_ar = "كلمة ناقصة"
+                    slot.harakat_reason = None
+                    if not slot.alert_played:
+                        slot.alert_played = True
+                        self._record_alert(alerts, reason="missing", word_index=idx, expected=slot.ref.text)
+            else:
+                if first_unjudged is None:
+                    first_unjudged = idx
+
+        # Sync extra words detected from Golden heard phonemes
+        for ex in gsess.extras:
+            if ex.key not in self._extra_alert_keys:
+                self._extra_alert_keys.add(ex.key)
+                self.extra_words.append(
+                    ExtraWordRecord(
+                        before_index=ex.before_slot_index,
+                        text=ex.text,
+                        confidence=None,
+                        low_confidence=False,
+                        ayah=ex.ayah,
+                    )
+                )
+                self._record_alert(
+                    alerts,
+                    reason="extra",
+                    word_index=ex.before_slot_index,
+                    actual=ex.text,
+                    key=ex.key,
+                )
+
+        # In strict mode, hold pointer on the first unskipped error word
+        if self.mode == "strict":
+            blocked = next(
+                (s.index for s in self.slots if s.status == "error" and not s.skipped_by_user),
+                None,
+            )
+            if blocked is not None:
+                self.pointer = blocked
+            elif first_unjudged is not None:
+                self.pointer = first_unjudged
+            else:
+                self.pointer = total
+        else:
+            if first_unjudged is not None:
+                self.pointer = first_unjudged
+            else:
+                self.pointer = total
+
+        if last_confirmed is not None:
+            self.last_confirmed_index = last_confirmed
+        if gsess.all_readable_finals:
+            self.last_spoken_word = gsess.all_readable_finals[-1]
+            self.raw_chunks = list(gsess.all_readable_finals)
+        elif getattr(gsess, "_pending_partial", ""):
+            if hasattr(gsess, "_native") and gsess._native is not None:
+                self.last_spoken_word = gsess._native.readable(gsess._pending_partial)
+            else:
+                self.last_spoken_word = str(gsess._pending_partial)
+
+    async def process_golden_audio_chunk_async(
+        self,
+        samples: np.ndarray,
+        *,
+        overlap_seconds: float = 0.0,
+        latency_ms: float = 0.0,
+    ) -> LiveChunkOutcome:
+        """Async variant for mobile Pyodide Golden bridge sessions."""
+        if self.finished or self._golden_session is None:
+            return self.snapshot(latency_ms=latency_ms)
+        skip_samples = max(0, int(round(overlap_seconds * AUDIO_SAMPLE_RATE)))
+        if samples is not None and skip_samples < len(samples):
+            new_samples = np.ascontiguousarray(samples[skip_samples:], dtype=np.float32)
+        else:
+            new_samples = np.zeros(0, dtype=np.float32)
+        if len(new_samples) > 0:
+            await self._golden_session.feed_audio_async(new_samples)
+        with self.lock:
+            self.updated_at = time.monotonic()
+            dur_s = len(new_samples) / float(AUDIO_SAMPLE_RATE)
+            self.total_duration_seconds += max(0.0, dur_s)
+            if latency_ms > 0:
+                self.chunk_latencies_ms.append(latency_ms)
+            alerts: list[dict[str, Any]] = []
+            prev_pointer = self.pointer
+            stall_hit = self._golden_session.check_stall_watchdog()
+            self._sync_slots_from_golden(alerts)
+            if stall_hit is not None and not alerts:
+                a_i, w_i, rsn = stall_hit
+                slot_i = self._golden_session._golden_to_tanzil_slot(a_i, w_i)
+                self._record_alert(
+                    alerts,
+                    reason=rsn,
+                    word_index=slot_i,
+                    expected=(self.slots[slot_i].ref.text if 0 <= slot_i < len(self.slots) else None),
+                    key=f"stall:{a_i}:{w_i}",
+                )
+            if self.pointer > prev_pointer:
+                self._last_progress_wall = self.updated_at
+            chunk_text = self.last_spoken_word or ""
+            return self.snapshot(
+                chunk_text=chunk_text,
+                chunk_word_count=len(chunk_text.split()) if chunk_text else 0,
+                should_alert=bool(alerts),
+                alert_reason=(alerts[-1]["reason"] if alerts else None),
+                latency_ms=latency_ms,
+                alerts=alerts,
+            )
+
+    async def finish_golden_session_async(
+        self,
+        *,
+        similar_index: Optional[SimilarVerseIndex] = None,
+    ) -> tuple[ComparisonReport, list[dict[str, Any]]]:
+        """Async finish variant for mobile Pyodide Golden bridge sessions."""
+        if self._golden_session is None:
+            with self.lock:
+                alerts = self._collect_final_missing_alerts_locked()
+                return self._finalize_report_locked(), alerts
+        self._golden_session.mode = self.mode
+        await self._golden_session.end_audio_async()
+        with self.lock:
+            alerts: list[dict[str, Any]] = []
+            self._sync_slots_from_golden(alerts)
+            hinted_slots = {s.index for s in self.slots if s.hinted}
+            report = self._golden_session.build_report(
+                similar_index=similar_index,
+                hinted_slots=hinted_slots,
+            )
+            self._golden_similar_slip = report.similar_verse_slip
+            self.finished = True
+            self.updated_at = time.monotonic()
+            for s in self.slots:
+                if s.status in ("missing", "error") and not s.alert_played and not s.skipped_by_user and not s.hinted:
+                    s.alert_played = True
+                    self._record_alert(
+                        alerts,
+                        reason=("missing" if s.status == "missing" else "substituted"),
+                        word_index=s.index,
+                        expected=s.ref.text,
+                        actual=s.actual,
+                    )
+            try:
+                self._golden_session.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._golden_session = None
+            return report, alerts
+
+    def process_golden_audio_chunk(
+        self,
+        samples: np.ndarray,
+        *,
+        overlap_seconds: float = 0.0,
+        latency_ms: float = 0.0,
+    ) -> LiveChunkOutcome:
+        """Feed a live audio chunk directly into the attached streaming Golden session."""
+        with self.lock:
+            if self.finished or self._golden_session is None:
+                return self.snapshot(latency_ms=latency_ms)
+            self.updated_at = time.monotonic()
+            skip_samples = max(0, int(round(overlap_seconds * AUDIO_SAMPLE_RATE)))
+            if samples is not None and skip_samples < len(samples):
+                new_samples = np.ascontiguousarray(samples[skip_samples:], dtype=np.float32)
+            else:
+                new_samples = np.zeros(0, dtype=np.float32)
+
+            dur_s = len(new_samples) / float(AUDIO_SAMPLE_RATE)
+            self.total_duration_seconds += max(0.0, dur_s)
+            if latency_ms > 0:
+                self.chunk_latencies_ms.append(latency_ms)
+
+            alerts: list[dict[str, Any]] = []
+            prev_pointer = self.pointer
+            if len(new_samples) > 0:
+                self._golden_session.feed_audio(new_samples)
+            # Stall watchdog: finalize + resync with single beep if stalled past timeout
+            stall_hit = self._golden_session.check_stall_watchdog()
+            self._sync_slots_from_golden(alerts)
+            if stall_hit is not None and not alerts:
+                a_i, w_i, rsn = stall_hit
+                slot_i = self._golden_session._golden_to_tanzil_slot(a_i, w_i)
+                self._record_alert(
+                    alerts,
+                    reason=rsn,
+                    word_index=slot_i,
+                    expected=(self.slots[slot_i].ref.text if 0 <= slot_i < len(self.slots) else None),
+                    key=f"stall:{a_i}:{w_i}",
+                )
+            if self.pointer > prev_pointer:
+                self._last_progress_wall = self.updated_at
+
+            chunk_text = self.last_spoken_word or ""
+            return self.snapshot(
+                chunk_text=chunk_text,
+                chunk_word_count=len(chunk_text.split()) if chunk_text else 0,
+                should_alert=bool(alerts),
+                alert_reason=(alerts[-1]["reason"] if alerts else None),
+                latency_ms=latency_ms,
+                alerts=alerts,
+            )
+
+    def finish_golden_session(
+        self,
+        *,
+        similar_index: Optional[SimilarVerseIndex] = None,
+    ) -> tuple[ComparisonReport, list[dict[str, Any]]]:
+        """End the Golden audio stream, collect final alerts, and build the final report."""
+        with self.lock:
+            if self._golden_session is None:
+                alerts = self._collect_final_missing_alerts_locked()
+                return self._finalize_report_locked(), alerts
+
+            self._golden_session.mode = self.mode
+            self._golden_session.end_audio()
+            alerts: list[dict[str, Any]] = []
+            self._sync_slots_from_golden(alerts)
+            hinted_slots = {s.index for s in self.slots if s.hinted}
+            report = self._golden_session.build_report(
+                similar_index=similar_index,
+                hinted_slots=hinted_slots,
+            )
+            self._golden_similar_slip = report.similar_verse_slip
+            self.finished = True
+            self.updated_at = time.monotonic()
+            # Ensure any remaining unalerted missing/substituted words emit a single final alert
+            for s in self.slots:
+                if s.status in ("missing", "error") and not s.alert_played and not s.skipped_by_user and not s.hinted:
+                    s.alert_played = True
+                    self._record_alert(
+                        alerts,
+                        reason=("missing" if s.status == "missing" else "substituted"),
+                        word_index=s.index,
+                        expected=s.ref.text,
+                        actual=s.actual,
+                    )
+            try:
+                self._golden_session.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._golden_session = None
+            return report, alerts
+
+    def check_stall_watchdog(self, now: Optional[float] = None) -> list[dict[str, Any]]:
+        """Check if a live session has stalled past `_stall_timeout_s` and resync with one beep."""
+        alerts: list[dict[str, Any]] = []
+        with self.lock:
+            if self.finished or self.pointer >= len(self.slots):
+                return alerts
+            if self._golden_session is not None:
+                hit = self._golden_session.check_stall_watchdog(now=now)
+                if hit is not None:
+                    self._sync_slots_from_golden(alerts)
+                return alerts
+            ts = time.monotonic() if now is None else now
+            if self._has_received_words and (ts - self._last_progress_wall) >= self._stall_timeout_s:
+                slot = self.slots[self.pointer]
+                if slot.status == "hidden" and not slot.skipped_by_user and not slot.hinted:
+                    slot.status = "missing"
+                    slot.layer1_status = "missing"
+                    slot.color = "red"
+                    slot.actual = None
+                    slot.note_ar = "كلمة ناقصة"
+                    if not slot.alert_played:
+                        slot.alert_played = True
+                        self._record_alert(
+                            alerts,
+                            reason="missing",
+                            word_index=slot.index,
+                            expected=slot.ref.text,
+                        )
+                    self.pointer = min(len(self.slots), self.pointer + 1)
+                    self._last_progress_wall = ts
+        return alerts
 
     def _current_counts(self) -> dict[str, int]:
         counts = {
@@ -380,6 +809,8 @@ class LiveRecitationSession:
             raise ValueError("mode must be 'light', 'normal', or 'strict'.")
         with self.lock:
             self.mode = mode
+            if self._golden_session is not None:
+                self._golden_session.mode = mode
             self.updated_at = time.monotonic()
             return self.snapshot()
 
@@ -985,8 +1416,6 @@ class LiveRecitationSession:
 
             # Track whether the next request needs a continuous-context recovery window.
             if is_recovery:
-                # Only clear recovery once the recovery pass produced usable new words or the
-                # new chunk ended at a natural pause. Otherwise keep retrying recovery.
                 if ends_mid_speech:
                     self.awaiting_recovery = True
                 elif incoming:
@@ -1005,12 +1434,16 @@ class LiveRecitationSession:
                     latency_ms=latency_ms,
                 )
 
-            # 3. Mode-specific alignment: strict pointer-lock vs non-blocking global DP window
+            # 4. Mode-specific alignment: strict pointer-lock vs non-blocking global DP window
             alerts: list[dict[str, Any]] = []
+            prev_pointer = self.pointer
             if self.mode == "strict":
                 self._process_strict_chunk(incoming, alerts)
             else:
                 self._process_flowing_dp_chunk(incoming, alerts)
+
+            if self.pointer > prev_pointer:
+                self._last_progress_wall = self.updated_at
 
             return self.snapshot(
                 chunk_text=chunk_text,
@@ -1135,8 +1568,33 @@ class LiveRecitationSession:
                     slot.color = "red"
                     slot.note_ar = "كلمة ناقصة (تم التخطي)"
                 slot.alert_played = True
+                if self._golden_session is not None:
+                    mapped = self._golden_session.map_to_tanzil_slots()
+                    if 0 <= self.pointer < len(mapped):
+                        ent = mapped[self.pointer]
+                        self._golden_session.skip_at(ent["ayah_idx"], ent["golden_idx"])
                 self.pointer += 1
             return self.snapshot()
+
+    def _collect_final_missing_alerts_locked(self) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        if self.finished:
+            return alerts
+        for slot in self.slots:
+            if (
+                slot.status == "hidden"
+                and not slot.skipped_by_user
+                and not slot.hinted
+                and not slot.alert_played
+            ):
+                slot.alert_played = True
+                self._record_alert(
+                    alerts,
+                    reason="missing",
+                    word_index=slot.index,
+                    expected=slot.ref.text,
+                )
+        return alerts
 
     def collect_final_missing_alerts(self) -> list[dict[str, Any]]:
         """Detect unreached trailing words at session end (e.g. skipping the last word).
@@ -1144,29 +1602,16 @@ class LiveRecitationSession:
         Words the user explicitly skipped or hinted are excluded. Each newly detected missing
         word produces exactly one alert event so the client can beep once when finishing.
         """
-        alerts: list[dict[str, Any]] = []
         with self.lock:
-            if self.finished:
-                return alerts
-            for slot in self.slots:
-                if (
-                    slot.status == "hidden"
-                    and not slot.skipped_by_user
-                    and not slot.hinted
-                    and not slot.alert_played
-                ):
-                    slot.alert_played = True
-                    self._record_alert(
-                        alerts,
-                        reason="missing",
-                        word_index=slot.index,
-                        expected=slot.ref.text,
-                    )
-        return alerts
+            return self._collect_final_missing_alerts_locked()
 
     def finalize_report(self) -> ComparisonReport:
         """Build the final ComparisonReport guaranteed to match the live session results."""
         with self.lock:
+            return self._finalize_report_locked()
+
+    def _finalize_report_locked(self) -> ComparisonReport:
+        if True:
             self.finished = True
             self.updated_at = time.monotonic()
 

@@ -13,9 +13,13 @@ venv/
 # Models (downloaded on first run, never committed)
 models/
 *.bin
+*.tsm
 *.gguf
 *.pt
 *.safetensors
+tasmee3/golden/_native*.so
+tasmee3/golden/_native*.dylib
+tasmee3/golden/_native*.pyd
 
 # Recordings & temporary audio
 recordings/

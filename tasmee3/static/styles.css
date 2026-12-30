@@ -3136,3 +3136,28 @@ body.quran-sheet-open {
   .quran-edge-arrow svg { width: 16px; height: 16px; }
   .quran-mark-btn { padding: 8px 10px; font-size: 0.72rem; }
 }
+
+/* Local notification settings controls */
+.reminder-inline-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.reminder-inline-controls input[type="time"] {
+  min-width: 6.8rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font: inherit;
+}
+
+.reminder-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}

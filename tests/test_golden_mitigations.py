@@ -1,0 +1,307 @@
+"""Tests proving all 5 app-side mitigations on the Golden Quran Tasmee Engine path.
+
+Mitigations verified:
+  1. Internal 1.0 s leading silence fed automatically without user delay.
+  2. Extra / repeated word detection from heard phonemes (repeated completed ayah,
+     mid-ayah inserted extra word, post-completion extra words) while forgiving
+     immediate single-word repetition and self-correction.
+  3. Stall watchdog finalize + lookahead resync with a single alert beep so skipped
+     or substituted ayat never leave a session stuck.
+  4. Similar-verse slip side-by-side notice via Golden's whole-mushaf locator
+     bridged into Tasmee3's SimilarVerseIndex.
+  5. Near-twin consonant swaps (ض↔ظ, ص↔س, ط↔ت, ض↔د, etc.) flagged amber in strict
+     mode only; default normal and light modes forgive them.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from tasmee3.api.app import create_app
+from tasmee3.asr import QuranTranscriber
+from tasmee3.config import (
+    GOLDEN_LEAD_SILENCE_SECONDS,
+    GOLDEN_LICENSES_DIR,
+    MODEL_SIZE_BYTES,
+    get_model_path,
+)
+from tasmee3.engine.live import LiveRecitationSession
+from tasmee3.engine.similar_verse import SimilarVerseIndex
+from tasmee3.golden_engine import (
+    LEAD_SILENCE_SAMPLES,
+    GoldenMitigatedSession,
+    find_golden_near_twin_swaps,
+    get_golden_native,
+)
+from tasmee3.model_manager import ModelManager
+from tasmee3.quran_text import load_quran_corpus
+from tasmee3.storage import LocalStorage
+
+CORPUS = load_quran_corpus()
+SLIP_INDEX = SimilarVerseIndex(CORPUS)
+NATIVE = get_golden_native()
+
+
+def _golden_words(surah: int, ayah: int) -> list[str]:
+    sp = NATIVE.span(surah, ayah)
+    assert sp is not None
+    phonemes, cuts = sp
+    edges = [0] + cuts
+    return [phonemes[edges[i] : edges[i + 1]] for i in range(len(cuts))]
+
+
+def _golden_ayah(surah: int, ayah: int) -> str:
+    return "".join(_golden_words(surah, ayah))
+
+
+# ---- Mitigation 1: Internal leading silence ---------------------------------------------------
+
+
+def test_mitigation1_internal_leading_silence_constant_and_auto_feed():
+    assert GOLDEN_LEAD_SILENCE_SECONDS == 1.0
+    assert LEAD_SILENCE_SAMPLES == 16_000
+
+    model_path = get_model_path()
+    if not model_path.exists() or model_path.stat().st_size != MODEL_SIZE_BYTES:
+        pytest.skip("model.tsm not present locally")
+
+    tr = QuranTranscriber(model_path=model_path)
+    gsess = tr.create_golden_session(CORPUS.get_ayat(1, 1, 1), mode="normal")
+    try:
+        assert gsess._lead_fed is False
+        # Feed a tiny 0.2s slice — engine must prepend 1.0s silence automatically once
+        gsess.feed_audio(np.zeros(3200, dtype=np.float32))
+        assert gsess._lead_fed is True
+    finally:
+        gsess.close()
+
+
+# ---- Mitigation 2: Extra / repeated word detection + forgiveness ------------------------------
+
+
+def test_mitigation2_repeated_completed_ayah_detected_as_extra():
+    """Repeating an entire completed ayah (like Track B1 case 5: repeated 1:3) flags `extra`."""
+    ayat = CORPUS.get_ayat(1, 1, 4)
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    try:
+        gsess.hear_phonemes(_golden_ayah(1, 1), final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 2), final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 3), final=True)
+        # Repeat completed Ayah 3 (الرَّحْمَٰنِ الرَّحِيمِ) before Ayah 4
+        gsess.hear_phonemes(_golden_ayah(1, 3), final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 4), final=True)
+        rep = gsess.build_report()
+        assert rep.counts["extra"] == 2
+        assert rep.counts["missing"] == 0
+        assert rep.counts["substituted"] == 0
+        assert rep.score < 100.0
+    finally:
+        gsess.close()
+
+
+def test_mitigation2_mid_ayah_inserted_extra_word_detected():
+    """Inserting an unrelated extra word inside an ayah flags `extra`."""
+    ayat = CORPUS.get_ayat(1, 2, 2)
+    w12 = _golden_words(1, 2)
+    extra_tok = _golden_words(108, 1)[2]  # الكوثر
+    heard = w12[0] + w12[1] + w12[2] + extra_tok + w12[3]
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    try:
+        gsess.hear_phonemes(heard, final=True)
+        rep = gsess.build_report()
+        assert rep.counts["extra"] >= 1
+        assert any(w.status == "extra" and w.color == "red" for w in rep.words)
+    finally:
+        gsess.close()
+
+
+def test_mitigation2_immediate_single_word_repetition_and_self_correction_forgiven():
+    """Immediate repetition of a word or self-correction must remain forgiven (0 extra, 100 score)."""
+    ayat = CORPUS.get_ayat(108, 2, 2)
+    w108 = _golden_words(108, 2)
+    # Immediate repetition of last word
+    gsess_rep = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    try:
+        gsess_rep.hear_phonemes("".join(w108) + w108[2], final=True)
+        rep = gsess_rep.build_report()
+        assert rep.counts["extra"] == 0
+        assert rep.counts["missing"] == 0
+        assert rep.counts["substituted"] == 0
+        assert rep.score == 100.0
+    finally:
+        gsess_rep.close()
+
+    # Self-correction: brief wrong word (رَبِّ) then immediate right word (وَانْحَرْ) — matches Phase 1 B2
+    gsess_sc = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    try:
+        wrong_word = _golden_words(1, 2)[2]  # رَبِّ
+        gsess_sc.hear_phonemes(w108[0] + w108[1] + wrong_word + w108[2], final=True)
+        rep_sc = gsess_sc.build_report()
+        assert rep_sc.counts["missing"] == 0
+        assert rep_sc.counts["substituted"] == 0
+        assert rep_sc.score == 100.0
+    finally:
+        gsess_sc.close()
+
+
+# ---- Mitigation 3: Stall watchdog finalize + resync with single beep --------------------------
+
+
+def test_mitigation3_lookahead_resync_recovers_from_skipped_or_substituted_ayah():
+    """Substituting Ayah 2 with Ayah 3 in An-Nas 114:1-3 stalls raw Golden; resync recovers cleanly."""
+    ayat = CORPUS.get_ayat(114, 1, 3)
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    try:
+        gsess.hear_phonemes(_golden_ayah(114, 1), final=True)
+        # Raw Golden stalls on 114:2 when 114:3 is recited twice in place of 114:2 + 114:3
+        gsess.hear_phonemes(_golden_ayah(114, 3) + _golden_ayah(114, 3), final=True)
+        assert gsess._stalled_resync_count >= 1
+        rep = gsess.build_report()
+        ayah2_errors = [w for w in rep.words if w.ayah == 2 and w.status in ("missing", "substituted")]
+        assert len(ayah2_errors) >= 1
+    finally:
+        gsess.close()
+
+
+def test_mitigation3_stall_watchdog_emits_single_beep_and_advances():
+    """When live pointer stalls beyond stall_timeout_s, watchdog finalizes with ONE beep and advances."""
+    ayat = CORPUS.get_ayat(112, 1, 2)
+    sess = LiveRecitationSession(
+        session_id="stall-test",
+        ayat=ayat,
+        surah_name_ar="الإخلاص",
+        mode="normal",
+    )
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", stall_timeout_s=2.0
+    )
+    sess.attach_golden_session(gsess)
+    try:
+        # Recite ayah 1 cleanly
+        gsess.hear_phonemes(_golden_ayah(112, 1), final=True)
+        gsess._speech_seen = True
+        alerts0: list[dict] = []
+        with sess.lock:
+            sess._sync_slots_from_golden(alerts0)
+        assert sess.pointer == 4
+        assert alerts0 == []
+
+        # Simulate stall past timeout on word 4 (ayah 2 word 0)
+        future_t = gsess._last_progress_wall + 5.0
+        stall_alerts = sess.check_stall_watchdog(now=future_t)
+        assert len(stall_alerts) == 1
+        assert stall_alerts[0]["word_index"] == 4
+        assert sess.pointer == 5
+        assert sess.slots[4].status == "missing"
+        assert sess.slots[4].alert_played is True
+
+        # Calling immediately again must NOT double-beep
+        assert sess.check_stall_watchdog(now=future_t + 0.1) == []
+    finally:
+        sess.clear_audio_buffer()
+
+
+# ---- Mitigation 4: Similar-verse slip side-by-side via SimilarVerseIndex ----------------------
+
+
+def test_mitigation4_similar_verse_slip_detected_via_golden_locator_and_index():
+    """Expected Al-Falaq 113:1-3, heard An-Nas 114:1-3 -> side-by-side slip notice for An-Nas."""
+    expected_ayat = CORPUS.get_ayat(113, 1, 3)
+    nas_phonemes = _golden_ayah(114, 1) + _golden_ayah(114, 2) + _golden_ayah(114, 3)
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=expected_ayat, mode="normal")
+    try:
+        gsess.hear_phonemes(nas_phonemes, final=True)
+        rep = gsess.build_report(similar_index=SLIP_INDEX)
+        assert rep.counts["missing"] + rep.counts["substituted"] >= 4
+        assert rep.similar_verse_slip is not None
+        slip = rep.similar_verse_slip
+        assert slip["matched"]["surah"] == 114
+        assert slip["expected"]["surah"] == 113
+        assert len(slip["expected"]["words"]) > 0
+        assert len(slip["matched"]["words"]) > 0
+        assert any(w["differs"] for w in slip["matched"]["words"])
+    finally:
+        gsess.close()
+
+
+# ---- Mitigation 5: Near-twin letters amber in strict mode only --------------------------------
+
+
+def test_mitigation5_near_twin_dad_za_amber_in_strict_forgiven_in_normal_and_light():
+    """الضَّالِّينَ pronounced as الظَّالِّينَ (ض↔ظ): amber in strict mode, forgiven in normal & light."""
+    ayat = CORPUS.get_ayat(1, 7, 7)
+    w17 = _golden_words(1, 7)
+    heard_za = "".join(w17[:8]) + w17[8].replace("ض", "ظ")
+
+    for mode in ("light", "normal", "strict"):
+        gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode=mode)
+        try:
+            gsess.hear_phonemes(heard_za, final=True)
+            rep = gsess.build_report()
+            last_w = rep.words[-1]
+            if mode == "strict":
+                assert last_w.status == "diacritic_possible"
+                assert last_w.color == "yellow"
+                assert last_w.harakat_reason == "near_twin"
+                assert "ض" in (last_w.note_ar or "") and "ظ" in (last_w.note_ar or "")
+                assert rep.counts["diacritic_possible"] == 1
+                assert rep.counts["substituted"] == 0
+            else:
+                assert last_w.status == "correct"
+                assert last_w.color == "green"
+                assert rep.counts["diacritic_possible"] == 0
+                assert rep.score == 100.0
+        finally:
+            gsess.close()
+
+
+def test_mitigation5_near_twin_helper_covers_key_pairs_and_ignores_ta_marbuta_end():
+    assert find_golden_near_twin_swaps(NATIVE, "ضالين", "ظالين") == [(0, "ض", "ظ")]
+    assert find_golden_near_twin_swaps(NATIVE, "صراط", "سراط") == [(0, "ص", "س")]
+    assert find_golden_near_twin_swaps(NATIVE, "طعام", "تعام") == [(0, "ط", "ت")]
+    assert find_golden_near_twin_swaps(NATIVE, "ضال", "دال") == [(0, "ض", "د")]
+    # Word-final ta marbuta pause (ت <-> ه) must NOT trigger a false near-twin warning
+    assert find_golden_near_twin_swaps(NATIVE, "رحمت", "رحمه", is_ta_marbuta_end=True) == []
+
+
+# ---- Honest harakat reasons & attribution files -----------------------------------------------
+
+
+def test_golden_harakat_reasons_and_bundled_attribution_licenses(tmp_path: Path):
+    """Golden harakat reasons map to honest Arabic labels and license files are served offline."""
+    ayat = CORPUS.get_ayat(1, 2, 2)
+    w12 = _golden_words(1, 2)
+    wrong_vowel = w12[0].replace("\u064e", "\u0650", 1) + "".join(w12[1:])
+
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    try:
+        gsess.hear_phonemes(wrong_vowel, final=True)
+        rep = gsess.build_report()
+        assert rep.words[0].status == "diacritic_possible"
+        assert rep.words[0].color == "yellow"
+        assert rep.words[0].harakat_reason == "vowel"
+        assert "احتمال" in (rep.words[0].note_ar or "")
+    finally:
+        gsess.close()
+
+    # Verify attribution / licence files exist and are served via /api/licenses/*
+    for fname in ("TasmeeEngine-NOTICE.txt", "TasmeeEngine-MODEL_LICENSE.md", "CC-BY-SA-4.0.txt"):
+        assert (GOLDEN_LICENSES_DIR / fname).exists()
+
+    app = create_app(
+        model_manager=ModelManager(model_path=tmp_path / "missing.tsm"),
+        storage=LocalStorage(tmp_path / "test.db"),
+    )
+    client = TestClient(app)
+    html = client.get("/").text
+    assert "Tasmee model by Golden Quran" in html
+    assert "CC BY-SA 4.0" in html
+    assert "لا يغني عن الشيخ أو المعلم" in html
+
+    for fname in ("TasmeeEngine-NOTICE.txt", "TasmeeEngine-MODEL_LICENSE.md", "CC-BY-SA-4.0.txt", "ATTRIBUTION.md"):
+        r = client.get(f"/api/licenses/{fname}")
+        assert r.status_code == 200 and len(r.text) > 200

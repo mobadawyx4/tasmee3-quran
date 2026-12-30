@@ -30,5 +30,8 @@ project(':capawesome-capacitor-audio-session').projectDir = new File('../node_mo
 include ':capgo-capacitor-native-audio'
 project(':capgo-capacitor-native-audio').projectDir = new File('../node_modules/@capgo/capacitor-native-audio/android')
 
-include ':tasmee-whisper'
-project(':tasmee-whisper').projectDir = new File('../plugins/tasmee-whisper/android')
+include ':tasmee-golden'
+project(':tasmee-golden').projectDir = new File('../plugins/tasmee-golden/android')
+
+include ':tasmee-notifications'
+project(':tasmee-notifications').projectDir = new File('../plugins/tasmee-notifications/android')

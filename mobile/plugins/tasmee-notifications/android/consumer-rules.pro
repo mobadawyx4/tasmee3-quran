@@ -1,0 +1,1 @@
+-keep class com.tasmee3.notifications.** { *; }

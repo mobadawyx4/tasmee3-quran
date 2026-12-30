@@ -301,14 +301,37 @@ function buildNativeMock() {
         },
         exitApp: async () => log("App", "exitApp", []),
       },
-      TasmeeWhisper: {
+      TasmeeGolden: {
         isReady: async () => ({ ready: true }),
-        load: async (opts) => { log("TasmeeWhisper", "load", opts); return { ready: true, model: opts && opts.model }; },
-        decodePcm: async (opts) => {
-          log("TasmeeWhisper", "decodePcm", { pcmLen: opts && opts.pcm ? opts.pcm.length : 0 });
-          const next = (window.__mockTokens && window.__mockTokens.shift()) || "";
-          return { tokens: next };
+        load: async () => { log("TasmeeGolden", "load", {}); return { ready: true, version: "0.8.1", kernels: "mock" }; },
+        checkPassage: async (opts) => {
+          log("TasmeeGolden", "checkPassage", opts);
+          return {
+            json: JSON.stringify({
+              done: false,
+              finals: ["بِسمِلَّاهِرَّحمَانِرَّحِيم"],
+              readable_finals: ["بسم الله الرحمن الرحيم"],
+              ayahs: [
+                { number: 1, complete: true, words: [0,1,2,3].map((i) => ({ index: i, status: "correct", reason: null, heard: "", excluded: false })) },
+                { number: 2, complete: false, words: [0,1,2,3].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+                { number: 3, complete: false, words: [0,1].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+                { number: 4, complete: false, words: [0,1,2].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+                { number: 5, complete: false, words: [0,1,2,3].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+                { number: 6, complete: false, words: [0,1,2].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+                { number: 7, complete: false, words: [0,1,2,3,4,5,6,7,8].map((i) => ({ index: i, status: "pending", reason: null, heard: "", excluded: false })) },
+              ],
+              locator: null,
+            }),
+          };
         },
+        liveStart: async () => ({ json: "{}" }),
+        liveFeed: async () => ({ json: "{}" }),
+        liveSkip: async () => ({ json: "{}" }),
+        liveResync: async () => ({ json: "{}" }),
+        liveEnd: async () => ({ json: "{}" }),
+        liveCancel: async () => ({ cancelled: true }),
+        matcherGrade: async () => ({ json: "null" }),
+        locate: async () => ({ json: "null" }),
       },
       Filesystem: {
         writeFile: async (opts) => {
@@ -754,9 +777,6 @@ async function main() {
 
     // Seed a session with missing ayat to populate history & mistakes screens.
     await page.evaluate(`(async () => {
-      window.__decodeBlobs = ${JSON.stringify(tokenBlobs)}.slice();
-      const native = window.Capacitor.Plugins.TasmeeWhisper;
-      native.decodePcm = async () => window.__decodeBlobs.shift() || "";
       const bin = atob(${JSON.stringify(wavB64)});
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);

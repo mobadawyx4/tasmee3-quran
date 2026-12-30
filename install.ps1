@@ -101,7 +101,7 @@ try {
     & $VenvPython -m pip install --disable-pip-version-check --upgrade $SourceDir
     if ($LASTEXITCODE -ne 0) { throw "pip install failed." }
 
-    Write-Step "Downloading and verifying the offline Quran speech model (~78 MiB)..."
+    Write-Step "Verifying the offline Golden Quran speech model (~25 MiB)..."
     & $VenvPython -m tasmee3 --download-model
     if ($LASTEXITCODE -ne 0) { throw "Model download failed. Check your internet connection and re-run install.ps1." }
 

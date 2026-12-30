@@ -12,6 +12,7 @@ from tasmee3.engine.align import ActualWord, align_words
 from tasmee3.engine.diacritics import DiacriticDiff, compare_word_diacritics
 from tasmee3.engine.normalize import (
     ReferenceWord,
+    normalize_word,
     tokenize_plain_text,
     tokenize_reference_ayat,
     words_match,
@@ -20,6 +21,65 @@ from tasmee3.quran_text import Ayah
 
 ISTIADHA_WORDS = ("أعوذ", "بالله", "من", "الشيطان", "الرجيم")
 BASMALA_WORDS = ("بسم", "الله", "الرحمن", "الرحيم")
+
+# Near-twin letter pairs matching Golden Quran's `near_twin` table (tsm_align.c).
+# In strict mode, swapping a near-twin consonant flags as an amber possible
+# pronunciation note; in normal and light modes Golden's forgiveness applies.
+NEAR_TWIN_PAIRS: tuple[tuple[str, str], ...] = (
+    ("ض", "ظ"),
+    ("ض", "د"),
+    ("ص", "س"),
+    ("ط", "ت"),
+    ("ذ", "ظ"),
+    ("ذ", "ز"),
+    ("ز", "ظ"),
+    ("ث", "س"),
+    ("ث", "ت"),
+    ("ك", "ق"),
+    ("ه", "ح"),
+    ("ح", "خ"),
+    ("غ", "خ"),
+    ("ا", "ع"),
+    ("ه", "ت"),
+)
+
+_NEAR_TWIN_SET: frozenset[tuple[str, str]] = frozenset(
+    pair for a, b in NEAR_TWIN_PAIRS for pair in ((a, b), (b, a))
+)
+
+
+def find_near_twin_swap_pair(
+    expected: str,
+    heard: str,
+) -> Optional[tuple[int, str, str]]:
+    """Return ``(pos, expected_char, heard_char)`` if normalized base skeletons
+    differ by exactly one near-twin consonant pair, else ``None``.
+    """
+    exp_norm = normalize_word(expected)
+    heard_norm = normalize_word(heard)
+    if not exp_norm or not heard_norm or exp_norm == heard_norm:
+        return None
+    if len(exp_norm) != len(heard_norm):
+        return None
+    diffs = [
+        (i, e, h)
+        for i, (e, h) in enumerate(zip(exp_norm, heard_norm))
+        if e != h
+    ]
+    if len(diffs) != 1:
+        return None
+    pos, e_ch, h_ch = diffs[0]
+    if (e_ch, h_ch) in _NEAR_TWIN_SET:
+        # Ignore word-final ه <-> ت (ta marbuta pausal form)
+        if pos == len(exp_norm) - 1 and {e_ch, h_ch} == {"ه", "ت"}:
+            return None
+        return (pos, e_ch, h_ch)
+    return None
+
+
+def _is_near_twin_swap(expected: str, heard: str) -> bool:
+    """Return True if ``heard`` differs from ``expected`` by exactly one near-twin letter."""
+    return find_near_twin_swap_pair(expected, heard) is not None
 
 
 @dataclass(frozen=True)
@@ -39,6 +99,7 @@ class WordDiff:
     note_ar: Optional[str] = None
     word_index_in_ayah: Optional[int] = None
     self_corrected: bool = False
+    harakat_reason: Optional[str] = None
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -139,7 +200,7 @@ def compare_recitation(
     Strictness levels:
     - 'light' (خفيف): Layer 1 word errors only (no diacritic flags).
     - 'normal' (عادي): Layer 1 words + Layer 2 pause-tolerant possible diacritic flags.
-    - 'strict' (صارم): Layer 1 words + Layer 2 strict possible diacritic flags.
+    - 'strict' (صارم): Layer 1 words + Layer 2 strict possible diacritic & near-twin flags.
     """
     if mode not in ("light", "normal", "strict"):
         raise ValueError("mode must be 'light', 'normal', or 'strict'.")
@@ -158,7 +219,6 @@ def compare_recitation(
     actual_words: list[ActualWord] = []
     if transcribed_words is not None:
         for tw in transcribed_words:
-            # Split multi-word tokens defensively if needed
             parts = tokenize_plain_text(tw.text)
             for part in parts:
                 actual_words.append(
@@ -182,11 +242,7 @@ def compare_recitation(
         actual_words = actual_words[len(ISTIADHA_WORDS) :]
         stripped_istiadha = True
 
-    # 2. Basmala handling at surah starts:
-    #    - Surah 1 (Al-Fatiha), Ayah 1: Basmala IS Ayah 1 -> required, never strip.
-    #    - Surah 9 (At-Tawbah): No Basmala -> not applicable.
-    #    - Surahs 2..114 (except 9), starting at Ayah 1: Basmala is optional;
-    #      if recited at the start, strip it so it is not penalized as 4 extra words.
+    # 2. Basmala handling at surah starts
     leading_basmala = "not_applicable"
     if surah_num == 1 and start_ayah == 1:
         leading_basmala = "required"
@@ -228,8 +284,6 @@ def compare_recitation(
         low_conf = (word_conf is not None) and (word_conf < confidence_threshold)
 
         if op.op == "match":
-            # Layer 2: compare diacritics letter by letter on matched words
-            # In 'light' mode (خفيف), skip diacritic flagging entirely.
             is_end = exp_slice[-1].is_ayah_end
             after_waqf = exp_slice[-1].followed_by_waqf
             if mode == "light":
@@ -281,6 +335,7 @@ def compare_recitation(
                         diacritic_diffs=diac_diffs,
                         note_ar="احتمال خطأ في التشكيل — راجع النطق",
                         word_index_in_ayah=w_in_ayah,
+                        harakat_reason="vowel",
                     )
                 )
             else:

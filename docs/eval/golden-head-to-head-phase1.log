@@ -1,0 +1,130 @@
+=== TRACK A: 12 EveryAyah passages (311 words) ===
+  Al-Fatiha 1:1-7 (Husary)           words=29 | Golden wrong=0 harakat=0 {} (1.50s) | Whisper red=0 diac=0 score=100.0 (5.85s)
+  Al-Fatiha 1:1-7 (Alafasy)          words=29 | Golden wrong=0 harakat=0 {} (1.49s) | Whisper red=4 diac=0 score=86.2 (4.99s)
+      Whisper missing: بِسْمِ | act=None | conf=None
+      Whisper missing: ٱللَّهِ | act=None | conf=None
+      Whisper missing: ٱلرَّحْمَٰنِ | act=None | conf=None
+      Whisper missing: ٱلرَّحِيمِ | act=None | conf=None
+  Al-Baqarah 2:1-5 (Husary)          words=36 | Golden wrong=0 harakat=0 {} (2.52s) | Whisper red=2 diac=0 score=94.4 (7.55s)
+      Whisper substituted: مِن | act=مِنْكَ | conf=0.9914
+      Whisper substituted: قَبْلِكَ | act=فَقَبْلِكَ | conf=0.9033
+  Ayat al-Kursi 2:255 (Alafasy)      words=50 | Golden wrong=3 harakat=1 {'vowel': 1} (2.23s) | Whisper red=0 diac=2 score=100.0 (6.70s)
+      Golden wrong(None): وسِنَتُ <- وفِنَتُ
+      Golden wrong(None): نَومُ <- مَم
+      Golden harakat(vowel): وَلءَرضَ <- وَلءَرضِ
+      Golden wrong(None): وحِفظُهُمَا <- وحِفبُهُمَا
+      Whisper diacritic_possible: شَآءَ | act=شَاءُ | conf=0.9697
+      Whisper diacritic_possible: وَٱلْأَرْضَ | act=وَالْأَرْضِ | conf=1.0
+  Ad-Duha 93:1-11 (Alafasy)          words=40 | Golden wrong=0 harakat=0 {} (1.48s) | Whisper red=0 diac=0 score=100.0 (10.08s)
+  Al-Asr 103:1-3 (Husary)            words=14 | Golden wrong=0 harakat=0 {} (0.76s) | Whisper red=1 diac=0 score=92.9 (3.17s)
+      Whisper substituted: ٱلصَّٰلِحَٰتِ | act=صَالِحَاتِ | conf=0.9554
+  Al-Kawthar 108:1-3 (Husary)        words=10 | Golden wrong=0 harakat=0 {} (0.63s) | Whisper red=0 diac=0 score=100.0 (3.38s)
+  Al-Kafirun 109:1-6 (Alafasy)       words=26 | Golden wrong=0 harakat=0 {} (1.39s) | Whisper red=0 diac=0 score=100.0 (6.25s)
+  An-Nasr 110:1-3 (Husary)           words=19 | Golden wrong=0 harakat=0 {} (1.45s) | Whisper red=0 diac=0 score=100.0 (5.61s)
+  Al-Ikhlas 112:1-4 (Alafasy)        words=15 | Golden wrong=0 harakat=1 {'qalqalah': 1} (0.60s) | Whisper red=0 diac=0 score=100.0 (1.91s)
+      Golden harakat(qalqalah): يُولَد <- يُولَ
+  Al-Falaq 113:1-5 (Husary)          words=23 | Golden wrong=0 harakat=0 {} (0.97s) | Whisper red=0 diac=0 score=100.0 (4.48s)
+  An-Nas 114:1-6 (Alafasy)           words=20 | Golden wrong=0 harakat=0 {} (1.15s) | Whisper red=0 diac=0 score=100.0 (6.72s)
+  TRACK A TOTAL: Golden red=3/311 (0.96/100), harakat=2/311 (0.64/100) | Whisper red=7/311 (2.25/100), diac=2/311, uncertain=0
+
+=== TRACK B1: 8 real-audio spliced deliberate mistakes ===
+  [0] Missing Ayah 3 in Al-Fatiha 1:1-4                            Golden=DETECTED wrong=1 pending/current=4 | Whisper=DETECTED missing=2
+  [1] Missing Ayah 2 in Al-Ikhlas 112:1-4                          Golden=DETECTED wrong=2 pending/current=0 | Whisper=DETECTED missing=2
+  [2] Missing Ayah 2 in Al-Kawthar 108:1-3                         Golden=DETECTED wrong=3 pending/current=0 | Whisper=DETECTED missing=3
+  [3] Missing Ayah 3 in Al-Kafirun 109:1-6 (similar ayat)          Golden=DETECTED wrong=11 pending/current=0 | Whisper=DETECTED missing=5
+  [4] Extra repeated Ayah 2 in Al-Ikhlas 112:1-4                   Golden=MISSED wrong=0 pending/current=0 | Whisper=MISSED extra=0
+  [5] Extra repeated Ayah 3 in Al-Fatiha 1:1-4                     Golden=MISSED wrong=0 pending/current=0 | Whisper=DETECTED extra=2
+  [6] Substituted Ayah 2 (Falaq 113:2 spliced into Ikhlas 112:1-4) Golden=DETECTED wrong=2 pending/current=0 | Whisper=DETECTED substituted=2
+  [7] Substituted Ayah 2 (Nas 114:3 spliced into Nas 114:1-3)      Golden=MISSED wrong=0 pending/current=4 | Whisper=DETECTED substituted=1
+  TRACK B1 TOTAL: Golden 5/8 (missing/substituted 5/6, extra 0/2) | Whisper 7/8
+
+=== TRACK B2: scripted mistakes (same input/text semantics) ===
+  skipped_word           Golden counts={'correct': 3, 'wrong': 1} | Whisper counts={'correct': 3, 'missing': 1, 'extra': 0, 'substituted': 0, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0}
+      Golden flagged: [('رَبِّ', 'wrong', None, '')]
+      Whisper flagged: [{'status': 'missing', 'expected': 'رَبِّ', 'actual': None}]
+  substituted_word       Golden counts={'correct': 2, 'wrong': 1} | Whisper counts={'correct': 2, 'missing': 0, 'extra': 0, 'substituted': 1, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0}
+      Golden flagged: [('وَنحَر', 'wrong', None, 'لكَوثَر')]
+      Whisper flagged: [{'status': 'substituted', 'expected': 'وَٱنْحَرْ', 'actual': 'وَالْكَوْثَرَ'}]
+  wrong_vowel            Golden counts={'harakat': 1, 'correct': 3} | Whisper counts={'correct': 4, 'missing': 0, 'extra': 0, 'substituted': 0, 'uncertain': 0, 'diacritic_possible': 1, 'hinted': 0}
+      Golden flagged: [('الحَمدُ', 'harakat', 'vowel', 'إِلحَمدُ')]
+      Whisper flagged: [{'status': 'diacritic_possible', 'expected': 'ٱلْحَمْدُ', 'actual': 'الْحِمْدُ'}]
+  dallin_short_madd      Golden counts={'correct': 8, 'harakat': 1} | Whisper counts={'correct': 9, 'missing': 0, 'extra': 0, 'substituted': 0, 'uncertain': 0, 'diacritic_possible': 1, 'hinted': 0}
+      Golden flagged: [('لَضَّالِّين', 'harakat', 'madd', 'لَضَّالِّين')]
+      Whisper flagged: [{'status': 'diacritic_possible', 'expected': 'ٱلضَّآلِّينَ', 'actual': 'الضَّالِينَ'}]
+  dallin_dad_to_za       Golden counts={'correct': 9} | Whisper counts={'correct': 8, 'missing': 0, 'extra': 0, 'substituted': 1, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0}
+      Golden flagged: []
+      Whisper flagged: [{'status': 'substituted', 'expected': 'ٱلضَّآلِّينَ', 'actual': 'الظَّالِّينَ'}]
+  repetition             Golden counts={'correct': 3} | Whisper counts={'correct': 3, 'missing': 0, 'extra': 0, 'substituted': 0, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0}
+      Golden flagged: []
+      Whisper live: alerts=[True] counts={'correct': 3, 'missing': 0, 'extra': 0, 'substituted': 0, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0} score=100.0
+  self_correction        Golden counts={'correct': 3} | Whisper counts={'correct': 3, 'missing': 0, 'extra': 0, 'substituted': 0, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0}
+      Golden flagged: []
+      Whisper live: alerts=[True, False] counts={'correct': 3, 'missing': 0, 'extra': 0, 'substituted': 0, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0} score=100.0
+  similar_verse_slip     Golden counts={'correct': 3, 'current': 1, 'pending': 9} | Whisper counts={'correct': 3, 'missing': 5, 'extra': 0, 'substituted': 5, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0} slip=True
+      Golden: wrong=0 pending/current=10 complete=False
+      Whisper: slip=114 counts={'correct': 3, 'missing': 5, 'extra': 0, 'substituted': 5, 'uncertain': 0, 'diacritic_possible': 0, 'hinted': 0}
+
+=== TRACK D: continuous / fast / mid-ayah pause / background noise variants ===
+  [continuous       ] Continuous multi-ayah without pauses: Al-Fatiha 1:1-7 (Husary)           Golden wrong=0 harakat=0 pend/curr=0 (1.15s) | Whisper red=4 diac=0 score=86.2 (3.54s)
+      Whisper missing: بِسْمِ | act=None | conf=None
+      Whisper missing: ٱللَّهِ | act=None | conf=None
+      Whisper missing: ٱلرَّحْمَٰنِ | act=None | conf=None
+      Whisper missing: ٱلرَّحِيمِ | act=None | conf=None
+  [continuous       ] Continuous multi-ayah without pauses: An-Nas 114:1-6 (Alafasy)           Golden wrong=0 harakat=0 pend/curr=0 (1.21s) | Whisper red=1 diac=0 score=95.0 (3.60s)
+      Whisper substituted: مَلِكِ | act=فَلِكِ | conf=0.9932
+  [fast_pace        ] Fast hadr pace (1.35x): Al-Fatiha 1:1-7 (Husary)                         Golden wrong=0 harakat=0 pend/curr=0 (1.40s) | Whisper red=0 diac=0 score=100.0 (4.11s)
+  [fast_pace        ] Fast hadr pace (1.35x): An-Nas 114:1-6 (Alafasy)                         Golden wrong=0 harakat=0 pend/curr=0 (1.05s) | Whisper red=0 diac=0 score=100.0 (4.13s)
+  [mid_ayah_pause   ] Mid-ayah 1.2 s pause: Al-Fatiha 1:1-7 (Husary)                           Golden wrong=0 harakat=0 pend/curr=0 (1.29s) | Whisper red=4 diac=1 score=85.0 (4.11s)
+      Whisper missing: بِسْمِ | act=None | conf=None
+      Whisper missing: ٱللَّهِ | act=None | conf=None
+      Whisper missing: ٱلرَّحْمَٰنِ | act=None | conf=None
+      Whisper missing: ٱلرَّحِيمِ | act=None | conf=None
+      Whisper diacritic_possible: يَوْمِ | act=يَوْمٍ | conf=0.9934
+      Whisper uncertain: ٱلدِّينِ | act=الم | conf=0.3163
+  [mid_ayah_pause   ] Mid-ayah 1.2 s pause: Al-Kawthar 108:1-3 (Husary)                        Golden wrong=0 harakat=0 pend/curr=0 (0.53s) | Whisper red=6 diac=0 score=50.0 (2.85s)
+      Whisper extra: None | act=أَعْطَى | conf=0.9834
+      Whisper substituted: أَعْطَيْنَٰكَ | act=وَلَطَّيْنَاكَ | conf=0.8089
+      Whisper substituted: ٱلْكَوْثَرَ | act=الْكَوْثَ | conf=0.9999
+      Whisper substituted: فَصَلِّ | act=رَفَصًا | conf=0.7892
+      Whisper extra: None | act=لِلِرَبِّ | conf=0.9345
+      Whisper substituted: لِرَبِّكَ | act=رَبِّكَ | conf=0.9939
+  [background_noise ] Background white noise 20 dB SNR: Al-Fatiha 1:1-7 (Husary)               Golden wrong=0 harakat=0 pend/curr=0 (1.31s) | Whisper red=0 diac=0 score=100.0 (6.23s)
+  [background_noise ] Background pink noise 15 dB SNR: An-Nas 114:1-6 (Alafasy)                Golden wrong=1 harakat=0 pend/curr=0 (1.22s) | Whisper red=1 diac=0 score=97.5 (7.53s)
+      Golden wrong(None): مِن <- ن
+      Whisper extra: None | act=وَالْمُؤْمِنِينَ | conf=0.8657
+  [background_noise ] Background white noise 10 dB SNR: Al-Ikhlas 112:1-4 (Alafasy)            Golden wrong=0 harakat=0 pend/curr=0 (0.57s) | Whisper red=0 diac=0 score=100.0 (2.34s)
+
+=== LIVE LATENCY ===
+  Golden: 100ms chunks compute mean=2.72ms p50=0.14ms p95=17.81ms max=38.12ms RTF=0.0276
+      ayah 1:1 speech=4.52s -> last mark -0.22s after speech end, done -0.22s (words=4, complete=True)
+      ayah 1:2 speech=4.84s -> last mark 0.56s after speech end, done 0.56s (words=4, complete=True)
+      ayah 1:3 speech=3.6s -> last mark 0.5s after speech end, done 0.5s (words=2, complete=True)
+      ayah 1:4 speech=3.86s -> last mark -0.86s after speech end, done -0.86s (words=3, complete=True)
+      ayah 1:5 speech=5.7s -> last mark 0.9s after speech end, done 0.9s (words=4, complete=True)
+      ayah 1:6 speech=4.39s -> last mark 0.71s after speech end, done 0.71s (words=3, complete=True)
+      ayah 1:7 speech=13.69s -> last mark 0.61s after speech end, done 0.61s (words=9, complete=True)
+      continuous 1:1-7: done=True words=29 last-mark=0.05s after speech end, flags=[]
+  Whisper live API chunks: {'min_ms': 934.4, 'mean_ms': 1264.2, 'max_ms': 1699.5, 'mean_audio_chunk_s': 6.02}
+
+=== CPU / RAM (subprocess /usr/bin/time -v, 12 passages) ===
+  Golden  peak_rss=92.0MB user_cpu=17.87s sys=0.13s load=0.015s run_total=16.531s
+  Whisper peak_rss=263.1MB user_cpu=398.67s sys=1.52s load=0.245s run_total=69.634s
+
+=== SOUND SUBSTITUTION PROBE (Al-Fatiha 1:7, single-letter swaps in hear()) ===
+  734/891 flagged (82.4%), 157 forgiven (17.6%)
+  forgiven near-twin examples: ['ص->س', 'ط->ت', 'ذ->ز', 'ذ->ظ', 'ت->ث', 'ت->ط', 'ت->ه', 'ه->ت', 'ه->ح', 'غ->خ', 'ض->د', 'ض->ظ']
+  most common forgiven pairs: ['ل->ع:3', 'ن->ء:3', 'ع->ء:3', 'ل->ر:2', 'ل->ض:2', 'ل->م:2', 'ل->و:2', 'ن->ي:2', 'ن->ع:2', 'ع->ل:2', 'ي->ل:2', 'ي->ه:2', 'ه->ت:2', 'ه->ح:2', 'م->ه:2']
+
+=== SIZE ===
+  APK dex_manifest_other     uncompressed=   4.39MB compressed=   2.96MB
+  APK libcxx_shared          uncompressed=  18.58MB compressed=  18.58MB
+  APK whisper_native_so      uncompressed=  25.49MB compressed=  25.49MB
+  APK other_web_assets       uncompressed=   0.70MB compressed=   0.27MB
+  APK whisper_model          uncompressed=  81.77MB compressed=  74.76MB
+  APK pyodide                uncompressed=  19.91MB compressed=  13.01MB
+  Golden model_tsm                      raw= 24.59MB zlib= 20.09MB
+  Golden word_spans_json                raw=  1.75MB zlib=  0.37MB
+  Golden tokens_txt                     raw=  0.00MB zlib=  0.00MB
+  Golden libtasmee_arm64_stripped_so    raw=  0.17MB zlib=  0.10MB
+
+Saved /home/mohamed/tasmee3-quran/tmp_eval/golden_head_to_head.json

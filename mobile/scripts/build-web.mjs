@@ -7,8 +7,9 @@
  *   - mobile/src/www             mobile-only CSS/JS shell
  *   - mobile/src/py              in-browser Python runtime/bootstrap
  *   - tasmee3 + python_vendor    FastAPI app packaged into app.zip
- *   - node_modules/pyodide       Pyodide 0.28.3 runtime + selected wheels
- *   - local GGML model           bundled under www/models for native plugin
+ *   - node_modules/pyodide       Pyodide 0.28.3 runtime + minimal required wheels
+ *   - Golden Quran model.tsm     unmodified CC BY-SA 4.0 weights + word_spans.json + tokens.txt
+ *   - Golden attribution files   NOTICE, MODEL_LICENSE.md, CC-BY-SA-4.0.txt, ATTRIBUTION.md
  *
  * Nothing in www/ is committed; it is generated reproducibly by this script.
  */
@@ -29,12 +30,13 @@ const pyodideSrc = path.join(mobileDir, "node_modules", "pyodide");
 const packageJson = JSON.parse(
   fs.readFileSync(path.join(mobileDir, "package.json"), "utf8")
 );
-const APP_VERSION = String(packageJson.version || "1.0.0");
+const APP_VERSION = String(packageJson.version || "1.1.0");
 
 const PYODIDE_VERSION = "0.28.3";
-const MODEL_FILENAME = "ggml-whisper-base-ar-quran-q8_0.bin";
-const MODEL_SIZE = 81768585;
-const MODEL_SHA256 = "72194195f7d280adebec57acf2c6e01e209484322ec1cec21c275a3c0b1e3d77";
+// Golden Quran Tasmee Engine v0.8.1 (commit 893b2f7b7064dda9589653cbb3ae188a8e8b6853)
+const MODEL_FILENAME = "model.tsm";
+const MODEL_SIZE = 24594952;
+const MODEL_SHA256 = "5ffe9f58cff84f2013611c6b760b67191c968f959b7104565f340abfe138994c";
 
 const PYODIDE_CORE_FILES = [
   // Served as .js (not .mjs): Capacitor's iOS asset handler has no MIME entry
@@ -46,8 +48,9 @@ const PYODIDE_CORE_FILES = [
   ["pyodide-lock.json", "pyodide-lock.json"],
 ];
 
-// Lock keys needed by the in-browser Python app. All are loaded explicitly so
-// the runtime never tries to reach a CDN on-device.
+// Minimal lock keys needed by the in-browser FastAPI + SQLite + Quran/Adhkar app.
+// Network/TLS wheels (ssl, libopenssl, httpx, httpcore, h11, certifi) are omitted
+// because /api/listen runs directly in JS and model.tsm is bundled offline.
 const PYODIDE_PACKAGES = [
   "sqlite3",
   "numpy",
@@ -57,12 +60,6 @@ const PYODIDE_PACKAGES = [
   "typing-extensions",
   "anyio",
   "sniffio",
-  "ssl",
-  "libopenssl",
-  "httpx",
-  "httpcore",
-  "h11",
-  "certifi",
   "idna",
 ];
 
@@ -122,7 +119,11 @@ function buildAppZip(wwwPyodideDir) {
     const parts = rel.split(path.sep);
     if (parts.includes("__pycache__")) return false;
     if (parts[0] === "static") return false;
-    if (source.endsWith(".pyc")) return false;
+    // Exclude native C sources & compiled desktop .so from Pyodide app.zip
+    if (parts[0] === "golden") return false;
+    // word_spans.json is bundled once under www/models/ for the native plugin
+    if (parts[0] === "data" && parts[1] === "word_spans.json") return false;
+    if (source.endsWith(".pyc") || source.endsWith(".so")) return false;
     return true;
   });
 
@@ -152,6 +153,14 @@ function findModelSource() {
   candidates.push(path.join(cacheBase, MODEL_FILENAME));
   candidates.push(path.join(repoRoot, "build", "models", MODEL_FILENAME));
   candidates.push(path.join(repoRoot, "mobile", ".cache", "models", MODEL_FILENAME));
+  candidates.push("/tmp/opencode/golden-tasmee/Sources/TasmeeEngine/Model/tasmee/model.tsm");
+  // Also check installed tasmee Python wheel in .venv
+  const venvSp = path.join(repoRoot, ".venv", "lib");
+  if (fs.existsSync(venvSp)) {
+    for (const pyDir of fs.readdirSync(venvSp)) {
+      candidates.push(path.join(venvSp, pyDir, "site-packages", "tasmee", "data", MODEL_FILENAME));
+    }
+  }
   for (const c of candidates) {
     if (fs.existsSync(c) && fs.statSync(c).size === MODEL_SIZE) return c;
   }
@@ -162,8 +171,7 @@ function rewriteIndexHtml() {
   const srcPath = path.join(repoRoot, "tasmee3", "static", "index.html");
   let html = fs.readFileSync(srcPath, "utf8");
 
-  const viewportRe =
-    /<meta\s+name="viewport"\s+content="[^"]*"\s*\/?>/;
+  const viewportRe = /<meta\s+name="viewport"\s+content="[^"]*"\s*\/?>/;
   if (!viewportRe.test(html)) fail("viewport meta not found in index.html");
   html = html.replace(
     viewportRe,
@@ -200,10 +208,9 @@ function rewriteIndexHtml() {
     </div>
   </div>
 `;
-  // Lock page scrolling while the full-screen boot overlay is mounted so no
-  // underlying scrollbar can appear at the screen edge during startup.
   html = html.replace(/<html([^>]*)>/i, (m, attrs) => {
-    if (/\bclass=/.test(attrs)) return `<html${attrs.replace(/class=(["'])(.*?)\1/, (cm, q, val) => `class=${q}${val} m-booting${q}`)}>`;
+    if (/\bclass=/.test(attrs))
+      return `<html${attrs.replace(/class=(["'])(.*?)\1/, (cm, q, val) => `class=${q}${val} m-booting${q}`)}>`;
     return `<html${attrs} class="m-booting">`;
   });
 
@@ -237,6 +244,7 @@ async function main() {
   fs.rmSync(wwwDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(wwwDir, "pyodide"), { recursive: true });
   fs.mkdirSync(path.join(wwwDir, "models"), { recursive: true });
+  fs.mkdirSync(path.join(wwwDir, "licenses"), { recursive: true });
   fs.mkdirSync(path.join(wwwDir, "static", "mobile"), { recursive: true });
 
   log("copying static SPA assets");
@@ -274,12 +282,12 @@ async function main() {
   log("packaging Python app into pyodide/app.zip");
   buildAppZip(path.join(wwwDir, "pyodide"));
 
-  log("bundling GGML model");
+  log("bundling unmodified Golden Quran model.tsm + word_spans.json + tokens.txt");
   const modelSource = findModelSource();
   if (!modelSource) {
     fail(
-      `Model ${MODEL_FILENAME} not found. Start the desktop app once to download it, ` +
-      `or set TASMEE3_MODEL_SOURCE=/path/to/${MODEL_FILENAME}.`
+      `Model ${MODEL_FILENAME} not found. Run \`python -m tasmee3 --download-model\`, ` +
+        `or set TASMEE3_MODEL_SOURCE=/path/to/${MODEL_FILENAME}.`
     );
   }
   const modelHash = await sha256File(modelSource);
@@ -288,9 +296,37 @@ async function main() {
   }
   fs.copyFileSync(modelSource, path.join(wwwDir, "models", MODEL_FILENAME));
 
+  const spansSrc = path.join(repoRoot, "tasmee3", "data", "word_spans.json");
+  const tokensSrc = path.join(repoRoot, "tasmee3", "data", "tokens.txt");
+  if (!fs.existsSync(spansSrc)) fail(`Missing ${spansSrc}`);
+  if (!fs.existsSync(tokensSrc)) fail(`Missing ${tokensSrc}`);
+  fs.copyFileSync(spansSrc, path.join(wwwDir, "models", "word_spans.json"));
+  fs.copyFileSync(tokensSrc, path.join(wwwDir, "models", "tokens.txt"));
+
+  log("bundling Golden Quran CC BY-SA 4.0 attribution & licence files");
+  const licensesSrc = path.join(repoRoot, "tasmee3", "data", "licenses");
+  for (const fname of [
+    "TasmeeEngine-NOTICE.txt",
+    "TasmeeEngine-MODEL_LICENSE.md",
+    "CC-BY-SA-4.0.txt",
+  ]) {
+    const src = path.join(licensesSrc, fname);
+    if (!fs.existsSync(src)) fail(`Missing required attribution file: ${src}`);
+    fs.copyFileSync(src, path.join(wwwDir, "licenses", fname));
+  }
+  fs.copyFileSync(
+    path.join(repoRoot, "tasmee3", "data", "ATTRIBUTION.md"),
+    path.join(wwwDir, "licenses", "ATTRIBUTION.md")
+  );
+  fs.writeFileSync(
+    path.join(wwwDir, "models", "model.tsm.sha256"),
+    `${MODEL_SHA256}  model.tsm\n`,
+    "utf8"
+  );
+
   const total = execFileSync("du", ["-sh", wwwDir], { encoding: "utf8" }).split(/\s+/)[0];
   log(`done — www/ is ${total}`);
-  log("next: npx cap sync (or npm run sync)");
+  log("next: npx cap sync android (or npm run sync:android)");
 }
 
 main().catch((err) => {

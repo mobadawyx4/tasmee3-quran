@@ -216,7 +216,8 @@ def test_adhkar_local_reminder_settings_and_ui_guarantees(tmp_path: Path):
     assert 'data-theme="light"' in html
     assert 'id="view-adhkar"' in html
     assert 'id="home-wird-card"' in html
-    assert 'id="setting-adhkar-reminders"' in html
+    assert 'id="setting-adhkar-morning-reminder"' in html
+    assert 'id="setting-adhkar-evening-reminder"' in html
     assert "أذكار الصباح" in html
 
     js_source = (PACKAGE_DIR / "static" / "app.js").read_text(encoding="utf-8")
