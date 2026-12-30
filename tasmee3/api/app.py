@@ -56,6 +56,9 @@ class CachedStaticFiles(StaticFiles):
 
 class SettingsPatch(BaseModel):
     mode: Optional[str] = None
+    alert_sensitivity: Optional[str] = None
+    mic_gain: Optional[float] = None
+    mic_calibrated: Optional[bool] = None
     confidence_threshold: Optional[float] = None
     hide_text_default: Optional[bool] = None
     save_recordings: Optional[bool] = None
@@ -72,6 +75,22 @@ class SettingsPatch(BaseModel):
     quran_reminder_time: Optional[str] = None
     quran_followup_enabled: Optional[bool] = None
     quran_followup_delay_hours: Optional[int] = None
+
+
+class FalseAlarmReportIn(BaseModel):
+    surah: int = Field(..., ge=1, le=114)
+    ayah: int = Field(..., ge=1)
+    expected_word: str
+    heard_phonemes: str = ""
+    strictness_mode: str = "normal"
+    alert_sensitivity: str = "calm"
+    confidence: Optional[float] = None
+
+
+class MicCalibrationIn(BaseModel):
+    rms_db: float = Field(..., ge=-90.0, le=0.0)
+    noise_floor_db: float = Field(-60.0, ge=-90.0, le=0.0)
+    peak_db: float = Field(-6.0, ge=-90.0, le=0.0)
 
 
 class AdhkarProgressPatch(BaseModel):
@@ -1274,5 +1293,56 @@ def create_app(
         if not target.exists():
             raise HTTPException(status_code=404, detail="الملف غير موجود.")
         return PlainTextResponse(target.read_text(encoding="utf-8"))
+
+    @app.post("/api/false-alarms")
+    def create_false_alarm_report(body: FalseAlarmReportIn):
+        """Save a local-only false-alarm report ('دي مش غلطة'). No audio leaves device."""
+        report = storage.add_false_alarm_report(
+            surah=body.surah,
+            ayah=body.ayah,
+            expected_word=body.expected_word,
+            heard_phonemes=body.heard_phonemes,
+            strictness_mode=body.strictness_mode,
+            alert_sensitivity=body.alert_sensitivity,
+            confidence=body.confidence,
+        )
+        return report
+
+    @app.get("/api/false-alarms")
+    def list_false_alarm_reports(limit: int = 200):
+        """Return local false-alarm reports for one-tap export/share."""
+        return {"reports": storage.list_false_alarm_reports(limit=limit)}
+
+    @app.post("/api/calibrate-mic")
+    def calibrate_mic(body: MicCalibrationIn):
+        """Compute per-device gain normalization and Arabic mic-level guidance."""
+        target_rms_db = -20.0
+        gain_db = max(-6.0, min(14.0, target_rms_db - body.rms_db))
+        gain = round(float(10.0 ** (gain_db / 20.0)), 3)
+        gain = max(0.5, min(4.0, gain))
+        snr_db = round(body.rms_db - body.noise_floor_db, 1)
+
+        if body.rms_db < -38.0:
+            status = "too_quiet"
+            guidance_ar = "الصوت منخفض جداً — قرّب الميكروفون أو ارفع صوتك قليلاً. تم رفع كسب الميكروفون تلقائياً."
+        elif snr_db < 10.0 or body.noise_floor_db > -35.0:
+            status = "noisy"
+            guidance_ar = "يوجد ضوضاء محيطة مرتفعة — حاول التسميع في مكان أهدأ لتقليل الأخطاء الوهمية."
+        elif body.peak_db > -1.0:
+            status = "too_loud"
+            guidance_ar = "الصوت مرتفع جداً وقد يحدث تشويش — أبعد الميكروفون قليلاً. تم خفض الكسب تلقائياً."
+        else:
+            status = "good"
+            guidance_ar = "مستوى الميكروفون ممتاز ومناسب للتسميع الدقيق."
+
+        storage.update_settings({"mic_gain": gain, "mic_calibrated": True})
+        return {
+            "status": status,
+            "mic_gain": gain,
+            "rms_db": round(body.rms_db, 1),
+            "noise_floor_db": round(body.noise_floor_db, 1),
+            "snr_db": snr_db,
+            "guidance_ar": guidance_ar,
+        }
 
     return app

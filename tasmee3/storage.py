@@ -19,6 +19,9 @@ ALLOWED_QURAN_KHATMAH_DAYS = (30, 60, 90)
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "mode": "normal",  # "light" | "normal" | "strict"
+    "alert_sensitivity": "calm",  # "calm" | "normal" | "strict"
+    "mic_gain": 1.0,  # Per-device calibrated gain multiplier (0.25 - 6.0)
+    "mic_calibrated": False,
     "confidence_threshold": DEFAULT_UNCERTAIN_THRESHOLD,
     "hide_text_default": True,
     "save_recordings": False,
@@ -59,6 +62,21 @@ class LocalStorage:
                 CREATE TABLE IF NOT EXISTS settings (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS false_alarm_reports (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    surah INTEGER NOT NULL,
+                    ayah INTEGER NOT NULL,
+                    expected_word TEXT NOT NULL,
+                    heard_phonemes TEXT NOT NULL,
+                    strictness_mode TEXT NOT NULL,
+                    alert_sensitivity TEXT NOT NULL,
+                    confidence REAL
                 )
                 """
             )
@@ -175,6 +193,21 @@ class LocalStorage:
             if mode not in ("light", "normal", "strict"):
                 raise ValueError("mode must be 'light', 'normal', or 'strict'.")
             cleaned["mode"] = mode
+        if "alert_sensitivity" in updates:
+            sens = str(updates["alert_sensitivity"]).strip().lower()
+            if sens not in ("calm", "normal", "strict"):
+                raise ValueError("alert_sensitivity must be 'calm', 'normal', or 'strict'.")
+            cleaned["alert_sensitivity"] = sens
+        if "mic_gain" in updates:
+            try:
+                mg = float(updates["mic_gain"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("mic_gain must be a number.") from exc
+            if not (0.25 <= mg <= 6.0):
+                raise ValueError("mic_gain must be between 0.25 and 6.0.")
+            cleaned["mic_gain"] = round(mg, 3)
+        if "mic_calibrated" in updates:
+            cleaned["mic_calibrated"] = bool(updates["mic_calibrated"])
         if "confidence_threshold" in updates:
             th = float(updates["confidence_threshold"])
             if not (0.1 <= th <= 0.95):
@@ -1084,3 +1117,66 @@ class LocalStorage:
                 "khatmah_days": int(settings.get("quran_khatmah_days", 30)),
             },
         }
+
+    # ------------------------------------------------------------------
+    # Local False-Alarm Reports ("دي مش غلطة / This is not a mistake")
+    # ------------------------------------------------------------------
+
+    def add_false_alarm_report(
+        self,
+        *,
+        surah: int,
+        ayah: int,
+        expected_word: str,
+        heard_phonemes: str = "",
+        strictness_mode: str = "normal",
+        alert_sensitivity: str = "calm",
+        confidence: Optional[float] = None,
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO false_alarm_reports
+                    (created_at, surah, ayah, expected_word, heard_phonemes,
+                     strictness_mode, alert_sensitivity, confidence)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    now,
+                    int(surah),
+                    int(ayah),
+                    str(expected_word or "").strip(),
+                    str(heard_phonemes or "").strip(),
+                    str(strictness_mode or "normal"),
+                    str(alert_sensitivity or "calm"),
+                    float(confidence) if confidence is not None else None,
+                ),
+            )
+            conn.commit()
+            row_id = int(cur.lastrowid)
+        return {
+            "id": row_id,
+            "created_at": now,
+            "surah": int(surah),
+            "ayah": int(ayah),
+            "expected_word": str(expected_word or "").strip(),
+            "heard_phonemes": str(heard_phonemes or "").strip(),
+            "strictness_mode": str(strictness_mode or "normal"),
+            "alert_sensitivity": str(alert_sensitivity or "calm"),
+            "confidence": float(confidence) if confidence is not None else None,
+        }
+
+    def list_false_alarm_reports(self, limit: int = 200) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, created_at, surah, ayah, expected_word, heard_phonemes,
+                       strictness_mode, alert_sensitivity, confidence
+                FROM false_alarm_reports
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (max(1, min(int(limit), 1000)),),
+            ).fetchall()
+        return [dict(r) for r in rows]

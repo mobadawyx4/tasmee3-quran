@@ -968,6 +968,28 @@
           <p id="adhkar-notif-status" class="setting-note hidden"></p>
         </div>
 
+        <div class="setting-block setting-block-sensitivity">
+          <div class="setting-block-head">
+            <span class="home-card-eyebrow eyebrow-gold">حساسية التنبيه ومعايرة الميكروفون</span>
+            <p class="setting-note">عند الشك يظهر تنبيه كهرماني بلا صوت بدلاً من الخطأ الأحمر — اختر الحساسية المناسبة لصوتك.</p>
+          </div>
+          <div class="setting-row setting-row-plain">
+            <div class="setting-copy">
+              <label for="setting-alert-sensitivity" class="setting-title">حساسية التنبيه</label>
+            </div>
+            <select id="setting-alert-sensitivity">
+              <option value="calm" selected>هادئة (موصى بها — أقل أخطاء وهمية)</option>
+              <option value="normal">عادية</option>
+              <option value="strict">صارمة</option>
+            </select>
+          </div>
+          <div class="reminder-actions-row">
+            <button id="btn-calibrate-mic" class="btn btn-ghost btn-sm" type="button">معايرة الميكروفون (١٠ ثوانٍ — الفاتحة)</button>
+            <button id="btn-export-false-alarms" class="btn btn-ghost btn-sm" type="button">تصدير تقارير «دي مش غلطة»</button>
+          </div>
+          <p id="mic-calibration-status" class="setting-note hidden"></p>
+        </div>
+
         <div class="setting-block setting-block-licenses">
           <div class="setting-block-head">
             <span class="home-card-eyebrow eyebrow-gold">المصادر والتراخيص</span>

@@ -17,6 +17,11 @@ from tasmee3.engine.normalize import (
     tokenize_reference_ayat,
     words_match,
 )
+from tasmee3.engine.variants import (
+    DEFAULT_SENSITIVITY,
+    get_sensitivity_config,
+    is_accepted_variant,
+)
 from tasmee3.quran_text import Ayah
 
 ISTIADHA_WORDS = ("أعوذ", "بالله", "من", "الشيطان", "الرجيم")
@@ -193,6 +198,7 @@ def compare_recitation(
     transcribed_text: Optional[str] = None,
     mode: str = "normal",
     confidence_threshold: float = DEFAULT_UNCERTAIN_THRESHOLD,
+    alert_sensitivity: str = DEFAULT_SENSITIVITY,
     start_word_offset: int = 0,
 ) -> ComparisonReport:
     """Compare expected Tanzil ayat against blind ASR output (or plain text for testing).
@@ -416,7 +422,45 @@ def compare_recitation(
                 )
 
         elif op.op == "substitute":
-            if low_conf:
+            is_ayah_end = bool(
+                op.expected_indices
+                and (
+                    op.expected_indices[-1] == len(ref_words) - 1
+                    or ref_words[op.expected_indices[-1]].ayah != ref_words[op.expected_indices[-1] + 1].ayah
+                )
+            )
+            is_basmala = (surah_ref == 1 and ayah_ref == 1)
+            if is_accepted_variant(
+                exp_str,
+                act_str,
+                is_ayah_end=is_ayah_end,
+                is_basmala=is_basmala,
+            ):
+                counts["correct"] += 1
+                word_diffs.append(
+                    WordDiff(
+                        status="correct",
+                        layer1_status="correct",
+                        color="green",
+                        expected=exp_str,
+                        actual=act_str,
+                        surah=surah_ref,
+                        ayah=ayah_ref,
+                        confidence=word_conf,
+                        low_confidence=False,
+                        diacritic_diffs=(),
+                        note_ar="صحيح",
+                        word_index_in_ayah=w_in_ayah,
+                    )
+                )
+                continue
+
+            sens_cfg = get_sensitivity_config(alert_sensitivity)
+            calm_amber = (
+                word_conf is not None
+                and word_conf < sens_cfg["red_min_confidence"]
+            )
+            if low_conf or calm_amber:
                 counts["uncertain"] += 1
                 uncertain_mismatch_count += 1
                 word_diffs.append(

@@ -40,6 +40,9 @@
     isChecking: false,
     settings: {
       mode: "normal",
+      alert_sensitivity: "calm",
+      mic_gain: 1.0,
+      mic_calibrated: false,
       confidence_threshold: 0.55,
       hide_text_default: true,
       save_recordings: false,
@@ -363,6 +366,10 @@
     settingQuranReminderTime: $("setting-quran-reminder-time"),
     settingQuranFollowupDelay: $("setting-quran-followup-delay"),
     quranNotifStatus: $("quran-notif-status"),
+    settingAlertSensitivity: $("setting-alert-sensitivity"),
+    btnCalibrateMic: $("btn-calibrate-mic"),
+    btnExportFalseAlarms: $("btn-export-false-alarms"),
+    micCalibrationStatus: $("mic-calibration-status"),
     btnSaveSettings: $("btn-save-settings"),
     settingsSavedMsg: $("settings-saved-msg"),
   };
@@ -1915,6 +1922,11 @@
       extraInfo += ` — ${w.note_ar}`;
     }
 
+    const isFlagged = w.status && w.status !== "correct" && w.status !== "hinted";
+    const notMistakeBtnHtml = isFlagged
+      ? `<button type="button" class="btn btn-ghost btn-sm btn-not-mistake">دي مش غلطة</button>`
+      : "";
+
     containerEl.innerHTML = `
       <div class="word-detail-top">
         <div>
@@ -1923,6 +1935,7 @@
           • المسموع: <span class="quran-inline">${escapeHtml(w.actual || "—")}</span>${escapeHtml(extraInfo)}
         </div>
         <div>
+          ${notMistakeBtnHtml}
           <button type="button" class="btn btn-ghost btn-sm btn-play-word-ayah">استمع للآية ${toArabicDigits(ayahNum)}</button>
           <button type="button" class="icon-btn-xs btn-close-word-detail" aria-label="إغلاق">✕</button>
         </div>
@@ -1936,8 +1949,42 @@
 
     const playBtn = containerEl.querySelector(".btn-play-word-ayah");
     const closeBtn = containerEl.querySelector(".btn-close-word-detail");
+    const notMistakeBtn = containerEl.querySelector(".btn-not-mistake");
     const statusEl = containerEl.querySelector(".word-audio-status");
     const audioEl = containerEl.querySelector(".word-audio-el");
+
+    if (notMistakeBtn) {
+      notMistakeBtn.addEventListener("click", async () => {
+        const prevStatus = w.status;
+        w.status = "correct";
+        w.color = "green";
+        w.note_ar = "تم تأكيدها كصحيحة";
+        if (state.lastReport && state.lastReport.counts) {
+          const c = state.lastReport.counts;
+          if (c[prevStatus] > 0) c[prevStatus] -= 1;
+          c.correct = (c.correct || 0) + 1;
+          const total = Math.max(1, (state.lastReport.word_diffs || []).filter((x) => x.expected).length);
+          state.lastReport.score = Math.min(100, Math.round((c.correct / total) * 100));
+          renderReport(state.lastReport);
+        }
+        containerEl.classList.add("hidden");
+        try {
+          await fetch("/api/false-alarms", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              surah: surahNum,
+              ayah: ayahNum,
+              expected_word: w.expected || "",
+              heard_phonemes: w.actual || "",
+              strictness_mode: state.settings.mode || "normal",
+              alert_sensitivity: state.settings.alert_sensitivity || "calm",
+              confidence: w.confidence != null ? Number(w.confidence) : null,
+            }),
+          });
+        } catch (_) {}
+      });
+    }
 
     playBtn.addEventListener("click", () => loadInlineAyahAudio(surahNum, ayahNum, audioEl, statusEl, true));
     closeBtn.addEventListener("click", () => {
@@ -2048,6 +2095,7 @@
     els.settingQuranReminderTime.value = s.quran_reminder_time || "18:00";
     const fDelay = s.quran_followup_enabled === false ? 0 : (s.quran_followup_delay_hours ?? 3);
     if (els.settingQuranFollowupDelay) els.settingQuranFollowupDelay.value = String(fDelay);
+    if (els.settingAlertSensitivity) els.settingAlertSensitivity.value = s.alert_sensitivity || "calm";
     syncAdhkarReminderInputs();
     syncQuranSettingsInputs();
     syncQuranReminderInputs();
@@ -2239,6 +2287,113 @@
     playLiveAlertSound(true);
   });
 
+  if (els.btnCalibrateMic) {
+    els.btnCalibrateMic.addEventListener("click", async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (els.micCalibrationStatus) {
+          els.micCalibrationStatus.textContent = "الميكروفون غير متاح في هذا المتصفح.";
+          els.micCalibrationStatus.classList.remove("hidden");
+        }
+        return;
+      }
+      els.btnCalibrateMic.disabled = true;
+      if (els.micCalibrationStatus) {
+        els.micCalibrationStatus.textContent = "اقرأ أول سورة الفاتحة بصوتك المعتاد لمدة ١٠ ثوانٍ...";
+        els.micCalibrationStatus.classList.remove("hidden");
+      }
+      let stream = null;
+      let ctx = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 2048;
+        src.connect(analyser);
+        const buf = new Float32Array(analyser.fftSize);
+        const rmsSamples = [];
+        let maxPeak = 0.0001;
+        const startTs = Date.now();
+        await new Promise((resolve) => {
+          const timer = setInterval(() => {
+            analyser.getFloatTimeDomainData(buf);
+            let sumSq = 0;
+            for (let i = 0; i < buf.length; i++) {
+              const v = Math.abs(buf[i]);
+              sumSq += buf[i] * buf[i];
+              if (v > maxPeak) maxPeak = v;
+            }
+            const rms = Math.sqrt(sumSq / buf.length);
+            rmsSamples.push(rms);
+            const elapsed = Math.floor((Date.now() - startTs) / 1000);
+            if (els.micCalibrationStatus) {
+              els.micCalibrationStatus.textContent = `جارٍ المعايرة (${toArabicDigits(Math.min(10, elapsed))} / ١٠ ثوانٍ) — اقرأ الفاتحة...`;
+            }
+            if (Date.now() - startTs >= 10000) {
+              clearInterval(timer);
+              resolve();
+            }
+          }, 150);
+        });
+        rmsSamples.sort((a, b) => a - b);
+        const noiseRms = Math.max(1e-5, rmsSamples[Math.floor(rmsSamples.length * 0.15)] || 1e-4);
+        const speechRms = Math.max(1e-5, rmsSamples[Math.floor(rmsSamples.length * 0.8)] || 1e-3);
+        const rmsDb = Math.max(-90, Math.min(0, 20 * Math.log10(speechRms)));
+        const noiseDb = Math.max(-90, Math.min(0, 20 * Math.log10(noiseRms)));
+        const peakDb = Math.max(-90, Math.min(0, 20 * Math.log10(maxPeak)));
+        const res = await fetch("/api/calibrate-mic", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rms_db: rmsDb, noise_floor_db: noiseDb, peak_db: peakDb }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          state.settings.mic_gain = data.mic_gain;
+          state.settings.mic_calibrated = true;
+          if (els.micCalibrationStatus) {
+            els.micCalibrationStatus.textContent = `${data.guidance_ar} (الكسب: ${data.mic_gain}x)`;
+          }
+        }
+      } catch (_) {
+        if (els.micCalibrationStatus) {
+          els.micCalibrationStatus.textContent = "تعذّر الوصول إلى الميكروفون للمعايرة.";
+        }
+      } finally {
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        if (ctx) ctx.close().catch(() => {});
+        els.btnCalibrateMic.disabled = false;
+      }
+    });
+  }
+
+  if (els.btnExportFalseAlarms) {
+    els.btnExportFalseAlarms.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/false-alarms");
+        if (!res.ok) return;
+        const data = await res.json();
+        const text = JSON.stringify(data, null, 2);
+        const blob = new Blob([text], { type: "application/json" });
+        const file = new File([blob], "tasmee3-false-alarms.json", { type: "application/json" });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: "تقارير سمّع — دي مش غلطة", files: [file] });
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "tasmee3-false-alarms.json";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        if (els.micCalibrationStatus) {
+          const n = (data.reports || []).length;
+          els.micCalibrationStatus.textContent = `تم تصدير ${toArabicDigits(n)} تقريراً محلياً (بدون أي صوت).`;
+          els.micCalibrationStatus.classList.remove("hidden");
+        }
+      } catch (_) {}
+    });
+  }
+
   els.btnSaveSettings.addEventListener("click", async () => {
     const morningOn = Boolean(els.settingAdhkarMorningReminder.checked);
     const eveningOn = Boolean(els.settingAdhkarEveningReminder.checked);
@@ -2251,6 +2406,7 @@
     }
     const payload = {
       mode: getModeRadio(),
+      alert_sensitivity: els.settingAlertSensitivity ? els.settingAlertSensitivity.value : "calm",
       confidence_threshold: parseFloat(els.settingThreshold.value),
       hide_text_default: els.settingHideText.checked,
       save_recordings: els.settingSaveAudio.checked,
