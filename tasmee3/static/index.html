@@ -593,23 +593,39 @@
         </div>
         <div class="quran-topbar-center">
           <h2 id="quran-topbar-title" class="quran-topbar-surah">سورة الفاتحة</h2>
-          <div class="quran-topbar-meta">
+          <div class="quran-topbar-meta sr-only">
             <span id="quran-page-indicator" class="quran-page-indicator">صفحة ١ من ٦٠٤</span>
             <span class="quran-meta-dot" aria-hidden="true">•</span>
             <span id="quran-juz-label" class="quran-juz-label">الجزء ١</span>
           </div>
         </div>
         <div class="quran-topbar-side quran-topbar-tools">
-          <button id="btn-quran-jump-open" class="quran-jump-btn" type="button" aria-label="الانتقال في المصحف" aria-haspopup="dialog" aria-controls="quran-jump-sheet">
-            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="17" cy="16" r="3"/><path d="m21 20-1.8-1.8"/></svg>
-            <span>الانتقال</span>
+          <button id="btn-quran-bookmark" class="icon-btn quran-topbar-btn" type="button" aria-label="حفظ موضع القراءة" title="حفظ موضع القراءة">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
           </button>
-          <button id="btn-quran-settings" class="icon-btn quran-topbar-btn" type="button" aria-label="إعدادات الورد القرآني" title="إعدادات الورد القرآني">
-            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
-          </button>
-          <button class="icon-btn quran-topbar-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر" title="تبديل المظهر">
-            <span class="theme-icon-slot" aria-hidden="true"></span>
-          </button>
+          <div class="quran-menu-wrap">
+            <button id="btn-quran-menu" class="icon-btn quran-topbar-btn" type="button" aria-label="القائمة" title="القائمة" aria-expanded="false" aria-controls="quran-menu-popover">
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+            <div id="quran-menu-popover" class="quran-menu-popover hidden" role="menu">
+              <button id="btn-quran-jump-open" class="quran-menu-item" type="button" role="menuitem" aria-haspopup="dialog" aria-controls="quran-jump-sheet">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+                <span>الانتقال في المصحف</span>
+              </button>
+              <button id="btn-quran-menu-wird" class="quran-menu-item" type="button" role="menuitem">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                <span>ملخص الورد والختمة</span>
+              </button>
+              <button class="quran-menu-item btn-theme-toggle" type="button" role="menuitem">
+                <span class="theme-icon-slot" aria-hidden="true"></span>
+                <span>تبديل المظهر</span>
+              </button>
+              <button id="btn-quran-settings" class="quran-menu-item" type="button" role="menuitem">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+                <span>إعدادات الورد</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -622,8 +638,21 @@
             <span class="quran-edge-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></span>
           </button>
           <div id="quran-page-sheet" class="quran-page-sheet">
+            <span class="mushaf-corner mushaf-corner-tr" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M27 1H7C3.7 1 1 3.7 1 7V27" stroke="currentColor" stroke-width="1.3"/><path d="M24 4H9C6.2 4 4 6.2 4 9V24" stroke="currentColor" stroke-width="0.9" opacity="0.65"/><circle cx="7.5" cy="7.5" r="1.8" fill="currentColor" opacity="0.75"/></svg></span>
+            <span class="mushaf-corner mushaf-corner-tl" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M1 1H21C24.3 1 27 3.7 27 7V27" stroke="currentColor" stroke-width="1.3"/><path d="M4 4H19C21.8 4 24 6.2 24 9V24" stroke="currentColor" stroke-width="0.9" opacity="0.65"/><circle cx="20.5" cy="7.5" r="1.8" fill="currentColor" opacity="0.75"/></svg></span>
+            <span class="mushaf-corner mushaf-corner-br" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M27 27H7C3.7 27 1 24.3 1 21V1" stroke="currentColor" stroke-width="1.3"/><path d="M24 24H9C6.2 24 4 21.8 4 19V4" stroke="currentColor" stroke-width="0.9" opacity="0.65"/><circle cx="7.5" cy="20.5" r="1.8" fill="currentColor" opacity="0.75"/></svg></span>
+            <span class="mushaf-corner mushaf-corner-bl" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M1 27H21C24.3 27 27 24.3 27 21V1" stroke="currentColor" stroke-width="1.3"/><path d="M4 24H19C21.8 24 24 21.8 24 19V4" stroke="currentColor" stroke-width="0.9" opacity="0.65"/><circle cx="20.5" cy="20.5" r="1.8" fill="currentColor" opacity="0.75"/></svg></span>
+
             <div id="quran-page-surahs" class="quran-page-surahs"></div>
-            <p class="quran-page-hint">اضغط على أي آية لحفظ موضع التوقف بدقة في الصفحة والآية.</p>
+
+            <div class="quran-page-footer">
+              <div class="quran-page-cartouche" aria-label="رقم الصفحة">
+                <span class="cartouche-wing" aria-hidden="true"></span>
+                <span id="quran-page-cartouche-num" class="cartouche-num">١</span>
+                <span class="cartouche-wing" aria-hidden="true"></span>
+              </div>
+              <p class="quran-page-hint">اضغط على أي آية لحفظ موضع التوقف والاستماع للتلاوة.</p>
+            </div>
           </div>
           <button id="btn-quran-next" class="quran-edge-zone quran-edge-next" type="button" aria-label="الصفحة التالية" title="الصفحة التالية (←)">
             <span class="quran-edge-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg></span>
@@ -644,6 +673,29 @@
           <button id="btn-quran-mark-read" class="btn btn-primary quran-mark-btn" type="button">علّم الصفحة كمقروءة</button>
         </div>
       </section>
+
+      <nav class="quran-bottom-nav" aria-label="التنقل السفلي">
+        <button id="btn-qnav-home" class="quran-nav-item" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+          <span>الرئيسية</span>
+        </button>
+        <button id="btn-qnav-mushaf" class="quran-nav-item is-active" type="button" aria-current="page">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2H9a3 3 0 0 1 3 3v17a2.5 2.5 0 0 0-2.5-2.5H4.5A2.5 2.5 0 0 1 2 17z"/><path d="M22 4.5A2.5 2.5 0 0 0 19.5 2H15a3 3 0 0 0-3 3v17a2.5 2.5 0 0 1 2.5-2.5h5A2.5 2.5 0 0 0 22 17z"/></svg>
+          <span>المصحف</span>
+        </button>
+        <button id="btn-qnav-search" class="quran-nav-item" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+          <span>بحث</span>
+        </button>
+        <button id="btn-qnav-saved" class="quran-nav-item" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span>المحفوظة</span>
+        </button>
+        <button id="btn-qnav-settings" class="quran-nav-item" type="button">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          <span>الإعدادات</span>
+        </button>
+      </nav>
     </main>
 
     <div id="quran-jump-sheet" class="quran-sheet-backdrop hidden">
@@ -1027,18 +1079,23 @@
   </section>
 
   <div id="sheikh-player-bar" class="sheikh-player-bar hidden" role="region" aria-label="مشغل التلاوة">
-    <div class="sheikh-player-info">
-      <div class="sheikh-player-title-row">
-        <strong id="sheikh-player-title">الاستماع للشيخ</strong>
-        <button id="btn-sheikh-reciter-picker" class="sheikh-reciter-trigger" type="button" aria-haspopup="dialog" aria-controls="reciter-picker-sheet">
-          <span id="sheikh-reciter-label">مشاري راشد العفاسي</span>
-          <span aria-hidden="true">▾</span>
-        </button>
+    <div class="sheikh-player-main">
+      <button id="btn-sheikh-play-pause" class="sheikh-play-btn" type="button" aria-label="تشغيل أو إيقاف مؤقت">⏸</button>
+      <div id="sheikh-waveform" class="sheikh-waveform" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
       </div>
-      <span id="sheikh-player-status" class="sheikh-player-sub"></span>
+      <div class="sheikh-player-info">
+        <div class="sheikh-player-title-row">
+          <strong id="sheikh-player-title">الاستماع للشيخ</strong>
+          <button id="btn-sheikh-reciter-picker" class="sheikh-reciter-trigger" type="button" aria-haspopup="dialog" aria-controls="reciter-picker-sheet">
+            <span id="sheikh-reciter-label">مشاري راشد العفاسي</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+        </div>
+        <span id="sheikh-player-status" class="sheikh-player-sub"></span>
+      </div>
     </div>
     <div class="sheikh-player-controls">
-      <button id="btn-sheikh-play-pause" class="btn btn-ghost btn-sm" type="button" aria-label="تشغيل أو إيقاف مؤقت">⏸</button>
       <button id="btn-sheikh-continuous" class="btn btn-ghost btn-sm" type="button" title="تشغيل متواصل">متواصل</button>
       <select id="sheikh-repeat-select" class="sheikh-select" aria-label="تكرار الآية">
         <option value="1">×١</option>

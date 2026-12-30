@@ -57,3 +57,42 @@ def test_reciters_catalog_has_all_verified_sheikhs():
     for required in ("alafasy", "husary", "minshawy", "abdulbasit", "ghamdi", "shuraim", "muaiqly", "juhani"):
         assert required in ids
         assert required in RECITERS
+
+
+def test_mushaf_redesign_markup_and_styles():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "tasmee3" / "static" / "index.html").read_text(encoding="utf-8")
+    css = (root / "tasmee3" / "static" / "styles.css").read_text(encoding="utf-8")
+    js = (root / "tasmee3" / "static" / "app.js").read_text(encoding="utf-8")
+
+    for token in (
+        'id="btn-quran-bookmark"',
+        'id="btn-quran-menu"',
+        'class="mushaf-corner mushaf-corner-tr"',
+        'id="quran-page-cartouche-num"',
+        'id="sheikh-waveform"',
+        'class="quran-bottom-nav"',
+        "الرئيسية",
+        "المصحف",
+        "بحث",
+        "المحفوظة",
+        "الإعدادات",
+    ):
+        assert token in html, f"Missing {token} in index.html"
+
+    for token in (
+        ".mushaf-corner",
+        ".quran-page-cartouche",
+        ".quran-bismillah-divider",
+        ".quran-bottom-nav",
+        ".sheikh-waveform",
+    ):
+        assert token in css, f"Missing {token} in styles.css"
+
+    for token in (
+        "quran-page-cartouche-num",
+        "quran-bismillah-divider",
+        "btn-qnav-home",
+        "sheikh-waveform",
+    ):
+        assert token in js, f"Missing {token} in app.js"
