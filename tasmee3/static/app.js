@@ -4254,7 +4254,14 @@
 
     const controlsVisible = view.classList.contains("is-controls-visible");
     const landscapeShort = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+    const isDesktop = window.innerWidth >= 900 && window.innerHeight >= 560;
     const preferred = Math.min(3.2, Math.max(1.45, Number(state.quranFontSize) || 1.65));
+    const maxRem = isDesktop
+      ? Math.max(preferred, Math.min(3.1, Math.max(2.4, host.clientHeight / 260)))
+      : preferred;
+    const baseLineHeight = isDesktop
+      ? Number(Math.min(2.18, Math.max(1.94, 1.9 + (host.clientHeight - 560) / 1400)).toFixed(2))
+      : 1.9;
     const minRem = 0.44;
     const apply = (rem) => host.style.setProperty("--quran-font-size", `${rem}rem`);
     const resetOverflow = () => {
@@ -4269,22 +4276,22 @@
     const search = (min, lineHeight) => {
       resetOverflow();
       host.style.setProperty("--quran-fit-line-height", String(lineHeight));
-      apply(preferred);
-      if (fits()) return { fits: true, rem: preferred };
+      apply(maxRem);
+      if (fits()) return { fits: true, rem: maxRem, lineHeight };
       apply(min);
-      if (!fits()) return { fits: false, rem: min };
+      if (!fits()) return { fits: false, rem: min, lineHeight };
       let lo = min;
-      let hi = preferred;
+      let hi = maxRem;
       for (let i = 0; i < 11; i += 1) {
         const mid = (lo + hi) / 2;
         apply(mid);
         if (fits()) lo = mid;
         else hi = mid;
       }
-      return { fits: true, rem: lo };
+      return { fits: true, rem: lo, lineHeight };
     };
 
-    let result = search(minRem, 1.9);
+    let result = search(minRem, baseLineHeight);
     if (!result.fits) result = search(minRem, 1.78);
 
     if (result.fits) {
@@ -4295,6 +4302,19 @@
       for (let i = 0; i < 4 && !fits() && finalRem > minRem; i += 1) {
         finalRem = Math.max(minRem, Math.floor((finalRem - 0.004) * 1000) / 1000);
         apply(finalRem);
+      }
+      // On desktop/laptop, gently expand line-height to fill remaining vertical
+      // whitespace so the mushaf page reads full-height without half-empty gaps.
+      if (isDesktop && fits() && host.scrollHeight < host.clientHeight * 0.94) {
+        let lhLo = result.lineHeight;
+        let lhHi = 2.45;
+        for (let i = 0; i < 7; i += 1) {
+          const lhMid = Number(((lhLo + lhHi) / 2).toFixed(3));
+          host.style.setProperty("--quran-fit-line-height", String(lhMid));
+          if (fits()) lhLo = lhMid;
+          else lhHi = lhMid;
+        }
+        host.style.setProperty("--quran-fit-line-height", String(Number(lhLo.toFixed(2))));
       }
       host.dataset.fitOk = fits() ? "1" : "0";
       host.dataset.fitMode = "fit";
