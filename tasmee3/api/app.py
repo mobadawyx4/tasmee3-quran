@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from tasmee3 import __version__
 from tasmee3.adhkar import AdhkarCorpus, get_adhkar_corpus
-from tasmee3.asr import QuranTranscriber
+from tasmee3.asr import QuranTranscriber, TranscribedWord
 from tasmee3.audio import AudioProcessingError, is_ffmpeg_available, load_audio_bytes_float32
 from tasmee3.config import (
     AUDIO_SAMPLE_RATE,
@@ -65,6 +65,8 @@ class SettingsPatch(BaseModel):
     hide_text_default: Optional[bool] = None
     save_recordings: Optional[bool] = None
     live_alert_sound: Optional[bool] = None
+    tasmee_mode: Optional[str] = None
+    online_consent: Optional[bool] = None
     adhkar_reminders_enabled: Optional[bool] = None
     adhkar_morning_reminder_enabled: Optional[bool] = None
     adhkar_evening_reminder_enabled: Optional[bool] = None
@@ -146,7 +148,44 @@ class LiveStartRequest(BaseModel):
     end_ayah: int = Field(..., ge=1)
     mode: Optional[str] = None
     start_word_offset: int = Field(0, ge=0)
+    online_mode: bool = False
 
+
+class LiveWordIn(BaseModel):
+    text: str
+    confidence: Optional[float] = None
+    min_token_prob: Optional[float] = None
+    token_count: Optional[int] = None
+
+
+class LiveWordsRequest(BaseModel):
+    words: list[LiveWordIn] = Field(default_factory=list)
+    duration_seconds: float = 0.0
+    latency_ms: float = 0.0
+    ends_mid_speech: bool = False
+    provider: Optional[str] = "groq"
+
+
+
+def _ensure_fallback_golden_session(sess: Any, asr: Any) -> bool:
+    """Attach a Golden stream rebased at the session's current pointer for offline fallback."""
+    if sess.has_golden_session():
+        return True
+    if not hasattr(asr, "create_golden_session"):
+        return False
+    pointer = max(0, min(int(sess.pointer), len(sess.slots)))
+    if pointer >= len(sess.slots):
+        return False
+    gsess = asr.create_golden_session(
+        sess.ayat,
+        mode=sess.mode,
+        start_word_offset=sess.start_word_offset + pointer,
+    )
+    sess.attach_golden_session(gsess, slot_base=pointer)
+    # From this point the shared slots (not the rebased Golden report) are the source
+    # of truth for finish/reporting, so hints/skips + online words all stay included.
+    sess.external_words_ingested = True
+    return True
 
 def create_app(
     *,
@@ -724,6 +763,11 @@ def create_app(
             ) from exc
 
         settings = db.get_settings()
+        if req.online_mode and not settings.get("online_consent"):
+            raise HTTPException(
+                status_code=403,
+                detail="يلزم الموافقة الصريحة على إرسال الصوت للتسميع عبر الإنترنت من الإعدادات أولاً.",
+            )
         effective_mode = req.mode if req.mode in ("light", "normal", "strict") else settings["mode"]
         effective_threshold = float(settings["confidence_threshold"])
 
@@ -734,7 +778,8 @@ def create_app(
             confidence_threshold=effective_threshold,
             start_word_offset=req.start_word_offset,
         )
-        if hasattr(asr, "create_golden_session"):
+        sess.online_mode = bool(req.online_mode)
+        if not sess.online_mode and hasattr(asr, "create_golden_session"):
             gsess = asr.create_golden_session(
                 ayat,
                 mode=effective_mode,
@@ -748,6 +793,7 @@ def create_app(
             "start_ayah": sess.start_ayah,
             "end_ayah": sess.end_ayah,
             "mode": sess.mode,
+            "online_mode": bool(sess.online_mode),
             "state": sess.snapshot().to_dict(),
         }
 
@@ -763,6 +809,7 @@ def create_app(
             "start_ayah": sess.start_ayah,
             "end_ayah": sess.end_ayah,
             "mode": sess.mode,
+            "online_mode": bool(sess.online_mode),
             "state": sess.snapshot().to_dict(),
         }
 
@@ -802,6 +849,17 @@ def create_app(
             ) from exc
 
         safe_overlap = max(0.0, min(2.0, float(overlap_seconds)))
+
+        # Online mode may fall back to offline mid-session. Start a fresh Golden stream
+        # at the current pointer so already-recognized online words are never replayed.
+        if (sess.online_mode or sess.external_words_ingested) and not sess.has_golden_session():
+            if not _ensure_fallback_golden_session(sess, asr):
+                return {
+                    "live_session_id": live_session_id,
+                    "state": sess.snapshot().to_dict(),
+                    "chunk_duration_seconds": 0.0,
+                    "fallback_unavailable": True,
+                }
 
         if sess.has_golden_session():
             if getattr(sess._golden_session, "is_async", False):
@@ -859,6 +917,58 @@ def create_app(
             "chunk_duration_seconds": transcription.duration_seconds,
         }
 
+    @app.post("/api/live/{live_session_id}/words")
+    def live_process_words(
+        live_session_id: str,
+        req: LiveWordsRequest,
+    ) -> dict[str, Any]:
+        """Ingest externally (online) transcribed words into the same live engine.
+
+        The frontend sends larger audio windows to the free online ASR provider and
+        forwards its word output here. All confirmation/beep/forgiveness/report rules
+        remain identical to the offline path.
+        """
+        sess = live_manager.get(live_session_id)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
+        if sess.finished:
+            raise HTTPException(status_code=409, detail="انتهت جلسة الوضع المباشر بالفعل.")
+
+        sess.external_words_ingested = True
+        words: list[TranscribedWord] = []
+        for item in req.words:
+            text = str(item.text or "").strip()
+            if not text:
+                continue
+            conf = item.confidence
+            if conf is None:
+                conf = 0.9
+            conf = max(0.0, min(1.0, float(conf)))
+            mtp = item.min_token_prob
+            mtp = conf if mtp is None else max(0.0, min(1.0, float(mtp)))
+            tcount = item.token_count if item.token_count and item.token_count > 0 else max(1, len(text.split()))
+            words.append(
+                TranscribedWord(
+                    text=text,
+                    confidence=conf,
+                    min_token_prob=mtp,
+                    token_count=int(tcount),
+                )
+            )
+
+        outcome = sess.process_chunk_words(
+            words,
+            duration_seconds=max(0.0, float(req.duration_seconds)),
+            latency_ms=max(0.0, float(req.latency_ms)),
+            ends_mid_speech=bool(req.ends_mid_speech),
+        )
+        return {
+            "live_session_id": live_session_id,
+            "state": outcome.to_dict(),
+            "word_count": len(words),
+            "provider": req.provider or "online",
+        }
+
     @app.post("/api/live/{live_session_id}/hint")
     def live_hint_word(live_session_id: str) -> dict[str, Any]:
         sess = live_manager.get(live_session_id)
@@ -909,7 +1019,34 @@ def create_app(
         if sess is None:
             raise HTTPException(status_code=404, detail="جلسة الوضع المباشر غير موجودة أو انتهت.")
 
-        if sess.has_golden_session():
+        if sess.external_words_ingested:
+            # Online words (plus any offline Golden fallback words) live in the shared
+            # slots. End a fallback stream if present, then build the report from slots
+            # so the final report matches what the live session showed.
+            fallback_alerts: list[dict[str, Any]] = []
+            try:
+                if sess.has_golden_session():
+                    if getattr(sess._golden_session, "is_async", False):
+                        fallback_alerts = await sess.end_golden_fallback_async()
+                    else:
+                        fallback_alerts = await anyio.to_thread.run_sync(sess.end_golden_fallback)
+            finally:
+                sess.clear_audio_buffer()
+            final_alerts = list(fallback_alerts) + sess.collect_final_missing_alerts()
+            report = sess.finalize_report()
+            report_dict = report.to_dict()
+            err_cnt = (
+                report.counts["missing"]
+                + report.counts["substituted"]
+                + report.counts["extra"]
+            )
+            report_dict["similar_verse_slip"] = _detect_similar_verse_slip(
+                sess.ayat,
+                report.transcribed_text,
+                report.score,
+                err_cnt,
+            )
+        elif sess.has_golden_session():
             try:
                 if getattr(sess._golden_session, "is_async", False):
                     report, final_alerts = await sess.finish_golden_session_async(

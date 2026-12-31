@@ -10,9 +10,13 @@
  *   - home top-nav pills single-line, equal height, scrollable & reachable
  *   - interactive controls at least 44x44 CSS px
  *   - all views reachable and screenshots captured
+ *   - Mushaf/wird page fits every phone width in light & dark without inner
+ *     scrolling/clipping, with readable auto-scaled font, safe padding,
+ *     controls that reserve space instead of covering text, and edge tap
+ *     zones outside the text column
  *
  * Usage:
- *   node scripts/responsive-test.mjs [--out docs/screenshots/mobile-responsive] [--quick] [--no-shots]
+ *   node scripts/responsive-test.mjs [--out docs/screenshots/mobile-responsive] [--quick] [--no-shots] [--quran-only]
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -34,6 +38,7 @@ const APP_VERSION = String(packageJson.version || "1.0.0");
 
 const argv = process.argv.slice(2);
 const quick = argv.includes("--quick");
+const quranOnly = argv.includes("--quran-only");
 const noShots = argv.includes("--no-shots");
 const outIdx = argv.indexOf("--out");
 const shotsDir = noShots
@@ -665,6 +670,324 @@ async function auditState(page, cfg, name, viewId, { requireVisible = null, scre
   return audit;
 }
 
+
+function toArabicDigits(value) {
+  return String(value).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+}
+
+function intersects(a, b, tol = 0.5) {
+  if (!a || !b) return false;
+  return !(
+    a.right <= b.left + tol ||
+    b.right <= a.left + tol ||
+    a.bottom <= b.top + tol ||
+    b.bottom <= a.top + tol
+  );
+}
+
+async function setTheme(page, theme) {
+  await page.evaluate(`(() => {
+    document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme)});
+    try { localStorage.setItem('tasmee3_theme', ${JSON.stringify(theme)}); } catch (_) {}
+  })()`);
+}
+
+async function openQuranPageForFit(page, pageNumber) {
+  await gotoView(page, "quran");
+  await page.waitFor(`document.querySelectorAll('#quran-page-surahs .quran-ayah').length > 0`, 25000, 150);
+  await page.evaluate(`document.getElementById('btn-qnav-search').click()`);
+  await page.waitFor(`!document.getElementById('quran-jump-sheet').classList.contains('hidden')`, 5000, 100);
+  await page.evaluate(`(() => {
+    const input = document.getElementById('quran-jump-page-input');
+    input.value = ${JSON.stringify(String(pageNumber))};
+    document.getElementById('btn-quran-jump-page').click();
+  })()`);
+  const expected = toArabicDigits(pageNumber);
+  await page.waitFor(`(() => {
+    const n = document.getElementById('quran-page-cartouche-num');
+    return n && n.textContent.trim() === ${JSON.stringify(expected)}
+      && document.querySelectorAll('#quran-page-surahs .quran-ayah').length > 0
+      && document.getElementById('quran-jump-sheet').classList.contains('hidden');
+  })()`, 25000, 120);
+  // Deterministic clean state: if controls were auto-shown by the jump, tap
+  // the page once to hide them, then wait for both rAF and delayed fit.
+  await page.evaluate(`(() => {
+    const view = document.getElementById('view-quran');
+    if (view && view.classList.contains('is-controls-visible')) {
+      document.getElementById('quran-page-sheet').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+  })()`);
+  await page.waitFor(`!document.getElementById('view-quran').classList.contains('is-controls-visible')`, 5000, 80);
+  await sleep(300);
+}
+
+async function quranFitAudit(page, expectedPage = 552) {
+  return page.evaluate(`(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const view = document.getElementById('view-quran');
+    const stage = document.getElementById('quran-reader-stage');
+    const sheet = document.getElementById('quran-page-sheet');
+    const host = document.getElementById('quran-page-surahs');
+    const flow = host ? host.querySelector('.quran-ayat-flow') : null;
+    const running = host ? host.querySelector('.quran-page-running-head') : null;
+    const ayahs = host ? [...host.querySelectorAll('.quran-ayah')] : [];
+    const lastAyah = ayahs.length ? ayahs[ayahs.length - 1] : null;
+    const footer = sheet ? sheet.querySelector('.quran-page-footer') : null;
+    const cartouche = sheet ? sheet.querySelector('.quran-page-cartouche') : null;
+    const prev = document.getElementById('btn-quran-prev');
+    const next = document.getElementById('btn-quran-next');
+    const topbar = view.querySelector('.quran-topbar');
+    const bar = view.querySelector('.quran-bottom-bar');
+    const nav = view.querySelector('.quran-bottom-nav');
+    const rect = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        left: +r.left.toFixed(1), right: +r.right.toFixed(1),
+        top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1),
+        width: +r.width.toFixed(1), height: +r.height.toFixed(1),
+      };
+    };
+    const num = document.getElementById('quran-page-cartouche-num');
+    const cs = flow ? getComputedStyle(flow) : null;
+    const sheetCs = sheet ? getComputedStyle(sheet) : null;
+    return {
+      vw, vh,
+      sheet: rect(sheet), stage: rect(stage), host: rect(host), flow: rect(flow),
+      running: rect(running), lastAyah: rect(lastAyah), footer: rect(footer), cartouche: rect(cartouche),
+      prev: rect(prev), next: rect(next),
+      topbar: rect(topbar), bar: rect(bar), nav: rect(nav),
+      hostScroll: host ? { sw: host.scrollWidth, cw: host.clientWidth, sh: host.scrollHeight, ch: host.clientHeight } : null,
+      sheetScroll: sheet ? { sw: sheet.scrollWidth, cw: sheet.clientWidth, sh: sheet.scrollHeight, ch: sheet.clientHeight } : null,
+      fontPx: cs ? +parseFloat(cs.fontSize).toFixed(2) : 0,
+      lineHeight: cs ? cs.lineHeight : '',
+      fitOk: host ? host.dataset.fitOk : null,
+      fitFontRem: host ? host.dataset.fitFontRem : null,
+      fitMode: host ? host.dataset.fitMode : null,
+      hostOverflowY: host ? getComputedStyle(host).overflowY : '',
+      hostOverflowX: host ? getComputedStyle(host).overflowX : '',
+      controlsVisible: view.classList.contains('is-controls-visible'),
+      topbarOpacity: +parseFloat(getComputedStyle(topbar).opacity).toFixed(2),
+      barOpacity: +parseFloat(getComputedStyle(bar).opacity).toFixed(2),
+      navOpacity: +parseFloat(getComputedStyle(nav).opacity).toFixed(2),
+      cartoucheText: num ? num.textContent.trim() : '',
+      expectedPage: ${expectedPage},
+      sheetOverflowY: sheetCs ? sheetCs.overflowY : '',
+      ayahCount: ayahs.length,
+      flowOverflow: flow && host
+        ? (() => {
+            const fr = flow.getBoundingClientRect();
+            const hr = host.getBoundingClientRect();
+            return fr.top + flow.scrollHeight > hr.bottom + 1.5 || fr.left + flow.scrollWidth > hr.right + 1.5;
+          })()
+        : true,
+    };
+  })()`);
+}
+
+function auditQuranFitGeometry(a, cfg, { stage, minFontPx }) {
+  const problems = [];
+  if (!a.sheet || !a.host || !a.flow || !a.footer || !a.cartouche) {
+    problems.push("missing Mushaf page elements");
+    return problems;
+  }
+  const scrollMode = stage === "controls" && a.fitMode === "scroll";
+  const inside = (r, outer, pad = 0) =>
+    r &&
+    r.left >= outer.left + pad - 1.5 &&
+    r.right <= outer.right - pad + 1.5 &&
+    r.top >= outer.top + pad - 1.5 &&
+    r.bottom <= outer.bottom - pad + 1.5;
+  const sheetInSafe =
+    a.sheet.top >= cfg.safe.top - 2 &&
+    a.sheet.bottom <= a.vh - cfg.safe.bottom + 2 &&
+    a.sheet.left >= -2 &&
+    a.sheet.right <= a.vw + 2;
+  if (!sheetInSafe) problems.push(`sheet outside safe viewport ${JSON.stringify(a.sheet)}`);
+  if (a.sheet.left < 0 || a.sheet.right > a.vw + 1 || a.sheet.top < -1 || a.sheet.bottom > a.vh + 1) {
+    problems.push(`sheet outside viewport ${JSON.stringify(a.sheet)}`);
+  }
+  if (a.sheetOverflowY === "auto" || a.sheetOverflowY === "scroll") {
+    problems.push(`sheet still scrollable overflow-y=${a.sheetOverflowY}`);
+  }
+  if (a.sheetScroll && (a.sheetScroll.sw > a.sheetScroll.cw + 1.5 || a.sheetScroll.sh > a.sheetScroll.ch + 1.5)) {
+    problems.push(`sheet overflow ${JSON.stringify(a.sheetScroll)}`);
+  }
+  if (scrollMode) {
+    // Short landscape with chrome open: the text column may scroll rather than
+    // shrink below a readable floor, but chrome must never cover it.
+    if (!["auto", "scroll"].includes(a.hostOverflowY)) {
+      problems.push(`scroll fallback host overflow-y=${a.hostOverflowY}`);
+    }
+    if (a.hostScroll && a.hostScroll.sh <= a.hostScroll.ch + 1) {
+      problems.push(`scroll fallback declared but host does not overflow ${JSON.stringify(a.hostScroll)}`);
+    }
+  } else {
+    if (a.hostOverflowY === "auto" || a.hostOverflowY === "scroll") {
+      problems.push(`host unexpectedly scrollable overflow-y=${a.hostOverflowY}`);
+    }
+    if (a.hostScroll && (a.hostScroll.sw > a.hostScroll.cw + 1.5 || a.hostScroll.sh > a.hostScroll.ch + 1.5)) {
+      problems.push(`page content clipped/overflowing ${JSON.stringify(a.hostScroll)}`);
+    }
+    if (a.fitOk !== "1") problems.push(`fitOk=${a.fitOk}`);
+    if (a.flowOverflow) problems.push("ayah flow itself overflows");
+    if (!inside(a.running, a.sheet, 4)) problems.push(`running head not inside frame ${JSON.stringify(a.running)}`);
+    if (!inside(a.flow, a.sheet, 4)) problems.push(`ayah text outside frame ${JSON.stringify(a.flow)}`);
+    if (!inside(a.lastAyah, a.host, 0)) problems.push(`last ayah outside text area ${JSON.stringify(a.lastAyah)}`);
+    if (!inside(a.footer, a.sheet, 2)) problems.push(`footer outside frame ${JSON.stringify(a.footer)}`);
+  }
+  if (!inside(a.cartouche, a.sheet, 2) || a.cartouche.height <= 0 || a.cartouche.width <= 0) {
+    problems.push(`page number cartouche not visible inside frame ${JSON.stringify(a.cartouche)}`);
+  }
+  const expectedCartouche = toArabicDigits(a.expectedPage || 552);
+  if (a.cartoucheText !== expectedCartouche) problems.push(`page number text ${a.cartoucheText} != ${expectedCartouche}`);
+  if (a.fontPx < minFontPx) problems.push(`effective font too small ${a.fontPx}px < ${minFontPx}px`);
+  const prevTapOk = a.prev && a.prev.width >= 43.5 && a.prev.height >= 43.5;
+  const nextTapOk = a.next && a.next.width >= 43.5 && a.next.height >= 43.5;
+  if (!prevTapOk || !nextTapOk) problems.push(`edge tap targets < 44px prev=${JSON.stringify(a.prev)} next=${JSON.stringify(a.next)}`);
+  for (const [name, zone] of [["prev", a.prev], ["next", a.next]]) {
+    if (!zone) continue;
+    if (zone.left < -1 || zone.right > a.vw + 1 || zone.top < cfg.safe.top - 1 || zone.bottom > a.vh - cfg.safe.bottom + 1) {
+      problems.push(`${name} tap zone outside safe viewport ${JSON.stringify(zone)}`);
+    }
+    if (intersects(zone, a.host) || intersects(zone, a.running) || intersects(zone, a.cartouche)) {
+      problems.push(`${name} tap zone overlaps text area or page number ${JSON.stringify(zone)}`);
+    }
+  }
+  // Current page number must still be within the text area/frame band on clean screens.
+  // (The cartouche itself is in the footer band, below the text host.)
+  if (a.footer.top < a.host.bottom - 1.5) {
+    problems.push(`footer overlaps text host ${a.footer.top} < ${a.host.bottom}`);
+  }
+  if (stage === "clean") {
+    if (a.controlsVisible) problems.push("controls unexpectedly visible in clean state");
+    if (a.topbarOpacity > 0.02 || a.barOpacity > 0.02 || a.navOpacity > 0.02) {
+      problems.push(`hidden controls not fully hidden top=${a.topbarOpacity} bar=${a.barOpacity} nav=${a.navOpacity}`);
+    }
+  } else if (stage === "controls") {
+    if (!a.controlsVisible) problems.push("controls did not become visible");
+    if (a.topbarOpacity < 0.85 || a.barOpacity < 0.85 || a.navOpacity < 0.85) {
+      problems.push(`visible controls still transparent top=${a.topbarOpacity} bar=${a.barOpacity} nav=${a.navOpacity}`);
+    }
+    for (const [name, barRect] of [["topbar", a.topbar], ["bottom-bar", a.bar], ["bottom-nav", a.nav]]) {
+      if (intersects(barRect, a.sheet) || intersects(barRect, a.host) || intersects(barRect, a.footer) || intersects(barRect, a.cartouche)) {
+        problems.push(`${name} covers Mushaf page text ${JSON.stringify(barRect)}`);
+      }
+    }
+    if (a.sheet.top < a.topbar.bottom - 1.5) {
+      problems.push(`sheet starts under topbar ${a.sheet.top} < ${a.topbar.bottom}`);
+    }
+    const lowestChromeTop = Math.min(a.bar.top, a.nav.top);
+    if (a.sheet.bottom > lowestChromeTop + 1.5) {
+      problems.push(`sheet extends under bottom chrome ${a.sheet.bottom} > ${lowestChromeTop}`);
+    }
+  }
+  return problems;
+}
+
+async function runQuranFitSuite(page, { baseSafePortrait, baseSafeLandscape, shotsDir }) {
+  const configs = [
+    ...PORTRAITS.filter((p) => [320, 360, 390, 412].includes(p.width)).map((p) => ({
+      ...p, scale: 1, safe: baseSafePortrait, dpr: 2, kind: "portrait",
+    })),
+    ...LANDSCAPES.filter((l) => ["568x320", "844x390"].includes(l.name)).map((l) => ({
+      ...l, scale: 1, safe: baseSafeLandscape, dpr: l.width < 768 ? 2 : 1, kind: "landscape",
+    })),
+  ];
+  const TEST_PAGE = 552; // densest 604-page Madinah page (168 words)
+
+  for (const cfg of configs) {
+    page.width = cfg.width;
+    await page.setViewport(cfg.width, cfg.height, cfg.dpr, cfg.width < 768);
+    await setRootFontScale(page, cfg.scale);
+    await setSafeArea(page, cfg.safe);
+    await sleep(140);
+
+    for (const theme of ["light", "dark"]) {
+      const scope = `quran-fit ${cfg.name} ${theme}`;
+      await setTheme(page, theme);
+      await openQuranPageForFit(page, TEST_PAGE);
+      const clean = await quranFitAudit(page);
+      const minFontPx = cfg.kind === "landscape" ? 7.0 : 8.6;
+      const cleanProblems = auditQuranFitGeometry(clean, cfg, { stage: "clean", minFontPx });
+      if (cleanProblems.length) recordFailure(scope, cleanProblems.join(" | ") + ` | audit=${JSON.stringify(clean)}`);
+      else pass(scope, `page ${TEST_PAGE} fits: font=${clean.fontPx}px rem=${clean.fitFontRem} sheet=${Math.round(clean.sheet.width)}x${Math.round(clean.sheet.height)} no-scroll controls-hidden`);
+      if (shotsDir) {
+        await page.screenshot(path.join(shotsDir, `quran-fit-${cfg.name}-${theme}.jpg`));
+      }
+
+      // Show immersive chrome and verify it reserves layout space instead of covering text.
+      await page.evaluate(`(() => {
+        const sheet = document.getElementById('quran-page-sheet');
+        sheet.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      })()`);
+      await page.waitFor(`(() => {
+        const view = document.getElementById('view-quran');
+        if (!view || !view.classList.contains('is-controls-visible')) return false;
+        const top = view.querySelector('.quran-topbar');
+        const bar = view.querySelector('.quran-bottom-bar');
+        const nav = view.querySelector('.quran-bottom-nav');
+        const op = (el) => (el ? parseFloat(getComputedStyle(el).opacity) : 0);
+        return op(top) >= 0.95 && op(bar) >= 0.95 && op(nav) >= 0.95;
+      })()`, 2500, 60);
+      await sleep(120);
+      const controls = await quranFitAudit(page);
+      const controlsMinFontPx = cfg.kind === "landscape" ? 6.2 : 7.0;
+      const ctrlProblems = auditQuranFitGeometry(controls, cfg, { stage: "controls", minFontPx: controlsMinFontPx });
+      if (ctrlProblems.length) recordFailure(`${scope} controls`, ctrlProblems.join(" | ") + ` | audit=${JSON.stringify(controls)}`);
+      else pass(`${scope} controls`, `controls visible without overlap: font=${controls.fontPx}px mode=${controls.fitMode} host=${Math.round(controls.host.height)} content=${controls.hostScroll ? Math.round(controls.hostScroll.sh) : "?"} topbar=${Math.round(controls.topbar.height)} bottomChrome=${Math.round(controls.bar.height + controls.nav.height)}`);
+      if (shotsDir && cfg.name === "390" && theme === "light") {
+        await page.screenshot(path.join(shotsDir, `quran-fit-${cfg.name}-${theme}-controls.jpg`));
+      }
+
+      if (cfg.name === "320" && theme === "light") {
+        // Auto-hide after the inactivity timeout and re-expand/refit the page.
+        await sleep(4700);
+        const hidden = await quranFitAudit(page);
+        const hiddenProblems = [];
+        if (hidden.controlsVisible) hiddenProblems.push("controls did not auto-hide");
+        if (hidden.topbarOpacity > 0.02 || hidden.barOpacity > 0.02 || hidden.navOpacity > 0.02) {
+          hiddenProblems.push(`controls still visible after auto-hide top=${hidden.topbarOpacity} bar=${hidden.barOpacity} nav=${hidden.navOpacity}`);
+        }
+        hiddenProblems.push(...auditQuranFitGeometry(hidden, cfg, { stage: "clean", minFontPx }));
+        if (hiddenProblems.length) recordFailure(`${scope} auto-hide`, hiddenProblems.join(" | ") + ` | audit=${JSON.stringify(hidden)}`);
+        else pass(`${scope} auto-hide`, `controls auto-hid and page re-fitted: font=${hidden.fontPx}px`);
+      }
+    }
+  }
+
+  // Sample opening/closing pages (surah header + bismillah) at phone widths.
+  for (const raw of PORTRAITS.filter((p) => [320, 360, 390, 412].includes(p.width))) {
+    const cfg = { ...raw, safe: baseSafePortrait };
+    page.width = cfg.width;
+    await page.setViewport(cfg.width, cfg.height, 2, true);
+    await setRootFontScale(page, 1);
+    await setSafeArea(page, baseSafePortrait);
+    await setTheme(page, "light");
+    for (const pageNo of [1, 604]) {
+      await openQuranPageForFit(page, pageNo);
+      const a = await quranFitAudit(page, pageNo);
+      const problems = auditQuranFitGeometry(a, cfg, { stage: "clean", minFontPx: 8.6 });
+      const scope = `quran-fit ${cfg.name} page-${pageNo}`;
+      if (problems.length) recordFailure(scope, problems.join(" | ") + ` | audit=${JSON.stringify(a)}`);
+      else pass(scope, `page ${pageNo} fits: font=${a.fontPx}px rem=${a.fitFontRem} no-scroll`);
+    }
+  }
+
+  // Restore the standard light theme and first page for the remaining suites.
+  await page.evaluate(`(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    try { localStorage.setItem('tasmee3_theme', 'light'); } catch (_) {}
+    document.getElementById('view-quran').classList.remove('is-controls-visible');
+  })()`);
+  await page.setViewport(390, 844, 2, true);
+  page.width = 390;
+  await setRootFontScale(page, 1);
+  await setSafeArea(page, baseSafePortrait);
+  await openQuranPageForFit(page, 1);
+}
+
 async function main() {
   if (!fs.existsSync(path.join(wwwDir, "index.html"))) {
     throw new Error("mobile/www is missing. Run `npm run build:web` first.");
@@ -799,11 +1122,16 @@ async function main() {
       await fetch("/api/check", { method: "POST", body: form });
     })()`);
     await sleep(300);
+    const baseSafePortrait = { top: 32, bottom: 24, left: 0, right: 0 };
+    const baseSafeLandscape = { top: 20, bottom: 16, left: 32, right: 32 };
+
+    // ---------- Mushaf/wird exact-fit checks across phone widths + light/dark ----------
+    console.log("[responsive] Mushaf/wird exact-fit + light/dark checks…");
+    await runQuranFitSuite(page, { baseSafePortrait, baseSafeLandscape, shotsDir });
+    if (quranOnly) return;
 
     // ---------- View / viewport matrix ----------
     const matrix = [];
-    const baseSafePortrait = { top: 32, bottom: 24, left: 0, right: 0 };
-    const baseSafeLandscape = { top: 20, bottom: 16, left: 32, right: 32 };
     for (const p of PORTRAITS) matrix.push({ ...p, scale: 1, safe: baseSafePortrait, kind: "portrait", dpr: p.width < 768 ? 2 : 1 });
     for (const l of LANDSCAPES) matrix.push({ ...l, scale: 1, safe: baseSafeLandscape, kind: "landscape", dpr: l.width < 768 ? 2 : 1 });
     for (const p of PORTRAITS) matrix.push({ ...p, name: `${p.name}-font130`, scale: 1.3, safe: baseSafePortrait, kind: "font130", dpr: p.width < 768 ? 2 : 1 });

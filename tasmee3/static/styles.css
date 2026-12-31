@@ -1489,6 +1489,74 @@ select:focus { border-color: var(--accent); }
 .mode-option strong { display: block; font-size: 0.92rem; }
 .mode-option p { margin: 4px 0 0; font-size: 0.8rem; color: var(--text-muted); }
 
+.mode-cards-online {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.setting-block-online {
+  padding-top: 14px;
+}
+.online-settings-details {
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+}
+.online-consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  color: var(--text);
+  cursor: pointer;
+}
+.online-consent-row input {
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.online-key-label {
+  margin-top: 14px;
+}
+.online-key-input-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.online-key-input-wrap input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+  text-align: left;
+}
+.online-key-input-wrap input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.online-status-note {
+  margin-top: 10px;
+  line-height: 1.7;
+}
+.online-status-note.is-error {
+  color: var(--red);
+  font-weight: 700;
+}
+.online-status-note.is-ready {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
 .setting-row {
   display: flex;
   flex-wrap: wrap;
@@ -4060,4 +4128,271 @@ body.quran-sheet-open {
   border: 1px solid rgba(196, 50, 45, 0.35);
   border-radius: 12px;
   background: var(--red-soft);
+}
+
+/* =========================================================================
+   MUSHAF EXACT-FIT PAGE (no inner scrolling; auto-scaled readable font;
+   edge tap zones live in the footer band outside the ayah text column;
+   chrome reserves layout space when visible so it never covers the page).
+   ========================================================================= */
+#view-quran {
+  --quran-safe-top: var(--safe-top, env(safe-area-inset-top, 0px));
+  --quran-safe-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
+  --quran-safe-left: var(--safe-left, env(safe-area-inset-left, 0px));
+  --quran-safe-right: var(--safe-right, env(safe-area-inset-right, 0px));
+  --quran-footer-h: 44px;
+  --quran-topbar-h: 78px;
+  --quran-bottom-h: 118px;
+  --quran-fit-line-height: 1.9;
+}
+
+/* Compact immersive chrome (still meeting 44px touch targets). */
+#view-quran .quran-topbar {
+  padding: calc(1px + var(--quran-safe-top)) var(--quran-safe-right) 0 var(--quran-safe-left);
+  box-sizing: border-box;
+}
+#view-quran .quran-topbar-inner {
+  height: auto;
+  min-height: 44px;
+  padding: 0 6px;
+  gap: 4px;
+}
+#view-quran .quran-topbar-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+}
+#view-quran .quran-topbar-surah { font-size: 1.04rem; line-height: 1.3; }
+
+#view-quran .quran-bottom-nav {
+  height: calc(44px + var(--quran-safe-bottom));
+  box-sizing: border-box;
+  padding: 0 calc(4px + var(--quran-safe-left)) var(--quran-safe-bottom);
+}
+#view-quran .quran-nav-item {
+  min-height: 44px;
+  padding: 2px;
+  gap: 1px;
+  font-size: 0.62rem;
+  line-height: 1.2;
+}
+#view-quran .quran-nav-item .ui-icon { width: 18px; height: 18px; }
+#view-quran .quran-bottom-bar {
+  bottom: calc(44px + var(--quran-safe-bottom));
+  margin-top: 0;
+  padding: 0 var(--quran-safe-right) 0 var(--quran-safe-left);
+  box-sizing: border-box;
+}
+#view-quran .quran-bottom-inner {
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 0 8px;
+  box-sizing: border-box;
+}
+#view-quran .quran-today-progress {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  gap: 3px;
+  padding: 0;
+  justify-content: center;
+}
+#view-quran .quran-today-progress-head {
+  flex-wrap: nowrap;
+  gap: 6px;
+  justify-content: center;
+}
+#view-quran #quran-today-bar-text {
+  font-size: 0.72rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#view-quran .quran-today-bar-state {
+  font-size: 0.64rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#view-quran .quran-mark-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+#view-quran .quran-reader-main {
+  height: 100%;
+  min-height: 0;
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+#view-quran.is-controls-visible .quran-reader-main {
+  padding-top: calc(var(--quran-topbar-h) - var(--quran-safe-top) + 1px);
+  padding-bottom: calc(var(--quran-bottom-h) - var(--quran-safe-bottom) + 1px);
+}
+#view-quran .quran-reader-stage {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: calc(var(--quran-safe-top) + 1px) 0 calc(var(--quran-safe-bottom) + 1px);
+  overflow: hidden;
+}
+#view-quran .quran-page-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+#view-quran .quran-page-sheet {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 6px 10px 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+#view-quran .quran-page-surahs {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  scrollbar-width: none;
+}
+#view-quran .quran-page-surahs::-webkit-scrollbar { width: 0; height: 0; display: none; }
+#view-quran .quran-page-running-head {
+  flex-shrink: 0;
+  border-bottom: none;
+  padding: 0 2px 1px;
+  margin: 0 0 1px;
+  font-size: 0.66rem;
+  line-height: 1.2;
+  color: var(--text-muted);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+#view-quran .quran-page-running-head .running-surah {
+  font-family: var(--font-ui);
+  font-size: inherit;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+#view-quran .quran-page-running-head .running-meta {
+  font-family: var(--font-ui);
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+#view-quran .quran-surah-block { flex-shrink: 0; }
+#view-quran .quran-surah-block + .quran-surah-block {
+  margin-top: 4px;
+  padding-top: 4px;
+}
+#view-quran .quran-surah-header {
+  gap: 6px;
+  padding: 2px 8px;
+  margin: 0 auto 4px;
+  border-radius: 8px;
+}
+#view-quran .quran-surah-header::before,
+#view-quran .quran-surah-header::after {
+  font-size: calc(var(--quran-font-size, 1.5rem) * 0.55);
+}
+#view-quran .quran-surah-name {
+  font-size: calc(var(--quran-font-size, 1.5rem) * 0.86);
+  line-height: 1.4;
+}
+#view-quran .quran-bismillah {
+  font-size: calc(var(--quran-font-size, 1.5rem) * 1.02);
+  line-height: 1.55;
+  margin: 0 0 3px;
+}
+#view-quran .quran-bismillah-wrap { margin: 0 0 3px; }
+#view-quran .quran-ayat-flow {
+  font-size: var(--quran-font-size, 1.5rem);
+  line-height: var(--quran-fit-line-height, 1.9);
+  word-spacing: 1px;
+  /* Quran glyph ascenders/diacritics rise above their line box; this keeps
+     them clear of the running head and the footer cartouche band. */
+  padding: 0.5em 0 0.12em;
+  margin: 0;
+}
+#view-quran .quran-ayah { padding: 0; }
+#view-quran .quran-page-footer {
+  flex: 0 0 var(--quran-footer-h);
+  height: var(--quran-footer-h);
+  box-sizing: border-box;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 0 46px;
+  position: relative;
+  z-index: 2;
+}
+#view-quran .quran-page-footer .quran-page-cartouche .cartouche-num {
+  height: 24px;
+  min-width: 40px;
+  font-size: 0.9rem;
+}
+#view-quran .quran-page-footer .cartouche-wing { width: 24px; }
+#view-quran .quran-page-hint { display: none; }
+/* The compact exact-fit sheet keeps the outer frame; decorative corner
+   ornaments would collide with the running head and footer controls. */
+#view-quran .mushaf-corner { display: none; }
+
+/* Prev/next arrow tap zones sit in the footer corners, outside the text area. */
+#view-quran .quran-edge-zone {
+  position: absolute;
+  top: auto;
+  bottom: 0;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  z-index: 9;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+#view-quran .quran-edge-prev { right: 0; left: auto; }
+#view-quran .quran-edge-next { left: 0; right: auto; }
+#view-quran .quran-edge-arrow {
+  display: flex;
+  width: 30px;
+  height: 30px;
+  opacity: 0.55;
+}
+#view-quran.is-controls-visible .quran-edge-arrow,
+#view-quran .quran-edge-zone:focus-visible .quran-edge-arrow,
+#view-quran .quran-edge-zone:hover .quran-edge-arrow,
+#view-quran .quran-reader-stage.is-touch-active .quran-edge-arrow {
+  opacity: 0.95;
+}
+#view-quran .quran-edge-arrow svg { width: 16px; height: 16px; }
+
+@media (max-width: 360px) {
+  #view-quran .quran-topbar-surah { font-size: 0.96rem; }
+  #view-quran .quran-topbar-tools { gap: 0; }
+  #view-quran .quran-bottom-inner { gap: 6px; padding: 0 4px; }
+  #view-quran .quran-mark-btn { padding: 0 8px; font-size: 0.68rem; }
+  #view-quran #quran-today-bar-text { font-size: 0.68rem; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #view-quran .quran-page-sheet { padding-top: 4px; }
 }

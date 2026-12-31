@@ -1040,6 +1040,23 @@ class GoldenMitigatedSession:
             return False
 
         snap = self._snapshot_session(s_copy)
+        old_judged = sum(
+            1
+            for ay in self._shown_words
+            for w in ay
+            if w.status in ("correct", "harakat", "wrong")
+        )
+        new_judged = sum(
+            1
+            for ay in snap
+            for w in ay
+            if w.status in ("correct", "harakat", "wrong")
+        )
+        if new_judged > old_judged:
+            # Partial recognition that advances words is real progress: do not let the
+            # stall watchdog turn an uninterrupted long ayah into a false missing word.
+            self._last_progress_audio_s = self._total_audio_s
+            self._last_progress_wall = time.monotonic()
         self._shown_words = snap
         # Track words that entered `wrong` and later healed via self-correction
         for a_idx, ay_words in enumerate(snap):
@@ -1388,6 +1405,13 @@ class GoldenMitigatedSession:
         if self.done or not self._speech_seen:
             return None
         ts = time.monotonic() if now is None else now
+        if self.speech:
+            # Active speech is not a stalled session. Keep the watchdog clock fresh so
+            # continuous long ayat are never cut into false missing words; the timeout
+            # only starts once speech has actually stopped.
+            self._last_progress_audio_s = self._total_audio_s
+            self._last_progress_wall = ts
+            return None
         stalled_audio = self._total_audio_s - self._last_progress_audio_s
         stalled_wall = ts - self._last_progress_wall
         if stalled_audio < self.stall_timeout_s and stalled_wall < self.stall_timeout_s:

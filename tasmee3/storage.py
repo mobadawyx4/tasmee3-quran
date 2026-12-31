@@ -27,6 +27,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "hide_text_default": True,
     "save_recordings": False,
     "live_alert_sound": True,
+    "tasmee_mode": "offline",  # "offline" | "online"
+    "online_consent": False,
     "adhkar_reminders_enabled": False,
     "adhkar_morning_reminder_enabled": False,
     "adhkar_evening_reminder_enabled": False,
@@ -248,6 +250,13 @@ class LocalStorage:
             cleaned["save_recordings"] = bool(updates["save_recordings"])
         if "live_alert_sound" in updates:
             cleaned["live_alert_sound"] = bool(updates["live_alert_sound"])
+        if "tasmee_mode" in updates:
+            tasmee_mode = str(updates["tasmee_mode"]).strip().lower()
+            if tasmee_mode not in ("offline", "online"):
+                raise ValueError("tasmee_mode must be 'offline' or 'online'.")
+            cleaned["tasmee_mode"] = tasmee_mode
+        if "online_consent" in updates:
+            cleaned["online_consent"] = bool(updates["online_consent"])
         if "adhkar_morning_reminder_enabled" in updates:
             cleaned["adhkar_morning_reminder_enabled"] = bool(
                 updates["adhkar_morning_reminder_enabled"]

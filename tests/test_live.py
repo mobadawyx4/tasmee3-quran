@@ -682,3 +682,314 @@ def test_live_repeat_previous_ayah_recovers_without_penalty():
     assert report.score == 100.0
     assert report.counts["extra"] == 0
     assert report.counts["substituted"] == 0
+
+
+# ---------- Online Tasmee mode (free online ASR -> same live engine) ----------
+
+
+def _golden_entry(slot_index: int, status: str = "pending", **overrides) -> dict:
+    entry = {
+        "slot_index": slot_index,
+        "ayah_idx": 0,
+        "golden_idx": slot_index,
+        "golden_status": status,
+        "reason": None,
+        "heard": "",
+        "forced_kind": None,
+        "near_twin_swaps": [],
+        "self_corrected": False,
+    }
+    entry.update(overrides)
+    return entry
+
+
+class _FakeGoldenSession:
+    def __init__(self, ayat: list, start_word_offset: int, entries: list[dict]):
+        self.ayat = ayat
+        self.start_word_offset = start_word_offset
+        self.mode = "normal"
+        self.extras: list = []
+        self.all_readable_finals: list[str] = []
+        self.entries = entries
+        self.fed_samples: list[int] = []
+        self.end_calls = 0
+        self.closed = False
+
+    def map_to_tanzil_slots(self) -> list[dict]:
+        return [dict(e) for e in self.entries]
+
+    def feed_audio(self, samples: np.ndarray) -> None:
+        self.fed_samples.append(len(samples))
+
+    def check_stall_watchdog(self):
+        return None
+
+    def end_audio(self) -> None:
+        self.end_calls += 1
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _GoldenFallbackTranscriber:
+    def __init__(self, entries_factory):
+        self._entries_factory = entries_factory
+        self.golden_calls: list[_FakeGoldenSession] = []
+
+    def create_golden_session(self, ayat, *, mode="normal", start_word_offset=0):
+        gs = _FakeGoldenSession(ayat, start_word_offset, self._entries_factory())
+        self.golden_calls.append(gs)
+        return gs
+
+    def transcribe_array(self, audio: np.ndarray) -> TranscriptionResult:
+        raise AssertionError("online/fallback session must not invoke blind offline Whisper here")
+
+
+def _enable_online_consent(client: TestClient) -> None:
+    res = client.patch("/api/settings", json={"tasmee_mode": "online", "online_consent": True})
+    assert res.status_code == 200
+    assert res.json()["tasmee_mode"] == "online"
+    assert res.json()["online_consent"] is True
+
+
+def test_online_live_start_requires_explicit_consent(tmp_path: Path):
+    app = create_app(
+        model_manager=_ReadyMM(tmp_path),
+        transcriber=_GoldenFallbackTranscriber(lambda: [_golden_entry(0, "correct")]),
+        storage=LocalStorage(tmp_path / "online-consent.db"),
+    )
+    client = TestClient(app)
+
+    # Default settings are offline with no online consent.
+    s0 = client.get("/api/settings").json()
+    assert s0["tasmee_mode"] == "offline"
+    assert s0["online_consent"] is False
+
+    r_denied = client.post(
+        "/api/live/start",
+        json={"surah": 112, "start_ayah": 1, "end_ayah": 2, "online_mode": True},
+    )
+    assert r_denied.status_code == 403
+    assert "الموافقة" in r_denied.json()["detail"]
+
+    _enable_online_consent(client)
+    r_ok = client.post(
+        "/api/live/start",
+        json={"surah": 112, "start_ayah": 1, "end_ayah": 2, "online_mode": True},
+    )
+    assert r_ok.status_code == 200
+    payload = r_ok.json()
+    assert payload["online_mode"] is True
+    lid = payload["live_session_id"]
+
+    state = client.get(f"/api/live/{lid}").json()
+    assert state["online_mode"] is True
+    assert state["state"]["pointer"] == 0
+
+
+def test_online_words_share_live_confirmation_rules_and_report(tmp_path: Path):
+    transcriber = _GoldenFallbackTranscriber(lambda: [])
+    app = create_app(
+        model_manager=_ReadyMM(tmp_path),
+        transcriber=transcriber,
+        storage=LocalStorage(tmp_path / "online-words.db"),
+    )
+    client = TestClient(app)
+    _enable_online_consent(client)
+
+    r_start = client.post(
+        "/api/live/start",
+        json={"surah": 112, "start_ayah": 1, "end_ayah": 2, "mode": "normal", "online_mode": True},
+    )
+    assert r_start.status_code == 200
+    lid = r_start.json()["live_session_id"]
+
+    def post_words(words, **extra):
+        body = {"words": words, "duration_seconds": 2.5, "latency_ms": 420.0, "provider": "groq"}
+        body.update(extra)
+        return client.post(f"/api/live/{lid}/words", json=body)
+
+    # Correct opening words reveal green immediately.
+    r1 = post_words([
+        {"text": "قُلْ", "confidence": 0.98, "min_token_prob": 0.95},
+        {"text": "هُوَ", "confidence": 0.97, "min_token_prob": 0.94},
+    ])
+    assert r1.status_code == 200
+    assert r1.json()["word_count"] == 2
+    assert r1.json()["state"]["pointer"] == 2
+    assert r1.json()["state"]["should_alert"] is False
+    assert r1.json()["state"]["words"][0]["status"] == "correct"
+    assert r1.json()["state"]["words"][1]["status"] == "correct"
+
+    # A substitution is held as a pending hypothesis first (no red, no beep yet).
+    r2 = post_words([{"text": "اللَّهُ", "confidence": 0.96}, {"text": "كَبِيرٌ", "confidence": 0.95}])
+    assert r2.status_code == 200
+    assert r2.json()["state"]["pointer"] == 3
+    assert r2.json()["state"]["should_alert"] is False
+    assert r2.json()["state"]["words"][2]["status"] == "correct"
+    assert r2.json()["state"]["words"][3]["status"] == "hidden"
+
+    # Next words confirm the mismatch: red + one beep, and pointer keeps moving.
+    r3 = post_words([{"text": "اللَّهُ", "confidence": 0.96}, {"text": "الصَّمَدُ", "confidence": 0.96}])
+    assert r3.status_code == 200
+    st3 = r3.json()["state"]
+    assert st3["should_alert"] is True
+    assert st3["alert_reason"] == "substituted"
+    assert st3["words"][3]["status"] == "error"
+    assert st3["words"][3]["red_underline"] is True
+    assert st3["words"][4]["status"] == "correct"
+    assert st3["words"][5]["status"] == "correct"
+    assert st3["completed"] is True
+    assert st3["pointer"] == 6
+
+    r_fin = client.post(f"/api/live/{lid}/finish")
+    assert r_fin.status_code == 200
+    fin = r_fin.json()
+    assert fin["live_mode"] is True
+    assert fin["audio_deleted"] is True
+    assert fin["report"]["counts"]["correct"] == 5
+    assert fin["report"]["counts"]["substituted"] == 1
+    assert fin["report"]["score"] == 83.3
+    # Final report word statuses match what the live session displayed.
+    by_expected = {w["expected"]: w for w in fin["report"]["words"] if w["expected"]}
+    assert by_expected["أَحَدٌ"]["status"] == "substituted"
+    assert fin["transcription"]["duration_seconds"] == 7.5
+    assert transcriber.golden_calls == []
+
+
+def test_online_finish_reports_unreached_tail_missing_and_alerts(tmp_path: Path):
+    app = create_app(
+        model_manager=_ReadyMM(tmp_path),
+        transcriber=_GoldenFallbackTranscriber(lambda: []),
+        storage=LocalStorage(tmp_path / "online-missing.db"),
+    )
+    client = TestClient(app)
+    _enable_online_consent(client)
+    lid = client.post(
+        "/api/live/start",
+        json={"surah": 112, "start_ayah": 1, "end_ayah": 2, "mode": "normal", "online_mode": True},
+    ).json()["live_session_id"]
+
+    r = client.post(
+        f"/api/live/{lid}/words",
+        json={
+            "words": [
+                {"text": "قُلْ", "confidence": 0.99},
+                {"text": "هُوَ", "confidence": 0.99},
+                {"text": "اللَّهُ", "confidence": 0.99},
+                {"text": "أَحَدٌ", "confidence": 0.99},
+            ],
+            "duration_seconds": 3.0,
+        },
+    )
+    assert r.status_code == 200 and r.json()["state"]["pointer"] == 4
+
+    fin = client.post(f"/api/live/{lid}/finish").json()
+    assert fin["report"]["counts"]["correct"] == 4
+    assert fin["report"]["counts"]["missing"] == 2
+    assert len(fin["alerts"]) == 2
+    assert all(a["reason"] == "missing" for a in fin["alerts"])
+    assert sorted(a["word_index"] for a in fin["alerts"]) == [4, 5]
+
+
+def test_online_fallback_to_golden_rebases_at_pointer_without_replaying_online_words(tmp_path: Path):
+    def entries_factory():
+        return [
+            _golden_entry(0, "correct", heard="أَحَدٌ"),
+            _golden_entry(1, "wrong", forced_kind="missing", heard=""),
+            _golden_entry(2, "pending"),
+            _golden_entry(3, "pending"),
+        ]
+
+    transcriber = _GoldenFallbackTranscriber(entries_factory)
+    app = create_app(
+        model_manager=_ReadyMM(tmp_path),
+        transcriber=transcriber,
+        storage=LocalStorage(tmp_path / "online-fallback.db"),
+    )
+    client = TestClient(app)
+    _enable_online_consent(client)
+
+    lid = client.post(
+        "/api/live/start",
+        json={"surah": 112, "start_ayah": 1, "end_ayah": 2, "mode": "normal", "online_mode": True},
+    ).json()["live_session_id"]
+
+    # Two online words succeed before the network/API fails.
+    r_words = client.post(
+        f"/api/live/{lid}/words",
+        json={
+            "words": [
+                {"text": "قُلْ", "confidence": 0.99},
+                {"text": "هُوَ", "confidence": 0.99},
+            ],
+            "duration_seconds": 1.5,
+        },
+    )
+    assert r_words.status_code == 200 and r_words.json()["state"]["pointer"] == 2
+
+    # Offline fallback chunk attaches a fresh Golden stream rebased at pointer=2.
+    r_chunk = client.post(
+        f"/api/live/{lid}/chunk",
+        files={"audio": ("c1.wav", _make_wav(1.0), "audio/wav")},
+        data={"overlap_seconds": "0.0"},
+    )
+    assert r_chunk.status_code == 200
+    st = r_chunk.json()["state"]
+    assert len(transcriber.golden_calls) == 1
+    gs = transcriber.golden_calls[0]
+    assert gs.start_word_offset == 2
+    assert len(gs.fed_samples) == 1 and gs.fed_samples[0] > 0
+    # Online words remain green and are not re-judged; fallback slot 0 maps to absolute 2.
+    assert st["words"][0]["status"] == "correct"
+    assert st["words"][1]["status"] == "correct"
+    assert st["words"][2]["status"] == "correct" and st["words"][2]["revealed"] is True
+    assert st["words"][3]["status"] == "uncertain"  # first observation: amber, no beep
+    assert st["should_alert"] is False
+    assert st["pointer"] == 4  # fallback slot 2 maps to absolute slot 4
+
+    # Finish ends the fallback stream, confirms the missing word at absolute index 3 and
+    # collects trailing missing words 4/5 into the same alerts + report.
+    r_fin = client.post(f"/api/live/{lid}/finish")
+    assert r_fin.status_code == 200
+    fin = r_fin.json()
+    assert gs.end_calls == 1 and gs.closed is True
+    assert fin["report"]["counts"]["correct"] == 3
+    assert fin["report"]["counts"]["missing"] == 3
+    assert fin["report"]["score"] == 50.0
+    alert_indices = sorted(a["word_index"] for a in fin["alerts"])
+    assert alert_indices == [3, 4, 5]
+    assert all(a["reason"] == "missing" for a in fin["alerts"])
+
+
+def test_online_fallback_unavailable_keeps_session_alive(tmp_path: Path):
+    """If the offline engine is absent, /chunk reports fallback_unavailable without crashing."""
+    app = create_app(
+        model_manager=_ReadyMM(tmp_path),
+        transcriber=_SequenceTranscriber([]),  # no create_golden_session
+        storage=LocalStorage(tmp_path / "online-no-fallback.db"),
+    )
+    client = TestClient(app)
+    _enable_online_consent(client)
+    lid = client.post(
+        "/api/live/start",
+        json={"surah": 112, "start_ayah": 1, "end_ayah": 1, "mode": "normal", "online_mode": True},
+    ).json()["live_session_id"]
+    client.post(
+        f"/api/live/{lid}/words",
+        json={"words": [{"text": "قُلْ", "confidence": 0.99}], "duration_seconds": 1.0},
+    )
+
+    r = client.post(
+        f"/api/live/{lid}/chunk",
+        files={"audio": ("c1.wav", _make_wav(0.5), "audio/wav")},
+        data={"overlap_seconds": "0.0"},
+    )
+    assert r.status_code == 200
+    assert r.json()["fallback_unavailable"] is True
+    assert r.json()["state"]["pointer"] == 1
+    # Session still finishes cleanly from the online slots.
+    fin = client.post(f"/api/live/{lid}/finish")
+    assert fin.status_code == 200
+    assert fin.json()["report"]["counts"]["correct"] == 1
+    assert fin.json()["report"]["counts"]["missing"] == 3
