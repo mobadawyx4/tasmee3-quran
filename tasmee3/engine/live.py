@@ -249,6 +249,7 @@ class LiveRecitationSession:
         )
         self._has_received_words: bool = False
         self.recitation_started: bool = False
+        self.red_decisions: list[dict[str, Any]] = []
         self.last_spoken_word: Optional[str] = None
         self.last_confirmed_index: Optional[int] = None
         self._prev_chunk_tail: list[str] = []
@@ -465,6 +466,21 @@ class LiveRecitationSession:
                     slot.harakat_reason = None
                     if not slot.alert_played:
                         slot.alert_played = True
+                        self.red_decisions.append(
+                            {
+                                "word_index": idx,
+                                "ayah": slot.ref.ayah,
+                                "expected": slot.ref.text,
+                                "heard": None,
+                                "reason": "missing",
+                                "tracker_state": {
+                                    "pointer": self.pointer,
+                                    "furthest_correct": furthest_correct_idx,
+                                    "mode": self.mode,
+                                    "sensitivity": self.alert_sensitivity,
+                                },
+                            }
+                        )
                         self._record_alert(
                             alerts,
                             reason="missing",
@@ -484,6 +500,21 @@ class LiveRecitationSession:
                     slot.harakat_reason = None
                     if not slot.alert_played:
                         slot.alert_played = True
+                        self.red_decisions.append(
+                            {
+                                "word_index": idx,
+                                "ayah": slot.ref.ayah,
+                                "expected": slot.ref.text,
+                                "heard": heard or None,
+                                "reason": "substituted",
+                                "tracker_state": {
+                                    "pointer": self.pointer,
+                                    "furthest_correct": furthest_correct_idx,
+                                    "mode": self.mode,
+                                    "sensitivity": self.alert_sensitivity,
+                                },
+                            }
+                        )
                         self._record_alert(
                             alerts,
                             reason="substituted",

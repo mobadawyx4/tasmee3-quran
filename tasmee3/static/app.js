@@ -1667,6 +1667,14 @@
       const source = audioCtx.createMediaStreamSource(stream);
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);
 
+      // Warn if a low-bandwidth Bluetooth SCO/HFP headset mic is active
+      const audioTrack = stream.getAudioTracks && stream.getAudioTracks()[0];
+      const trackLabel = (audioTrack && audioTrack.label) || "";
+      if (/bluetooth|hands-free|hfp|sco/i.test(trackLabel) && els.liveChunkWarning) {
+        els.liveChunkWarning.textContent = "يُنصح باستخدام ميكروفون الجهاز بدل سماعة البلوتوث لدقة التسميع.";
+        els.liveChunkWarning.classList.remove("hidden");
+      }
+
       state.mediaStream = stream;
       state.audioCtx = audioCtx;
       state.sourceNode = source;
@@ -1680,19 +1688,29 @@
       // pause detector never starve or trigger false stalls.
       const LIVE_CHUNK_SEC = 0.8;
       const rawGain = Number(state.settings && state.settings.mic_gain);
-      const micGain = Number.isFinite(rawGain) ? Math.min(4.0, Math.max(0.5, rawGain)) : 1.0;
+      let micGain = Number.isFinite(rawGain) ? Math.min(4.0, Math.max(0.5, rawGain)) : 1.0;
 
       processor.onaudioprocess = (ev) => {
         if (!state.isRecording) return;
         const input = ev.inputBuffer.getChannelData(0);
         const copy = new Float32Array(input.length);
+        let clipped = 0;
         if (Math.abs(micGain - 1.0) > 0.01) {
           for (let i = 0; i < input.length; i++) {
             const v = input[i] * micGain;
+            if (v >= 0.99 || v <= -0.99) clipped += 1;
             copy[i] = v > 1.0 ? 1.0 : v < -1.0 ? -1.0 : v;
           }
         } else {
-          copy.set(input);
+          for (let i = 0; i < input.length; i++) {
+            const v = input[i];
+            if (v >= 0.99 || v <= -0.99) clipped += 1;
+            copy[i] = v;
+          }
+        }
+        if (clipped > input.length * 0.02 && micGain > 0.6) {
+          micGain = Math.max(0.6, micGain * 0.85);
+          console.warn("[tasmee3] mic clipping detected; backing off gain to", micGain.toFixed(2));
         }
 
         let sum = 0;

@@ -825,6 +825,7 @@ class GoldenMitigatedSession:
         self._speech_seen: bool = False
         self._last_progress_wall: float = time.monotonic()
         self._stalled_resync_count: int = 0
+        self.red_decisions: list[dict[str, Any]] = []
 
         # Precompute Tanzil slot index mapping per (ayah_idx, golden_word_idx)
         self._ayah_tanzil_offsets: list[tuple[int, int]] = []  # (start_slot, tanzil_word_count)
@@ -1349,7 +1350,7 @@ class GoldenMitigatedSession:
         cur_full_len = max(1, len(self._native.skeleton(cur_exp)), cur_mg.span_length)
         cur_ratio = cur_mg.matched / float(cur_full_len)
 
-        best_target: Optional[tuple[int, float, MatcherGradeDetail]] = None
+        candidates: list[tuple[int, float, MatcherGradeDetail]] = []
         for t_idx in range(cur_a_idx + 1, min(len(self._spans), cur_a_idx + 4)):
             _, t_exp, t_cuts = self._spans[t_idx]
             t_mg = self._native.matcher_grade(t_exp, t_cuts, final_clean, complete=True)
@@ -1357,11 +1358,15 @@ class GoldenMitigatedSession:
             t_ratio = t_mg.matched / float(t_full_len)
             if t_ratio >= 0.72 and t_mg.matched >= 4:
                 if t_ratio >= cur_ratio + 0.15 or (after_judged == before_judged and cur_ratio < 0.65):
-                    if best_target is None or t_ratio > best_target[1]:
-                        best_target = (t_idx, t_ratio, t_mg)
+                    candidates.append((t_idx, t_ratio, t_mg))
 
-        if best_target is None:
+        if not candidates:
             return False
+        candidates.sort(key=lambda x: x[1], reverse=True)
+        # Require a unique best re-anchor hit so similar verses stay neutral instead of mis-anchoring.
+        if len(candidates) >= 2 and (candidates[0][1] - candidates[1][1]) < 0.08:
+            return False
+        best_target = candidates[0]
 
         target_idx, _, target_mg = best_target
         _, target_exp, _ = self._spans[target_idx]
