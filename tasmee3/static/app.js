@@ -511,7 +511,7 @@
     ) {
       state.prevView = state.currentView;
     }
-    // Map legacy "history" / "mistakes" targets onto unified "log" view («سجلي»)
+    // Map legacy "history" / "mistakes" targets onto unified "log" view («أخطائي»)
     let logSubTab = null;
     if (target === "history") {
       target = "log";

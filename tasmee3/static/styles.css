@@ -3885,7 +3885,7 @@ body.has-sheikh-player #view-quran {
   display: none;
 }
 
-/* Unified «سجلي» segmented tabs («جلساتي» / «أخطائي») */
+/* Unified «أخطائي» segmented tabs («جلساتي» / «أخطائي») */
 .log-segmented-tabs {
   display: inline-flex;
   align-items: center;

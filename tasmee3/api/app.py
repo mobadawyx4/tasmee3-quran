@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -337,18 +338,35 @@ def create_app(
         except OSError:
             return f"/static/{rel_path}"
 
+    index_template_sig: Optional[tuple[int, int, int]] = None
+
     def _get_index_template() -> Optional[str]:
-        nonlocal index_template
+        nonlocal index_template, index_template_sig
         index_file = STATIC_DIR / "index.html"
-        if index_template is None:
-            if not index_file.exists():
-                return None
-            index_source = index_file.read_text(encoding="utf-8")
-            index_template = index_source.replace(
-                'href="/static/styles.css"', f'href="{_asset_url("styles.css")}"'
-            ).replace(
-                'src="/static/app.js"', f'src="{_asset_url("app.js")}"'
+        if not index_file.exists():
+            return None
+        try:
+            sig = (
+                index_file.stat().st_mtime_ns,
+                (STATIC_DIR / "styles.css").stat().st_mtime_ns,
+                (STATIC_DIR / "app.js").stat().st_mtime_ns,
             )
+        except OSError:
+            sig = None
+        if index_template is None or sig != index_template_sig:
+            index_source = index_file.read_text(encoding="utf-8")
+            index_source = re.sub(
+                r'href="/static/styles\.css(?:\?v=[^"]*)?"',
+                f'href="{_asset_url("styles.css")}"',
+                index_source,
+            )
+            index_source = re.sub(
+                r'src="/static/app\.js(?:\?v=[^"]*)?"',
+                f'src="{_asset_url("app.js")}"',
+                index_source,
+            )
+            index_template = index_source
+            index_template_sig = sig
         return index_template
 
     def _serialize_ayat_words(ayat_list: list, start_word_offset: int = 0) -> list[dict[str, Any]]:
