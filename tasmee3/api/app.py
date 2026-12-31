@@ -1200,6 +1200,81 @@ def create_app(
         data["surah_name_ar"] = surah_info.name_ar
         return data
 
+    # ---------- Desktop Update Check & Safe Self-Update ----------
+    @app.get("/api/update/check")
+    def desktop_update_check() -> dict[str, Any]:
+        import json as _json
+        import re as _re
+        import urllib.request as _urlreq
+        from tasmee3 import __version__ as cur_ver
+
+        def _ver_tuple(v: str) -> tuple[int, ...]:
+            return tuple(int(x) for x in _re.findall(r"\d+", str(v or "0")))
+
+        latest_tag = ""
+        release_url = "https://github.com/mobadawyx4/tasmee3-quran/releases/latest"
+        try:
+            req = _urlreq.Request(
+                "https://api.github.com/repos/mobadawyx4/tasmee3-quran/releases/latest",
+                headers={"Accept": "application/vnd.github+json", "User-Agent": f"Tasmee3/{cur_ver}"},
+            )
+            with _urlreq.urlopen(req, timeout=8) as resp:
+                payload = _json.loads(resp.read().decode("utf-8"))
+                latest_tag = str(payload.get("tag_name") or "").strip()
+                release_url = str(payload.get("html_url") or release_url)
+        except Exception:  # noqa: BLE001
+            try:
+                req = _urlreq.Request(release_url, headers={"User-Agent": f"Tasmee3/{cur_ver}"})
+                with _urlreq.urlopen(req, timeout=8) as resp:
+                    final_url = str(resp.geturl() or "")
+                    m = _re.search(r"/releases/tag/(v?[\d.]+)", final_url, _re.I)
+                    if m:
+                        latest_tag = m.group(1)
+                        release_url = final_url
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "current_version": cur_ver,
+                    "latest_version": None,
+                    "update_available": False,
+                    "error": "تعذر التحقق من التحديثات حالياً. تحقق من الاتصال بالإنترنت.",
+                    "detail": str(exc),
+                }
+
+        latest_ver = latest_tag.lstrip("vV")
+        has_update = bool(latest_ver) and _ver_tuple(latest_ver) > _ver_tuple(cur_ver)
+        return {
+            "current_version": cur_ver,
+            "latest_version": latest_ver or cur_ver,
+            "tag": latest_tag or f"v{cur_ver}",
+            "update_available": has_update,
+            "release_url": release_url,
+            "can_auto_update": (Path(__file__).resolve().parent.parent.parent / ".git").exists(),
+        }
+
+    @app.post("/api/update/apply")
+    def desktop_update_apply() -> dict[str, Any]:
+        import subprocess as _sp
+        import sys as _sys
+
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        if not (repo_root / ".git").exists():
+            return {
+                "ok": False,
+                "message": "التحديث التلقائي متاح لتثبيتات Git فقط. نزّل أحدث نسخة من صفحة الإصدارات.",
+            }
+        try:
+            _sp.run(["git", "pull", "--ff-only", "origin", "main"], cwd=str(repo_root), check=True, capture_output=True, text=True, timeout=60)
+            _sp.run([_sys.executable, "-m", "pip", "install", "-q", "-e", "."], cwd=str(repo_root), check=True, capture_output=True, text=True, timeout=120)
+            return {
+                "ok": True,
+                "message": "تم التحديث بنجاح! أعد تشغيل التطبيق لتطبيق الإصدار الجديد.",
+            }
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "ok": False,
+                "message": f"تعذر التحديث التلقائي: {exc}. شغّل الأمر: git pull origin main && .venv/bin/pip install -e .",
+            }
+
     @app.post("/api/quran/bookmark")
     def quran_save_bookmark(req: QuranBookmarkRequest) -> dict[str, Any]:
         if (req.surah is None) != (req.ayah is None):

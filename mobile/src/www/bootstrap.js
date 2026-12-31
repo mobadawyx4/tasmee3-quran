@@ -35,9 +35,12 @@
   const HUSARY_BASE_URL = "https://everyayah.com/data/Husary_128kbps/";
   const UPDATE_API_URL =
     "https://api.github.com/repos/mobadawyx4/tasmee3-quran/releases/latest";
+  const UPDATE_LATEST_PAGE_URL =
+    "https://github.com/mobadawyx4/tasmee3-quran/releases/latest";
   const UPDATE_ASSET_NAME = "Tasmee3-Android.apk";
   const UPDATE_DOWNLOAD_BASE =
     "https://github.com/mobadawyx4/tasmee3-quran/releases/download";
+  const UPDATE_DISMISSED_KEY = "tasmee3_dismissed_update_version";
   const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
 
   const originalFetch = window.fetch.bind(window);
@@ -542,6 +545,37 @@
     return true;
   }
 
+  async function fetchLatestReleaseFallback() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await originalFetch(UPDATE_LATEST_PAGE_URL, {
+        method: "GET",
+        redirect: "follow",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const finalUrl = String(response.url || "");
+      const m = finalUrl.match(/\/releases\/tag\/(v?[\d.]+)\b/i);
+      if (!m) throw new Error("Could not parse latest release tag from redirect");
+      const tag = m[1];
+      return {
+        tag_name: tag,
+        html_url: finalUrl,
+        body: "",
+        assets: [
+          {
+            name: UPDATE_ASSET_NAME,
+            browser_download_url: `${UPDATE_DOWNLOAD_BASE}/${encodeURIComponent(tag)}/${UPDATE_ASSET_NAME}`,
+            size: 0,
+          },
+        ],
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function fetchLatestRelease() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -557,6 +591,9 @@
       });
       if (!response.ok) throw new Error(`GitHub release HTTP ${response.status}`);
       return await response.json();
+    } catch (apiErr) {
+      console.warn("[tasmee3-mobile] GitHub API failed, falling back to releases/latest redirect", apiErr);
+      return await fetchLatestReleaseFallback();
     } finally {
       clearTimeout(timer);
     }
@@ -567,21 +604,37 @@
     const tag = String(release.tag_name || "").trim();
     const latestVersion = tag.replace(/^v/i, "");
     if (!latestVersion) return null;
-    const assets = Array.isArray(release.assets) ? release.assets : [];
-    const asset = assets.find(
-      (item) => item && item.name === UPDATE_ASSET_NAME && item.browser_download_url
-    );
-    if (!asset) return null;
     if (compareVersions(latestVersion, installedVersion) <= 0) return null;
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    const asset =
+      assets.find((item) => item && item.name === UPDATE_ASSET_NAME && item.browser_download_url) ||
+      assets.find((item) => item && typeof item.name === "string" && item.name.toLowerCase().endsWith(".apk") && item.browser_download_url);
+    const downloadUrl = asset
+      ? String(asset.browser_download_url)
+      : String(release.html_url || UPDATE_LATEST_PAGE_URL);
     return {
       tag,
       latestVersion,
       currentVersion: String(installedVersion || MOBILE_VERSION),
-      downloadUrl: `${UPDATE_DOWNLOAD_BASE}/${encodeURIComponent(tag)}/${UPDATE_ASSET_NAME}`,
-      size: Number(asset.size) || 0,
-      releaseUrl: String(release.html_url || ""),
+      downloadUrl,
+      size: asset ? Number(asset.size) || 0 : 0,
+      releaseUrl: String(release.html_url || UPDATE_LATEST_PAGE_URL),
       notes: String(release.body || ""),
     };
+  }
+
+  function getDismissedUpdateVersion() {
+    try {
+      return String(localStorage.getItem(UPDATE_DISMISSED_KEY) || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function setDismissedUpdateVersion(version) {
+    try {
+      if (version) localStorage.setItem(UPDATE_DISMISSED_KEY, String(version));
+    } catch (_) {}
   }
 
   function formatSizeBytes(size) {
@@ -645,6 +698,9 @@
     const dismissBtn = banner.querySelector(".m-update-dismiss");
     if (dismissBtn) {
       dismissBtn.addEventListener("click", () => {
+        if (updateState.latest && updateState.latest.latestVersion) {
+          setDismissedUpdateVersion(updateState.latest.latestVersion);
+        }
         banner.classList.add("hidden");
       });
     }
@@ -694,7 +750,12 @@
       const release = await fetchLatestRelease();
       const update = buildUpdateInfo(release, info.version || MOBILE_VERSION);
       if (update) {
-        showUpdateBanner(update);
+        const dismissed = getDismissedUpdateVersion();
+        const isDismissedSameOrNewer =
+          !manual && dismissed && compareVersions(dismissed, update.latestVersion) >= 0;
+        if (!isDismissedSameOrNewer) {
+          showUpdateBanner(update);
+        }
         if (manual) {
           setUpdateStatus(
             `يوجد تحديث جديد: الإصدار ${update.latestVersion} (لديك ${update.currentVersion}).`

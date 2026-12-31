@@ -5099,5 +5099,47 @@
     if (s && a) playSheikhAyah(s, a, { continuous: true });
   });
 
+  // Desktop in-app update check (skipped inside Android mobile wrapper which has its own banner)
+  if (!window.__TASMEE3_MOBILE__) {
+    setTimeout(async () => {
+      try {
+        const info = await api("/api/update/check");
+        if (!info || !info.update_available) return;
+        const dismissKey = "tasmee3_desktop_dismissed_ver";
+        if (localStorage.getItem(dismissKey) === info.latest_version) return;
+        const bar = document.createElement("div");
+        bar.id = "desktop-update-banner";
+        bar.className = "quran-ayah-tap-bar";
+        bar.style.bottom = "16px";
+        bar.innerHTML =
+          `<span class="quran-ayah-tap-label">تحديث جديد v${escapeHtml(info.latest_version)} متاح</span>` +
+          `<button id="btn-desktop-update-now" class="btn btn-primary btn-sm" type="button">حدّث الآن</button>` +
+          `<button id="btn-desktop-update-close" class="icon-btn" type="button" aria-label="إغلاق">✕</button>`;
+        document.body.appendChild(bar);
+        const btnNow = $("btn-desktop-update-now");
+        const btnClose = $("btn-desktop-update-close");
+        if (btnClose) {
+          btnClose.addEventListener("click", () => {
+            localStorage.setItem(dismissKey, info.latest_version);
+            bar.remove();
+          });
+        }
+        if (btnNow) {
+          btnNow.addEventListener("click", async () => {
+            if (!info.can_auto_update) {
+              window.open(info.release_url, "_blank", "noopener");
+              return;
+            }
+            btnNow.disabled = true;
+            btnNow.textContent = "جارٍ التحديث...";
+            const res = await api("/api/update/apply", { method: "POST" });
+            btnNow.textContent = res && res.ok ? "تم التحديث ✓" : "فشل التحديث";
+            if (res && res.message) alert(res.message);
+          });
+        }
+      } catch (_e) {}
+    }, 2500);
+  }
+
   boot();
 })();

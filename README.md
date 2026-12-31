@@ -111,3 +111,11 @@ Ayah tafsir and English meaning («المكتبة») are included with **written
 - **English Meaning**: Rowwad Translation Center (`english_rwwad`, `v1.0.22`) — المصدر: [QuranEnc.com](https://quranenc.com)
 
 > **License Notice**: QuranEnc tafsir and translation texts are **not** licensed under MIT; they remain subject to QuranEnc.com / IslamHouse terms and are displayed unchanged with attribution and footnotes. Texts are fetched at build time via `scripts/build_tafsir_db.py` (never committed to this public repository) and refreshed on each release.
+
+## Desktop Update (One Command)
+
+On Linux / macOS:
+```bash
+cd ~/tasmee3-quran && git pull --ff-only origin main && .venv/bin/pip install -q -e . && ./install.sh
+```
+Or click **«حدّث الآن»** in the in-app desktop update banner when a newer release is available.
