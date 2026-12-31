@@ -181,3 +181,30 @@ def test_storage_persists_new_notification_settings(tmp_path: Path):
     assert updated["quran_reminder_enabled"] is True
     assert updated["quran_reminder_time"] == "19:30"
     assert updated["quran_followup_delay_hours"] == 2
+
+
+def test_fasting_reminders_opt_in_white_days_and_mon_thu():
+    from datetime import datetime, timezone
+    from tasmee3.notifications import compute_notification_schedule, gregorian_to_hijri
+
+    hy, hm, hd = gregorian_to_hijri(2026, 12, 31)
+    assert hy >= 1447 and 1 <= hm <= 12 and 1 <= hd <= 30
+
+    now = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
+    # Default off -> zero fasting reminders (no spam)
+    default_sched = compute_notification_schedule({}, now=now)
+    assert not any(r.key.startswith("fasting_") for r in default_sched)
+
+    # Opt-in white days + Mon/Thu -> schedules white day eve/morning + next Mon/Thu eve
+    opt_in_sched = compute_notification_schedule(
+        {
+            "fasting_white_days_enabled": True,
+            "fasting_mon_thu_enabled": True,
+            "fasting_eve_time": "20:00",
+            "fasting_morning_time": "05:30",
+        },
+        now=now,
+    )
+    keys = {r.key for r in opt_in_sched}
+    assert "fasting_white_morning" in keys or "fasting_white_eve" in keys
+    assert "fasting_mon_thu" in keys

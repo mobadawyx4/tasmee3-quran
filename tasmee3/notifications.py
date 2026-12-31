@@ -196,7 +196,103 @@ def compute_notification_schedule(
                 )
             )
 
+    # Opt-in Fasting: White Days (Hijri 13, 14, 15 — evening before + morning of)
+    if bool(settings.get("fasting_white_days_enabled", False)):
+        eve_h, eve_m = parse_hhmm(str(settings.get("fasting_eve_time", "20:00")), "20:00")
+        morn_h, morn_m = parse_hhmm(str(settings.get("fasting_morning_time", "05:30")), "05:30")
+        for offset in range(0, 35):
+            cand_date = (current + timedelta(days=offset)).date()
+            _, _, h_day = gregorian_to_hijri(cand_date.year, cand_date.month, cand_date.day)
+            if h_day in (13, 14, 15):
+                eve_dt = current.replace(
+                    year=cand_date.year, month=cand_date.month, day=cand_date.day,
+                    hour=eve_h, minute=eve_m, second=0, microsecond=0,
+                ) - timedelta(days=1)
+                morn_dt = current.replace(
+                    year=cand_date.year, month=cand_date.month, day=cand_date.day,
+                    hour=morn_h, minute=morn_m, second=0, microsecond=0,
+                )
+                if eve_dt > current:
+                    reminders.append(
+                        ScheduledReminder(
+                            id=ID_FASTING_WHITE_EVE,
+                            key="fasting_white_eve",
+                            action=ACTION_FASTING,
+                            title="تذكير بصيام الأيام البيض",
+                            body=f"غداً {h_day} هجرياً — من الأيام البيض، ذكّر نفسك بالنية.",
+                            trigger_at_ms=_dt_to_ms(eve_dt),
+                            trigger_iso=eve_dt.isoformat(),
+                            is_followup=False,
+                        )
+                    )
+                if morn_dt > current:
+                    reminders.append(
+                        ScheduledReminder(
+                            id=ID_FASTING_WHITE_MORNING,
+                            key="fasting_white_morning",
+                            action=ACTION_FASTING,
+                            title="اليوم من الأيام البيض",
+                            body=f"اليوم {h_day} هجرياً — تقبّل الله صيامك.",
+                            trigger_at_ms=_dt_to_ms(morn_dt),
+                            trigger_iso=morn_dt.isoformat(),
+                            is_followup=False,
+                        )
+                    )
+                break
+
+    # Opt-in Fasting: Monday & Thursday (evening before, no spam)
+    if bool(settings.get("fasting_mon_thu_enabled", False)):
+        eve_h, eve_m = parse_hhmm(str(settings.get("fasting_eve_time", "20:00")), "20:00")
+        for offset in range(0, 8):
+            cand_date = (current + timedelta(days=offset)).date()
+            # Python weekday: Monday=0, Thursday=3
+            if cand_date.weekday() in (0, 3):
+                eve_dt = current.replace(
+                    year=cand_date.year, month=cand_date.month, day=cand_date.day,
+                    hour=eve_h, minute=eve_m, second=0, microsecond=0,
+                ) - timedelta(days=1)
+                if eve_dt > current:
+                    day_ar = "الاثنين" if cand_date.weekday() == 0 else "الخميس"
+                    reminders.append(
+                        ScheduledReminder(
+                            id=ID_FASTING_MON_THU,
+                            key="fasting_mon_thu",
+                            action=ACTION_FASTING,
+                            title=f"تذكير بصيام يوم {day_ar}",
+                            body=f"غداً {day_ar} — صيام نافلة مبارك بإذن الله.",
+                            trigger_at_ms=_dt_to_ms(eve_dt),
+                            trigger_iso=eve_dt.isoformat(),
+                            is_followup=False,
+                        )
+                    )
+                    break
+
     return reminders
+
+
+ID_FASTING_WHITE_EVE = 1105
+ID_FASTING_WHITE_MORNING = 1106
+ID_FASTING_MON_THU = 1107
+ACTION_FASTING = "fasting"
+
+
+def gregorian_to_hijri(year: int, month: int, day: int) -> tuple[int, int, int]:
+    """Convert Gregorian (Y, M, D) to tabular Islamic Hijri (H_year, H_month, H_day) offline."""
+    # Fliegel-Van Flandern Julian Day Number
+    a = (14 - month) // 12
+    y = year + 4800 - a
+    m = month + 12 * a - 3
+    jdn = day + (153 * m + 2) // 5 + 365 * y + y // 4 - y // 100 + y // 400 - 32045
+    # Tabular Islamic calendar conversion
+    l = jdn - 1948440 + 10632
+    n = (l - 1) // 10631
+    l = l - 10631 * n + 354
+    j = ((10985 - l) // 5316) * ((50 * l) // 17719) + (l // 5670) * ((43 * l) // 15238)
+    l = l - ((30 - j) // 15) * ((17719 * j) // 50) - (j // 16) * ((15238 * j) // 43) + 29
+    h_month = (24 * l) // 709
+    h_day = l - (709 * h_month) // 24
+    h_year = 30 * n + j - 30
+    return int(h_year), int(h_month), int(h_day)
 
 
 def reschedule_after_reboot(

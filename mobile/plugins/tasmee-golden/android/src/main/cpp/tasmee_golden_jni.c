@@ -218,6 +218,20 @@ typedef struct {
 
 /* ---- Core Golden judging (strictly blind — NO tsm_engine_expect) -------------------------- */
 
+static void live_update_expect(golden_live *g) {
+    if (!g || !g->engine || !g->committed || !g->ctx || !g->ctx->table) return;
+    int cur_idx = tsm_session_current_ayah_index(g->committed);
+    if (cur_idx < 0 || cur_idx >= g->committed->n) return;
+    int ayah_num = g->committed->ayahs[cur_idx].number;
+    if (ayah_num == g->last_reset + 100000) return; /* no-op guard */
+    tsm_span row;
+    if (ayah_num >= 1 && tsm_table_get(g->ctx->table, g->surah, ayah_num, &row)) {
+        tsm_engine_expect(g->engine, &row, 1);
+    } else {
+        tsm_engine_expect(g->engine, NULL, 0);
+    }
+}
+
 static bool live_judge(golden_live *g, const tsm_cp *text, int n, bool is_final, bool tail) {
     if (g->done) return false;
     tsm_session *s = tsm_session_copy(g->committed);
@@ -236,6 +250,7 @@ static bool live_judge(golden_live *g, const tsm_cp *text, int n, bool is_final,
         tsm_session_free(g->committed);
         g->committed = s;
         g->done = complete;
+        live_update_expect(g);
     } else {
         tsm_session_free(s);
     }
@@ -358,6 +373,7 @@ static golden_live *live_create(golden_ctx *ctx, int surah, int start_ayah, int 
         return NULL;
     }
     tsm_lane_reset(g->lane);
+    live_update_expect(g);
     /* Internal 1.0 s leading silence */
     live_feed_lead_silence(g);
     return g;
