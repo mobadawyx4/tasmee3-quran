@@ -48,8 +48,6 @@
       hide_text_default: true,
       save_recordings: false,
       live_alert_sound: true,
-      tasmee_mode: "offline",
-      online_consent: false,
       adhkar_reminders_enabled: false,
       adhkar_morning_reminder_enabled: false,
       adhkar_evening_reminder_enabled: false,
@@ -119,24 +117,6 @@
     liveUploading: false,
     liveLastState: null,
     liveAlertSeenKeys: new Set(),
-    // Online (Groq free tier) live transcription state
-    liveOnlineActive: false,
-    liveOnlineFallback: false,
-    liveOnlineKey: "",
-    liveOnlineChunks: [],
-    liveOnlineSamples: 0,
-    liveOnlineFreshSamples: 0,
-    liveOnlineSilenceSamples: 0,
-    liveOnlinePeakRms: 0,
-    liveOnlineOverlapChunks: [],
-    liveOnlineOverlapRate: 48000,
-    liveOnlineQueue: [],
-    liveOnlineUploading: false,
-    liveOnlineInFlight: null,
-    liveOnlineLastReqAt: 0,
-    liveOnlineCatchupNeeded: false,
-    liveSourceGeneration: 0,
-    liveFallbackNotice: "",
     alertAudioCtx: null,
     alertBeepNextAt: 0,
     drillActive: false,
@@ -405,12 +385,6 @@
     settingLiveSound: $("setting-live-sound"),
     btnTestSound: $("btn-test-sound"),
     settingSaveAudio: $("setting-save-audio"),
-    tasmeeOnlineBlock: $("tasmee-online-block"),
-    settingOnlineConsent: $("setting-online-consent"),
-    settingGroqKey: $("setting-groq-key"),
-    settingOnlineStatus: $("setting-online-status"),
-    btnToggleGroqKey: $("btn-toggle-groq-key"),
-    btnClearGroqKey: $("btn-clear-groq-key"),
     settingAdhkarMorningReminder: $("setting-adhkar-morning-reminder"),
     settingAdhkarEveningReminder: $("setting-adhkar-evening-reminder"),
     settingAdhkarMorningTime: $("setting-adhkar-morning-time"),
@@ -529,7 +503,7 @@
   // ---------- View Routing ----------
   function showView(viewName, { pushPrev = true, skipQuranLoad = false } = {}) {
     const valid = ["home", "reader", "adhkar", "quran", "log", "mistakes", "history", "settings"];
-    const target = valid.includes(viewName) ? viewName : "home";
+    let target = valid.includes(viewName) ? viewName : "home";
     if (
       pushPrev &&
       state.currentView !== target &&
@@ -1432,271 +1406,6 @@
     els.liveWordDetailBox.classList.add("hidden");
   }
 
-  // ---------- Online Tasmee (optional free Groq Whisper transcription) ----------
-  const GROQ_API_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
-  const GROQ_MODEL = "whisper-large-v3";
-  const GROQ_KEY_STORAGE = "tasmee3_groq_api_key";
-  const ONLINE_USAGE_STORAGE = "tasmee3_online_usage_v1";
-  const ONLINE_WINDOW_MIN_SEC = 2.5;
-  const ONLINE_WINDOW_MAX_SEC = 15.0;
-  const ONLINE_SILENCE_GATE_SEC = 1.1;
-  const ONLINE_OVERLAP_SEC = 1.5;
-  // Conservative local budget below Groq's published free-tier limits
-  // (console.groq.com/docs/rate-limits): 10 RPM, 100 RPD, 1.8K ASH, 7.2K ASD.
-  const ONLINE_BUDGET = Object.freeze({
-    requestsPerMinute: 9,
-    requestsPerDay: 90,
-    hourlyAudioSeconds: 1700,
-    dailyAudioSeconds: 6900,
-  });
-
-  function clamp01(v) {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return 0;
-    return Math.max(0, Math.min(1, n));
-  }
-
-  function getStoredGroqKey() {
-    try {
-      return String(localStorage.getItem(GROQ_KEY_STORAGE) || "").trim();
-    } catch (_) {
-      return "";
-    }
-  }
-
-  function setStoredGroqKey(key) {
-    try {
-      const clean = String(key || "").trim();
-      if (clean) localStorage.setItem(GROQ_KEY_STORAGE, clean);
-      else localStorage.removeItem(GROQ_KEY_STORAGE);
-    } catch (_) {}
-  }
-
-  function loadOnlineUsage() {
-    const now = Date.now();
-    let u = null;
-    try {
-      u = JSON.parse(localStorage.getItem(ONLINE_USAGE_STORAGE) || "null");
-    } catch (_) {
-      u = null;
-    }
-    const day = localDayStr();
-    if (!u || typeof u !== "object" || u.day !== day) {
-      u = { day, requests: 0, audioSeconds: 0, hourEvents: [], minuteEvents: [] };
-    }
-    u.requests = Math.max(0, Number(u.requests) || 0);
-    u.audioSeconds = Math.max(0, Number(u.audioSeconds) || 0);
-    u.hourEvents = (Array.isArray(u.hourEvents) ? u.hourEvents : []).filter(
-      (e) => e && Number(e.t) && now - Number(e.t) < 3600000
-    );
-    u.minuteEvents = (Array.isArray(u.minuteEvents) ? u.minuteEvents : []).filter(
-      (t) => Number(t) && now - Number(t) < 60000
-    );
-    return u;
-  }
-
-  function saveOnlineUsage(u) {
-    try {
-      localStorage.setItem(ONLINE_USAGE_STORAGE, JSON.stringify(u));
-    } catch (_) {}
-  }
-
-  function onlineUsageSummary() {
-    const u = loadOnlineUsage();
-    const hourSec = u.hourEvents.reduce((a, e) => a + (Number(e.sec) || 0), 0);
-    return {
-      requestsToday: u.requests,
-      audioSecondsToday: u.audioSeconds,
-      requestsLastMinute: u.minuteEvents.length,
-      audioSecondsLastHour: hourSec,
-    };
-  }
-
-  function reserveOnlineBudget(durationSec) {
-    const u = loadOnlineUsage();
-    const dur = Math.max(0, Number(durationSec) || 0);
-    if (u.requests >= ONLINE_BUDGET.requestsPerDay) {
-      return {
-        allowed: false,
-        message: "انتهت حصة الطلبات المجانية اليومية لخدمة Groq. سيُكمل التسميع الآن دون إنترنت دون فقدان الجلسة.",
-      };
-    }
-    if (u.minuteEvents.length >= ONLINE_BUDGET.requestsPerMinute) {
-      return {
-        allowed: false,
-        message: "تم بلوغ حد الطلبات المؤقت (لكل دقيقة) في الخدمة المجانية. سيُكمل التسميع الآن دون إنترنت دون فقدان الجلسة.",
-      };
-    }
-    const hourSec = u.hourEvents.reduce((a, e) => a + (Number(e.sec) || 0), 0);
-    if (hourSec + dur > ONLINE_BUDGET.hourlyAudioSeconds) {
-      return {
-        allowed: false,
-        message: "انتهت حصة الصوت المجانية لهذه الساعة. سيُكمل التسميع الآن دون إنترنت دون فقدان الجلسة.",
-      };
-    }
-    if (u.audioSeconds + dur > ONLINE_BUDGET.dailyAudioSeconds) {
-      return {
-        allowed: false,
-        message: "انتهت حصة الصوت المجانية اليومية. سيُكمل التسميع الآن دون إنترنت دون فقدان الجلسة.",
-      };
-    }
-    const now = Date.now();
-    u.requests += 1;
-    u.audioSeconds += dur;
-    u.minuteEvents.push(now);
-    u.hourEvents.push({ t: now, sec: dur });
-    saveOnlineUsage(u);
-    return { allowed: true, message: "" };
-  }
-
-  function groqSegmentConfidence(seg) {
-    const lp = Number(seg && seg.avg_logprob);
-    let conf = Number.isFinite(lp) ? Math.exp(Math.max(-5, Math.min(0, lp))) : 0.85;
-    const nsp = Number(seg && seg.no_speech_prob);
-    if (Number.isFinite(nsp) && nsp > 0) conf *= Math.max(0.2, 1 - Math.min(1, nsp));
-    return clamp01(conf);
-  }
-
-  function findGroqSegment(segments, start) {
-    if (!segments.length) return null;
-    if (!Number.isFinite(start)) return segments[0];
-    for (const seg of segments) {
-      const a = Number(seg.start);
-      const b = Number(seg.end);
-      if (Number.isFinite(a) && Number.isFinite(b) && start >= a - 0.08 && start <= b + 0.08) return seg;
-    }
-    return segments[0];
-  }
-
-  function parseGroqWords(data) {
-    const out = [];
-    const segments = Array.isArray(data && data.segments) ? data.segments.filter(Boolean) : [];
-    const rawWords = Array.isArray(data && data.words) ? data.words : [];
-    if (rawWords.length) {
-      for (const w of rawWords) {
-        const text = String((w && (w.word ?? w.text)) || "").trim();
-        if (!text) continue;
-        const seg = findGroqSegment(segments, Number(w.start));
-        let conf = Number(w.confidence ?? w.probability);
-        if (!Number.isFinite(conf)) conf = seg ? groqSegmentConfidence(seg) : 0.85;
-        conf = clamp01(conf);
-        const tokenCount = Math.max(1, text.split(/\s+/).filter(Boolean).length);
-        out.push({ text, confidence: conf, min_token_prob: conf, token_count: tokenCount });
-      }
-      if (out.length) return out;
-    }
-    if (segments.length) {
-      for (const seg of segments) {
-        const text = String(seg.text || "").trim();
-        if (!text) continue;
-        const conf = groqSegmentConfidence(seg);
-        const tokenCount = Math.max(1, text.split(/\s+/).filter(Boolean).length);
-        out.push({ text, confidence: conf, min_token_prob: conf, token_count: tokenCount });
-      }
-      if (out.length) return out;
-    }
-    const text = String((data && data.text) || "").trim();
-    if (text) {
-      out.push({
-        text,
-        confidence: 0.8,
-        min_token_prob: 0.8,
-        token_count: Math.max(1, text.split(/\s+/).filter(Boolean).length),
-      });
-    }
-    return out;
-  }
-
-  async function requestGroqTranscription(wavBlob, apiKey) {
-    const form = new FormData();
-    form.append("file", wavBlob, "window.wav");
-    form.append("model", GROQ_MODEL);
-    form.append("language", "ar");
-    form.append("response_format", "verbose_json");
-    form.append("temperature", "0");
-    form.append("timestamp_granularities[]", "word");
-    form.append("timestamp_granularities[]", "segment");
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 35000);
-    try {
-      let res;
-      try {
-        res = await fetch(GROQ_API_URL, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${apiKey}` },
-          body: form,
-          signal: controller.signal,
-        });
-      } catch (err) {
-        if (err && err.name === "AbortError") {
-          const e = new Error("timeout");
-          e.code = "timeout";
-          throw e;
-        }
-        throw err;
-      }
-      if (!res.ok) {
-        const e = new Error(`groq-http-${res.status}`);
-        e.status = res.status;
-        throw e;
-      }
-      const data = await res.json();
-      return parseGroqWords(data);
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  function onlineFailureMessage(err) {
-    const status = err && Number(err.status);
-    if (status === 429) {
-      return "تم استهلاك الحصة المجانية لخدمة Groq مؤقتاً (429). تم التحويل تلقائياً إلى التسميع دون إنترنت دون فقدان الجلسة.";
-    }
-    if (status === 401 || status === 403) {
-      return "مفتاح Groq غير صالح أو غير مصرّح له. تم التحويل تلقائياً إلى التسميع دون إنترنت دون فقدان الجلسة.";
-    }
-    if (status === 413) {
-      return "المقطع الصوتي أكبر من حد الخدمة. تم التحويل تلقائياً إلى التسميع دون إنترنت دون فقدان الجلسة.";
-    }
-    if (err && err.code === "timeout") {
-      return "انتهت مهلة الاتصال بخدمة Groq. تم التحويل تلقائياً إلى التسميع دون إنترنت دون فقدان الجلسة.";
-    }
-    return "تعذّر الاتصال بخدمة Groq المجانية. تم التحويل تلقائياً إلى التسميع دون إنترنت دون فقدان الجلسة.";
-  }
-
-  function showLiveFallbackNotice(msg) {
-    state.liveFallbackNotice = msg;
-    showLiveChunkWarning(msg);
-  }
-
-  function resetOnlineLiveState() {
-    state.liveOnlineActive = false;
-    state.liveOnlineFallback = false;
-    state.liveOnlineKey = "";
-    state.liveOnlineChunks = [];
-    state.liveOnlineSamples = 0;
-    state.liveOnlineFreshSamples = 0;
-    state.liveOnlineSilenceSamples = 0;
-    state.liveOnlinePeakRms = 0;
-    state.liveOnlineOverlapChunks = [];
-    state.liveOnlineOverlapRate = state.inputSampleRate || 48000;
-    state.liveOnlineQueue = [];
-    state.liveOnlineUploading = false;
-    state.liveOnlineInFlight = null;
-    state.liveOnlineLastReqAt = 0;
-    state.liveOnlineCatchupNeeded = false;
-    state.liveSourceGeneration += 1;
-    state.liveFallbackNotice = "";
-  }
-
-  function clearOnlineAccumulators() {
-    state.liveOnlineChunks = [];
-    state.liveOnlineSamples = 0;
-    state.liveOnlineFreshSamples = 0;
-    state.liveOnlineSilenceSamples = 0;
-    state.liveOnlinePeakRms = 0;
-  }
-
   function applyLiveStateFromPayload(data, sid) {
     if (!data || !data.state) return;
     renderLiveState(data.state);
@@ -1715,186 +1424,6 @@
       // Backward-compatibility fallback for older payloads without alerts[]
       playLiveAlertSound(false);
     }
-  }
-
-  function queueOnlineWindow({ forcedCut = false } = {}) {
-    if (!state.liveOnlineActive || state.liveOnlineFallback) return false;
-    const rate = state.inputSampleRate || 48000;
-    if (state.liveOnlineSamples <= 0) return false;
-    const rawChunks = state.liveOnlineChunks.slice();
-    const totalSamples = state.liveOnlineSamples;
-    const fresh = state.liveOnlineFreshSamples;
-    const peak = state.liveOnlinePeakRms;
-    clearOnlineAccumulators();
-    if (peak < 0.012 || fresh < Math.round(0.15 * rate)) return false;
-    const durationSeconds = Math.max(0.1, totalSamples / rate);
-    const blob = encodeWav16kMono(rawChunks, rate);
-    if (!blob || blob.size <= 44) return false;
-    state.liveOnlineQueue.push({
-      blob,
-      durationSeconds,
-      endsMidSpeech: Boolean(forcedCut),
-    });
-    if (forcedCut) {
-      // Seed the next rolling window with a short trailing overlap so a word split
-      // at the forced cut still has context; backend overlap dedupe removes repeats.
-      const overlapSamples = Math.round(ONLINE_OVERLAP_SEC * rate);
-      let acc = 0;
-      const tail = [];
-      for (let i = rawChunks.length - 1; i >= 0 && acc < overlapSamples; i--) {
-        const c = rawChunks[i];
-        const take = Math.min(c.length, overlapSamples - acc);
-        const piece = take === c.length ? c : c.slice(c.length - take);
-        tail.unshift(piece);
-        acc += piece.length;
-      }
-      if (tail.length) {
-        state.liveOnlineChunks = tail;
-        state.liveOnlineSamples = acc;
-        state.liveOnlineFreshSamples = 0;
-        state.liveOnlineSilenceSamples = 0;
-        state.liveOnlinePeakRms = 0;
-      }
-    }
-    drainOnlineQueue();
-    return true;
-  }
-
-  function fallbackToOffline(sid, message, failedItem = null) {
-    if (!state.liveOnlineActive || state.liveOnlineFallback) return;
-    if (state.liveSessionId !== sid) return;
-    state.liveOnlineFallback = true;
-    state.liveSourceGeneration += 1;
-    showLiveFallbackNotice(
-      message || "تعذّر التسميع عبر الإنترنت. تم التحويل تلقائياً إلى التسميع دون إنترنت دون فقدان الجلسة."
-    );
-    const pendingOnline = [];
-    if (failedItem && failedItem.blob) pendingOnline.push(failedItem);
-    for (const item of state.liveOnlineQueue) {
-      if (item && item.blob) pendingOnline.push(item);
-    }
-    state.liveOnlineQueue = [];
-    state.liveOnlineInFlight = null;
-    if (state.liveOnlineChunks.length > 0) {
-      state.livePendingChunks = state.liveOnlineChunks.slice();
-      state.livePendingSamples = state.liveOnlineSamples;
-      state.liveSilenceSamples = state.liveOnlineSilenceSamples;
-      state.liveChunkPeakRms = state.liveOnlinePeakRms;
-    }
-    clearOnlineAccumulators();
-    state.liveOnlineOverlapChunks = [];
-    state.liveOnlineKey = "";
-    for (const item of pendingOnline) {
-      enqueueLiveChunk(item.blob, 0.0, false);
-    }
-  }
-
-  async function drainOnlineQueue() {
-    if (state.liveOnlineUploading) return;
-    state.liveOnlineUploading = true;
-    try {
-      while (
-        state.liveOnlineQueue.length > 0 &&
-        state.liveSessionId &&
-        state.liveOnlineActive &&
-        !state.liveOnlineFallback
-      ) {
-        const item = state.liveOnlineQueue.shift();
-        const sid = state.liveSessionId;
-        const gen = state.liveSourceGeneration;
-        const budget = reserveOnlineBudget(item.durationSeconds);
-        if (!budget.allowed) {
-          fallbackToOffline(sid, budget.message, item);
-          break;
-        }
-        state.liveOnlineInFlight = item;
-        state.liveOnlineLastReqAt = Date.now();
-        const startedAt = performance.now();
-        let words = null;
-        let failure = null;
-        try {
-          words = await requestGroqTranscription(item.blob, state.liveOnlineKey);
-        } catch (err) {
-          failure = err;
-        }
-        if (
-          gen !== state.liveSourceGeneration ||
-          state.liveSessionId !== sid ||
-          state.liveOnlineFallback
-        ) {
-          break;
-        }
-        state.liveOnlineInFlight = null;
-        if (failure) {
-          fallbackToOffline(sid, onlineFailureMessage(failure), item);
-          break;
-        }
-        try {
-          const res = await fetch(`/api/live/${encodeURIComponent(sid)}/words`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              words: words || [],
-              duration_seconds: item.durationSeconds,
-              latency_ms: Math.max(0, performance.now() - startedAt),
-              ends_mid_speech: Boolean(item.endsMidSpeech),
-              provider: "groq",
-            }),
-          });
-          if (!res.ok) {
-            const err = new Error(`words-http-${res.status}`);
-            err.status = res.status;
-            throw err;
-          }
-          const data = await res.json();
-          if (
-            gen !== state.liveSourceGeneration ||
-            state.liveSessionId !== sid ||
-            state.liveOnlineFallback
-          ) {
-            break;
-          }
-          applyLiveStateFromPayload(data, sid);
-        } catch (err) {
-          if (err && (err.status === 404 || err.status === 409)) break;
-          if (
-            gen !== state.liveSourceGeneration ||
-            state.liveSessionId !== sid ||
-            state.liveOnlineFallback
-          ) {
-            break;
-          }
-          fallbackToOffline(
-            sid,
-            "تعذّر إرسال نتيجة التعرف إلى جلسة التسميع المحلية. سيُكمل التسميع الآن دون إنترنت دون فقدان الجلسة.",
-            item
-          );
-          break;
-        }
-      }
-    } finally {
-      state.liveOnlineInFlight = null;
-      state.liveOnlineUploading = false;
-    }
-  }
-
-  function waitForOnlineQueueIdle() {
-    return new Promise((resolve) => {
-      const check = () => {
-        if (
-          !state.liveOnlineActive ||
-          state.liveOnlineFallback ||
-          (!state.liveOnlineUploading &&
-            state.liveOnlineQueue.length === 0 &&
-            !state.liveOnlineInFlight)
-        ) {
-          resolve();
-        } else {
-          setTimeout(check, 80);
-        }
-      };
-      check();
-    });
   }
 
   function enqueueLiveChunk(wavBlob, overlapSeconds = 0.0, endsMidSpeech = false) {
@@ -1921,20 +1450,16 @@
           });
           if (state.liveSessionId !== sid) break;
           if (!res.ok) {
-            if (!state.liveOnlineFallback) {
-              showLiveChunkWarning("تعذر تحليل مقطع صوتي — يستمر التسجيل بشكل طبيعي.");
-            }
+            showLiveChunkWarning("تعذر تحليل مقطع صوتي — يستمر التسجيل بشكل طبيعي.");
             continue;
           }
-          if (!state.liveOnlineFallback) clearLiveChunkWarning();
+          clearLiveChunkWarning();
           const data = await res.json();
           if (state.liveSessionId !== sid) break;
           applyLiveStateFromPayload(data, sid);
         } catch (_) {
           if (state.liveSessionId !== sid) break;
-          if (!state.liveOnlineFallback) {
-            showLiveChunkWarning("تعذر تحليل مقطع صوتي — يستمر التسجيل بشكل طبيعي.");
-          }
+          showLiveChunkWarning("تعذر تحليل مقطع صوتي — يستمر التسجيل بشكل طبيعي.");
         }
       }
     } finally {
@@ -2045,7 +1570,6 @@
     state.liveOverlapTail = null;
     state.liveSilenceSamples = 0;
     state.liveChunkPeakRms = 0;
-    resetOnlineLiveState();
     clearLiveChunkWarning();
     if (sid) {
       fetch(`/api/live/${encodeURIComponent(sid)}`, { method: "DELETE" }).catch(() => {});
@@ -2070,22 +1594,7 @@
     unlockLiveAlertAudio();
     clearMicError();
     clearLiveChunkWarning();
-    resetOnlineLiveState();
     stopListenPlayback();
-
-    const wantsOnline = state.settings.tasmee_mode === "online";
-    let onlineKey = "";
-    if (wantsOnline) {
-      if (!state.settings.online_consent) {
-        showMicError("يلزم الموافقة الصريحة على إرسال الصوت للتسميع عبر الإنترنت من الإعدادات أولاً، أو اختيار الوضع دون إنترنت.");
-        return;
-      }
-      onlineKey = getStoredGroqKey();
-      if (!onlineKey) {
-        showMicError("أضف مفتاح Groq المجاني في الإعدادات لاستخدام التسميع عبر الإنترنت، أو اختر الوضع دون إنترنت.");
-        return;
-      }
-    }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showMicError("المتصفح لا يدعم التسجيل المباشر من الميكروفون. يمكنك اختيار ملف صوتي بدلاً من ذلك.");
@@ -2103,7 +1612,6 @@
             end_ayah: state.endAyah,
             mode: state.settings.mode,
             start_word_offset: state.drillActive ? state.drillWordOffset : 0,
-            online_mode: wantsOnline,
           }),
         });
         const data = await res.json();
@@ -2120,15 +1628,6 @@
         state.liveUploadQueue = [];
         state.liveAlertSeenKeys = new Set();
         state.alertBeepNextAt = 0;
-        state.liveOnlineActive = Boolean(data.online_mode);
-        if (state.liveOnlineActive) {
-          state.liveOnlineFallback = false;
-          state.liveOnlineKey = onlineKey;
-          state.liveOnlineQueue = [];
-          state.liveOnlineUploading = false;
-          state.liveOnlineInFlight = null;
-          state.liveSourceGeneration += 1;
-        }
         setResultsViewActive(false);
         renderLiveState(data.state);
       } catch (_) {
@@ -2176,36 +1675,6 @@
         const rms = Math.sqrt(sum / copy.length);
 
         if (state.liveMode && state.liveSessionId) {
-          if (state.liveOnlineActive && !state.liveOnlineFallback) {
-            state.liveOnlineChunks.push(copy);
-            state.liveOnlineSamples += copy.length;
-            state.liveOnlineFreshSamples += copy.length;
-            if (rms > state.liveOnlinePeakRms) state.liveOnlinePeakRms = rms;
-            if (rms < SILENCE_RMS) state.liveOnlineSilenceSamples += copy.length;
-            else state.liveOnlineSilenceSamples = 0;
-
-            const rate = state.inputSampleRate || 48000;
-            const windowSec = state.liveOnlineSamples / rate;
-            const freshSec = state.liveOnlineFreshSamples / rate;
-            const silenceSec = state.liveOnlineSilenceSamples / rate;
-            const hasSpeech = state.liveOnlinePeakRms >= 0.012;
-            if (windowSec >= ONLINE_WINDOW_MAX_SEC) {
-              if (hasSpeech) {
-                queueOnlineWindow({ forcedCut: true });
-              } else {
-                clearOnlineAccumulators();
-              }
-            } else if (
-              hasSpeech &&
-              windowSec >= ONLINE_WINDOW_MIN_SEC &&
-              freshSec >= 0.3 &&
-              silenceSec >= ONLINE_SILENCE_GATE_SEC
-            ) {
-              queueOnlineWindow({ forcedCut: false });
-            }
-            return;
-          }
-
           state.livePendingChunks.push(copy);
           state.livePendingSamples += copy.length;
           if (rms > state.liveChunkPeakRms) state.liveChunkPeakRms = rms;
@@ -2281,16 +1750,6 @@
     }
   }
 
-  function flushOnlineTailOnStop() {
-    if (!state.liveOnlineActive || state.liveOnlineFallback) return;
-    const rate = state.inputSampleRate || 48000;
-    const freshSec = state.liveOnlineFreshSamples / rate;
-    if (freshSec >= 0.2 && state.liveOnlinePeakRms >= 0.012) {
-      queueOnlineWindow({ forcedCut: false });
-    }
-    clearOnlineAccumulators();
-  }
-
   function flushOfflineTailOnStop() {
     const rate = state.inputSampleRate || 48000;
     const tailSec = state.livePendingSamples / rate;
@@ -2325,24 +1784,15 @@
       state.isChecking = true;
       els.btnLiveStop.disabled = true;
       try {
-        if (state.liveOnlineActive && !state.liveOnlineFallback) {
-          flushOnlineTailOnStop();
-          await waitForOnlineQueueIdle();
-          flushOfflineTailOnStop();
-          await waitForLiveQueueIdle();
-        } else {
-          flushOfflineTailOnStop();
-          await waitForLiveQueueIdle();
-        }
+        flushOfflineTailOnStop();
+        await waitForLiveQueueIdle();
 
-        const hadOnlineFallback = Boolean(state.liveOnlineFallback || state.liveFallbackNotice);
         const sid = state.liveSessionId;
         state.liveSessionId = null;
         const res = await fetch(`/api/live/${encodeURIComponent(sid)}/finish`, { method: "POST" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "تعذر إنهاء الجلسة.");
 
-        resetOnlineLiveState();
         clearLiveChunkWarning();
         exitLiveVisualMode();
         setHiddenMode(false);
@@ -2357,12 +1807,8 @@
           state.liveAlertSeenKeys.add(seenKey);
           playLiveAlertSound(false);
         }
-        if (hadOnlineFallback) {
-          showTransientToast("اكتملت الجلسة محلياً بعد تعذّر الخدمة عبر الإنترنت دون فقدان التسميع.");
-        }
         refreshBackgroundHomeData();
       } catch (err) {
-        resetOnlineLiveState();
         clearLiveChunkWarning();
         showMicError(`حدث خطأ أثناء إنهاء الجلسة: ${err.message}`);
         exitLiveVisualMode();
@@ -2807,67 +2253,9 @@
     return checked ? checked.value : "normal";
   }
 
-  function setTasmeeModeRadio(mode) {
-    const target = mode === "online" ? "online" : "offline";
-    document.querySelectorAll('input[name="setting-tasmee-mode"]').forEach((r) => {
-      r.checked = r.value === target;
-    });
-    if (els.tasmeeOnlineBlock) {
-      els.tasmeeOnlineBlock.classList.toggle("is-online-selected", target === "online");
-    }
-  }
-
-  function getTasmeeModeRadio() {
-    const checked = document.querySelector('input[name="setting-tasmee-mode"]:checked');
-    return checked && checked.value === "online" ? "online" : "offline";
-  }
-
-  function setOnlineStatus(text, tone = "") {
-    if (!els.settingOnlineStatus) return;
-    els.settingOnlineStatus.textContent = text || "";
-    els.settingOnlineStatus.classList.toggle("is-error", tone === "error");
-    els.settingOnlineStatus.classList.toggle("is-ready", tone === "ready");
-  }
-
-  function refreshOnlineSettingsStatus() {
-    if (!els.settingOnlineStatus) return;
-    const mode = getTasmeeModeRadio();
-    const key = els.settingGroqKey ? els.settingGroqKey.value.trim() : "";
-    const consent = Boolean(els.settingOnlineConsent && els.settingOnlineConsent.checked);
-    const u = onlineUsageSummary();
-    const budget = `استخدام اليوم المحلي: ${toArabicDigits(u.requestsToday)} من ${toArabicDigits(ONLINE_BUDGET.requestsPerDay)} طلب • ${toArabicDigits(Math.round(u.audioSecondsToday))} ثانية صوت (حد آمن).`;
-    if (mode === "online") {
-      if (!consent) {
-        setOnlineStatus(`اختر الموافقة الصريحة على إرسال الصوت قبل حفظ الوضع عبر الإنترنت. ${budget}`, "error");
-        return;
-      }
-      if (!key) {
-        setOnlineStatus(`أضف مفتاح Groq المجاني قبل حفظ الوضع عبر الإنترنت. ${budget}`, "error");
-        return;
-      }
-      setOnlineStatus(
-        `جاهز للتسميع عبر الإنترنت (Groq Whisper). ${budget} عند نفاد الحصة أو انقطاع الشبكة يتحول تلقائياً إلى الوضع دون إنترنت.`,
-        "ready"
-      );
-      return;
-    }
-    setOnlineStatus(`الوضع دون إنترنت (المحرك المحلي Golden) — لا يُرسل أي صوت خارج جهازك. ${budget}`);
-  }
-
   function applySettingsToUI(s) {
     state.settings = s;
     setModeRadio(s.mode);
-    setTasmeeModeRadio(s.tasmee_mode === "online" ? "online" : "offline");
-    if (els.settingOnlineConsent) els.settingOnlineConsent.checked = Boolean(s.online_consent);
-    if (els.settingGroqKey) {
-      els.settingGroqKey.value = getStoredGroqKey();
-      els.settingGroqKey.type = "password";
-    }
-    if (els.btnToggleGroqKey) {
-      els.btnToggleGroqKey.textContent = "إظهار";
-      els.btnToggleGroqKey.setAttribute("aria-pressed", "false");
-    }
-    refreshOnlineSettingsStatus();
     els.settingThreshold.value = String(s.confidence_threshold);
     els.thresholdDisplay.textContent = `${Math.round(s.confidence_threshold * 100)}%`;
     els.settingHideText.checked = Boolean(s.hide_text_default);
@@ -3220,37 +2608,6 @@
     els.quranReminderTimeRow.classList.toggle("is-disabled", !enabled);
     els.settingQuranReminderTime.disabled = !enabled;
     if (els.settingQuranFollowupDelay) els.settingQuranFollowupDelay.disabled = !enabled;
-  }
-
-  document.querySelectorAll('input[name="setting-tasmee-mode"]').forEach((r) => {
-    r.addEventListener("change", () => {
-      if (els.tasmeeOnlineBlock) {
-        els.tasmeeOnlineBlock.classList.toggle("is-online-selected", getTasmeeModeRadio() === "online");
-      }
-      refreshOnlineSettingsStatus();
-    });
-  });
-  if (els.settingOnlineConsent) {
-    els.settingOnlineConsent.addEventListener("change", () => refreshOnlineSettingsStatus());
-  }
-  if (els.settingGroqKey) {
-    els.settingGroqKey.addEventListener("input", () => refreshOnlineSettingsStatus());
-  }
-  if (els.btnToggleGroqKey) {
-    els.btnToggleGroqKey.addEventListener("click", () => {
-      if (!els.settingGroqKey) return;
-      const show = els.settingGroqKey.type === "password";
-      els.settingGroqKey.type = show ? "text" : "password";
-      els.btnToggleGroqKey.textContent = show ? "إخفاء" : "إظهار";
-      els.btnToggleGroqKey.setAttribute("aria-pressed", show ? "true" : "false");
-    });
-  }
-  if (els.btnClearGroqKey) {
-    els.btnClearGroqKey.addEventListener("click", () => {
-      if (els.settingGroqKey) els.settingGroqKey.value = "";
-      setStoredGroqKey("");
-      refreshOnlineSettingsStatus();
-    });
   }
 
   els.settingQuranMode.addEventListener("change", () => syncQuranSettingsInputs());
@@ -3685,22 +3042,6 @@
     const followupDelay = els.settingQuranFollowupDelay
       ? parseInt(els.settingQuranFollowupDelay.value, 10) || 0
       : 3;
-    const tasmeeMode = getTasmeeModeRadio();
-    const onlineConsent = Boolean(els.settingOnlineConsent && els.settingOnlineConsent.checked);
-    const groqKey = els.settingGroqKey ? els.settingGroqKey.value.trim() : "";
-    if (tasmeeMode === "online") {
-      if (!onlineConsent) {
-        refreshOnlineSettingsStatus();
-        setOnlineStatus("يلزم تحديد الموافقة الصريحة على إرسال الصوت للتسميع عبر الإنترنت قبل الحفظ.", "error");
-        return;
-      }
-      if (!groqKey) {
-        refreshOnlineSettingsStatus();
-        setOnlineStatus("أضف مفتاح Groq المجاني قبل حفظ الوضع عبر الإنترنت، أو اختر الوضع دون إنترنت.", "error");
-        return;
-      }
-    }
-    setStoredGroqKey(groqKey);
     if (morningOn || eveningOn || quranReminderOn) {
       await requestNotifPermissionInContext();
     }
@@ -3712,8 +3053,6 @@
       hide_text_default: els.settingHideText.checked,
       save_recordings: els.settingSaveAudio.checked,
       live_alert_sound: els.settingLiveSound.checked,
-      tasmee_mode: tasmeeMode,
-      online_consent: onlineConsent,
       adhkar_reminders_enabled: morningOn || eveningOn,
       adhkar_morning_reminder_enabled: morningOn,
       adhkar_evening_reminder_enabled: eveningOn,
@@ -3744,7 +3083,7 @@
         const err = await res.json();
         if (err && err.detail) msg = String(err.detail);
       } catch (_) {}
-      setOnlineStatus(msg, "error");
+      showTransientToast(msg);
     }
   });
 
@@ -6315,8 +5654,17 @@
     if (pending) handleNotificationAction(pending);
   }
 
+  // Remove any credentials/state left by the retired online mode.
+  function cleanupLegacyOnlineStorage() {
+    try {
+      localStorage.removeItem("tasmee3_groq_api_key");
+      localStorage.removeItem("tasmee3_online_usage_v1");
+    } catch (_) {}
+  }
+
   // ---------- Boot ----------
   async function boot() {
+    cleanupLegacyOnlineStorage();
     setupNotificationActions();
     initTheme();
     initQuranFontSize();

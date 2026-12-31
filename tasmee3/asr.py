@@ -194,6 +194,7 @@ class QuranTranscriber:
         start_word_offset: int = 0,
         similar_index: Optional["SimilarVerseIndex"] = None,
         similar_index_getter: Optional[object] = None,
+        alert_sensitivity: str = "normal",
     ) -> tuple["ComparisonReport", TranscriptionResult]:
         """Grade a full recording against `ayat` through Golden + all 5 app-side mitigations."""
         from tasmee3.golden_engine import GoldenMitigatedSession
@@ -212,6 +213,7 @@ class QuranTranscriber:
             ayat=ayat,
             mode=mode,
             start_word_offset=start_word_offset,
+            alert_sensitivity=alert_sensitivity,
         )
         try:
             if len(audio) >= int(AUDIO_SAMPLE_RATE * 0.10):
@@ -245,6 +247,7 @@ class QuranTranscriber:
         *,
         mode: str = "normal",
         start_word_offset: int = 0,
+        alert_sensitivity: str = "normal",
     ) -> "GoldenMitigatedSession":
         """Create a streaming GoldenMitigatedSession for progressive live recitation."""
         from tasmee3.golden_engine import GoldenMitigatedSession, get_golden_native
@@ -263,6 +266,7 @@ class QuranTranscriber:
             ayat=ayat,
             mode=mode,
             start_word_offset=start_word_offset,
+            alert_sensitivity=alert_sensitivity,
         )
 
     def transcribe_file(self, audio_path: Path) -> TranscriptionResult:

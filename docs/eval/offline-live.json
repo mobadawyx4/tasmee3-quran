@@ -1,0 +1,990 @@
+{
+  "generated_at": "2026-12-31T14:27:10.296559+00:00",
+  "algorithm": {
+    "mode": "normal",
+    "chunk_seconds": 0.8,
+    "cascade_definition": "longest contiguous run of red (missing/substituted/extra) words in report order",
+    "resync_definition": "positions from first red word to first correct word after the red run"
+  },
+  "fixture_caveat": "Fixtures are EveryAyah professional recitations plus deterministic spliced/synthetic mistakes, fast-pace, pause and noise variants; real ordinary-phone voices are still needed and none are bundled.",
+  "offline": {
+    "track_a_clean": {
+      "summary": {
+        "passages": 12,
+        "total_words": 311,
+        "red_false_alarms": 0,
+        "red_false_alarms_per_100_words": 0.0,
+        "amber_uncertain": 3,
+        "diacritic_possible": 2,
+        "max_cascade_length": 0,
+        "mean_score": 99.83
+      },
+      "passages": [
+        {
+          "label": "Al-Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s001_1_7.wav",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 60,
+            "mean_ms": 27.16,
+            "p50_ms": 20.66,
+            "p95_ms": 53.11,
+            "max_ms": 59.58,
+            "finish_ms": 880.76,
+            "total_ms": 2510.85
+          }
+        },
+        {
+          "label": "Al-Fatiha 1:1-7 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s001_1_7.wav",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 58,
+            "mean_ms": 22.71,
+            "p50_ms": 17.41,
+            "p95_ms": 47.15,
+            "max_ms": 50.87,
+            "finish_ms": 31.34,
+            "total_ms": 1349.02
+          }
+        },
+        {
+          "label": "Al-Baqarah 2:1-5 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s002_1_5.wav",
+          "expected_words": 36,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 36,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 100,
+            "mean_ms": 21.77,
+            "p50_ms": 17.58,
+            "p95_ms": 33.18,
+            "max_ms": 62.32,
+            "finish_ms": 1.02,
+            "total_ms": 2178.8
+          }
+        },
+        {
+          "label": "Ayat al-Kursi 2:255 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s002_255_255.wav",
+          "expected_words": 50,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 3,
+          "diacritic_possible": 1,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 97.9,
+          "counts": {
+            "correct": 47,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 3,
+            "diacritic_possible": 1,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 65,
+            "mean_ms": 27.81,
+            "p50_ms": 25.33,
+            "p95_ms": 47.47,
+            "max_ms": 54.87,
+            "finish_ms": 42.99,
+            "total_ms": 1850.88
+          }
+        },
+        {
+          "label": "Ad-Duha 93:1-11 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s093_1_11.wav",
+          "expected_words": 40,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 40,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 68,
+            "mean_ms": 22.65,
+            "p50_ms": 17.39,
+            "p95_ms": 48.06,
+            "max_ms": 74.56,
+            "finish_ms": 30.99,
+            "total_ms": 1571.71
+          }
+        },
+        {
+          "label": "Al-Asr 103:1-3 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s103_1_3.wav",
+          "expected_words": 14,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 14,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 37,
+            "mean_ms": 21.68,
+            "p50_ms": 17.62,
+            "p95_ms": 33.3,
+            "max_ms": 40.35,
+            "finish_ms": 0.27,
+            "total_ms": 802.71
+          }
+        },
+        {
+          "label": "Al-Kawthar 108:1-3 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s108_1_3.wav",
+          "expected_words": 10,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 10,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 29,
+            "mean_ms": 21.16,
+            "p50_ms": 16.23,
+            "p95_ms": 43.55,
+            "max_ms": 49.05,
+            "finish_ms": 0.27,
+            "total_ms": 614.02
+          }
+        },
+        {
+          "label": "Al-Kafirun 109:1-6 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s109_1_6.wav",
+          "expected_words": 26,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 26,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 56,
+            "mean_ms": 22.93,
+            "p50_ms": 17.56,
+            "p95_ms": 45.83,
+            "max_ms": 90.77,
+            "finish_ms": 0.46,
+            "total_ms": 1285.1
+          }
+        },
+        {
+          "label": "An-Nasr 110:1-3 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s110_1_3.wav",
+          "expected_words": 19,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 19,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 48,
+            "mean_ms": 21.58,
+            "p50_ms": 17.96,
+            "p95_ms": 33.24,
+            "max_ms": 49.32,
+            "finish_ms": 0.41,
+            "total_ms": 1036.71
+          }
+        },
+        {
+          "label": "Al-Ikhlas 112:1-4 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s112_1_4.wav",
+          "expected_words": 15,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 1,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 15,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 1,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 17,
+            "mean_ms": 25.65,
+            "p50_ms": 17.46,
+            "p95_ms": 47.11,
+            "max_ms": 93.96,
+            "finish_ms": 31.54,
+            "total_ms": 467.72
+          }
+        },
+        {
+          "label": "Al-Falaq 113:1-5 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s113_1_5.wav",
+          "expected_words": 23,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 23,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 46,
+            "mean_ms": 22.84,
+            "p50_ms": 17.75,
+            "p95_ms": 48.48,
+            "max_ms": 65.81,
+            "finish_ms": 32.25,
+            "total_ms": 1083.11
+          }
+        },
+        {
+          "label": "An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s114_1_6.wav",
+          "expected_words": 20,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 20,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 51,
+            "mean_ms": 24.68,
+            "p50_ms": 18.78,
+            "p95_ms": 48.52,
+            "max_ms": 69.23,
+            "finish_ms": 0.37,
+            "total_ms": 1259.14
+          }
+        }
+      ]
+    },
+    "track_b1_deliberate_mistakes": {
+      "summary": {
+        "cases": 8,
+        "detected": 7,
+        "missing_substituted_detected": 6,
+        "missing_substituted_total": 6,
+        "extra_detected": 1,
+        "extra_total": 2,
+        "mean_cascade_length": 2.5,
+        "mean_words_to_resync": 1.88
+      },
+      "cases": [
+        {
+          "index": 0,
+          "label": "Missing Ayah 3 in Al-Fatiha 1:1-4",
+          "wav": "tmp_eval/eval_wav/mistake_0.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            3
+          ],
+          "detected": true,
+          "max_cascade_length": 2,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 21,
+            "mean_ms": 21.28,
+            "p50_ms": 16.98,
+            "p95_ms": 33.47,
+            "max_ms": 48.38,
+            "finish_ms": 33.73,
+            "total_ms": 480.67
+          }
+        },
+        {
+          "index": 1,
+          "label": "Missing Ayah 2 in Al-Ikhlas 112:1-4",
+          "wav": "tmp_eval/eval_wav/mistake_1.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 2,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 14,
+            "mean_ms": 19.63,
+            "p50_ms": 17.73,
+            "p95_ms": 31.77,
+            "max_ms": 32.77,
+            "finish_ms": 46.47,
+            "total_ms": 321.41
+          }
+        },
+        {
+          "index": 2,
+          "label": "Missing Ayah 2 in Al-Kawthar 108:1-3",
+          "wav": "tmp_eval/eval_wav/mistake_2.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 3,
+          "words_to_resync": 3,
+          "latency_ms": {
+            "requests": 21,
+            "mean_ms": 21.69,
+            "p50_ms": 17.18,
+            "p95_ms": 47.97,
+            "max_ms": 48.61,
+            "finish_ms": 11.42,
+            "total_ms": 467.03
+          }
+        },
+        {
+          "index": 3,
+          "label": "Missing Ayah 3 in Al-Kafirun 109:1-6 (similar ayat)",
+          "wav": "tmp_eval/eval_wav/mistake_3.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            3
+          ],
+          "detected": true,
+          "max_cascade_length": 7,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 46,
+            "mean_ms": 23.28,
+            "p50_ms": 17.45,
+            "p95_ms": 49.93,
+            "max_ms": 99.53,
+            "finish_ms": 45.27,
+            "total_ms": 1116.46
+          }
+        },
+        {
+          "index": 4,
+          "label": "Repeated Ayah 2 in Al-Ikhlas 112:1-4 (repetition/extra)",
+          "wav": "tmp_eval/eval_wav/mistake_4.wav",
+          "expected_type": "extra",
+          "target_ayahs": [],
+          "detected": false,
+          "max_cascade_length": 0,
+          "words_to_resync": 0,
+          "latency_ms": {
+            "requests": 20,
+            "mean_ms": 25.12,
+            "p50_ms": 16.81,
+            "p95_ms": 51.77,
+            "max_ms": 97.09,
+            "finish_ms": 32.79,
+            "total_ms": 535.31
+          }
+        },
+        {
+          "index": 5,
+          "label": "Repeated Ayah 3 in Al-Fatiha 1:1-4 (repetition/extra)",
+          "wav": "tmp_eval/eval_wav/mistake_5.wav",
+          "expected_type": "extra",
+          "target_ayahs": [],
+          "detected": true,
+          "max_cascade_length": 2,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 32,
+            "mean_ms": 24.45,
+            "p50_ms": 18.69,
+            "p95_ms": 43.45,
+            "max_ms": 60.59,
+            "finish_ms": 0.31,
+            "total_ms": 782.91
+          }
+        },
+        {
+          "index": 6,
+          "label": "Substituted Ayah 2 (Falaq 113:2 spliced into Ikhlas 112:1-4)",
+          "wav": "tmp_eval/eval_wav/mistake_6.wav",
+          "expected_type": "substituted",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 2,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 21,
+            "mean_ms": 21.22,
+            "p50_ms": 16.02,
+            "p95_ms": 33.43,
+            "max_ms": 66.07,
+            "finish_ms": 53.68,
+            "total_ms": 499.33
+          }
+        },
+        {
+          "index": 7,
+          "label": "Substituted Ayah 2 (Nas 114:3 spliced into Nas 114:1-3)",
+          "wav": "tmp_eval/eval_wav/mistake_7.wav",
+          "expected_type": "substituted",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 2,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 21,
+            "mean_ms": 21.03,
+            "p50_ms": 16.04,
+            "p95_ms": 34.18,
+            "max_ms": 34.65,
+            "finish_ms": 45.87,
+            "total_ms": 487.69
+          }
+        }
+      ]
+    },
+    "track_d_robustness": {
+      "summary": {
+        "cases": 9,
+        "total_words": 201,
+        "red_false_alarms": 0,
+        "red_false_alarms_per_100_words": 0.0,
+        "max_cascade_length": 0
+      },
+      "variants": [
+        {
+          "label": "Continuous Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/continuous_fatiha_husary_1_7.wav",
+          "category": "pause",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 51,
+            "mean_ms": 22.41,
+            "p50_ms": 17.65,
+            "p95_ms": 36.53,
+            "max_ms": 48.08,
+            "finish_ms": 16.27,
+            "total_ms": 1159.27
+          }
+        },
+        {
+          "label": "Continuous An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/continuous_nas_alafasy_1_6.wav",
+          "category": "pause",
+          "expected_words": 20,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 20,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 49,
+            "mean_ms": 19.31,
+            "p50_ms": 15.36,
+            "p95_ms": 30.98,
+            "max_ms": 45.77,
+            "finish_ms": 15.49,
+            "total_ms": 961.87
+          }
+        },
+        {
+          "label": "Fast 1.35x Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/fast135_fatiha_husary_1_7.wav",
+          "category": "ordinary_voice",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 45,
+            "mean_ms": 22.01,
+            "p50_ms": 16.56,
+            "p95_ms": 45.42,
+            "max_ms": 47.53,
+            "finish_ms": 33.69,
+            "total_ms": 1024.39
+          }
+        },
+        {
+          "label": "Fast 1.35x An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/fast135_nas_alafasy_1_6.wav",
+          "category": "ordinary_voice",
+          "expected_words": 20,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 20,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 38,
+            "mean_ms": 20.6,
+            "p50_ms": 16.48,
+            "p95_ms": 31.44,
+            "max_ms": 61.07,
+            "finish_ms": 31.72,
+            "total_ms": 814.65
+          }
+        },
+        {
+          "label": "Mid-ayah 1.2s pause Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/midpause_fatiha_husary_1_7.wav",
+          "category": "pause",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 53,
+            "mean_ms": 21.35,
+            "p50_ms": 16.67,
+            "p95_ms": 33.38,
+            "max_ms": 61.07,
+            "finish_ms": 17.56,
+            "total_ms": 1149.46
+          }
+        },
+        {
+          "label": "Mid-ayah 1.2s pause Kawthar 108:1-3 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/midpause_kawthar_husary_1_3.wav",
+          "category": "pause",
+          "expected_words": 10,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 10,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 24,
+            "mean_ms": 19.32,
+            "p50_ms": 14.68,
+            "p95_ms": 30.58,
+            "max_ms": 43.66,
+            "finish_ms": 15.69,
+            "total_ms": 479.4
+          }
+        },
+        {
+          "label": "White noise 20dB Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/noise_white_20db_fatiha_husary_1_7.wav",
+          "category": "ordinary_voice",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 60,
+            "mean_ms": 20.05,
+            "p50_ms": 16.1,
+            "p95_ms": 31.28,
+            "max_ms": 44.38,
+            "finish_ms": 0.48,
+            "total_ms": 1203.79
+          }
+        },
+        {
+          "label": "Pink noise 15dB An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/noise_pink_15db_nas_alafasy_1_6.wav",
+          "category": "ordinary_voice",
+          "expected_words": 20,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 1,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 98.2,
+          "counts": {
+            "correct": 19,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 1,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 51,
+            "mean_ms": 20.16,
+            "p50_ms": 14.85,
+            "p95_ms": 42.36,
+            "max_ms": 56.51,
+            "finish_ms": 0.34,
+            "total_ms": 1028.59
+          }
+        },
+        {
+          "label": "White noise 10dB Ikhlas 112:1-4 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/noise_white_10db_ikhlas_alafasy_1_4.wav",
+          "category": "ordinary_voice",
+          "expected_words": 15,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 15,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 17,
+            "mean_ms": 23.57,
+            "p50_ms": 15.89,
+            "p95_ms": 41.58,
+            "max_ms": 88.08,
+            "finish_ms": 0.36,
+            "total_ms": 401.09
+          }
+        }
+      ]
+    },
+    "similar_verse_slip": {
+      "label": "Similar-verse slip: expected Al-Falaq 113:1-3, audio An-Nas 114:1-3",
+      "wav": "tmp_eval/eval_wav/nas_1_3_for_slip.wav",
+      "expected_words": 13,
+      "red_false_alarms": 13,
+      "red_false_alarms_per_100_words": 100.0,
+      "amber_uncertain": 0,
+      "diacritic_possible": 0,
+      "cascade_length": 13,
+      "words_to_resync": 0,
+      "score": 0.0,
+      "counts": {
+        "correct": 0,
+        "missing": 12,
+        "extra": 0,
+        "substituted": 1,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "hinted": 0
+      },
+      "similar_verse_slip_detected": true,
+      "similar_verse_slip": {
+        "confidence": 0.99,
+        "matched_words": 4,
+        "notice_ar": "يبدو أنك انتقلت إلى آية متشابهة: سورة الناس (الآيات 1–3) بدلاً من سورة الفلق (الآيات 1–3). قارن الكلمات المختلفة بين الآيتين أدناه:",
+        "expected": {
+          "surah": 113,
+          "surah_name_ar": "الفلق",
+          "start_ayah": 1,
+          "end_ayah": 3,
+          "label_ar": "سورة الفلق (الآيات 1–3)",
+          "text": "قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ مِن شَرِّ مَا خَلَقَ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
+          "words": [
+            {
+              "text": "قُلْ",
+              "differs": false
+            },
+            {
+              "text": "أَعُوذُ",
+              "differs": false
+            },
+            {
+              "text": "بِرَبِّ",
+              "differs": false
+            },
+            {
+              "text": "ٱلْفَلَقِ",
+              "differs": true
+            },
+            {
+              "text": "مِن",
+              "differs": true
+            },
+            {
+              "text": "شَرِّ",
+              "differs": true
+            },
+            {
+              "text": "مَا",
+              "differs": true
+            },
+            {
+              "text": "خَلَقَ",
+              "differs": true
+            },
+            {
+              "text": "وَمِن",
+              "differs": true
+            },
+            {
+              "text": "شَرِّ",
+              "differs": true
+            },
+            {
+              "text": "غَاسِقٍ",
+              "differs": true
+            },
+            {
+              "text": "إِذَا",
+              "differs": true
+            },
+            {
+              "text": "وَقَبَ",
+              "differs": true
+            }
+          ]
+        },
+        "matched": {
+          "surah": 114,
+          "surah_name_ar": "الناس",
+          "start_ayah": 1,
+          "end_ayah": 3,
+          "label_ar": "سورة الناس (الآيات 1–3)",
+          "text": "قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ مَلِكِ ٱلنَّاسِ إِلَٰهِ ٱلنَّاسِ",
+          "words": [
+            {
+              "text": "قُلْ",
+              "differs": false
+            },
+            {
+              "text": "أَعُوذُ",
+              "differs": false
+            },
+            {
+              "text": "بِرَبِّ",
+              "differs": false
+            },
+            {
+              "text": "ٱلنَّاسِ",
+              "differs": true
+            },
+            {
+              "text": "مَلِكِ",
+              "differs": true
+            },
+            {
+              "text": "ٱلنَّاسِ",
+              "differs": true
+            },
+            {
+              "text": "إِلَٰهِ",
+              "differs": true
+            },
+            {
+              "text": "ٱلنَّاسِ",
+              "differs": true
+            }
+          ]
+        }
+      }
+    },
+    "latency": {
+      "requests": 1219,
+      "mean_ms": 22.53,
+      "max_p95_ms": 53.11
+    }
+  }
+}

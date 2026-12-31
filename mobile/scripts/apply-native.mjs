@@ -132,7 +132,7 @@ function applyAndroidManifest() {
     '    <uses-feature android:name="android.hardware.microphone" android:required="false" />';
   xml = xml.replace(
     /(<manifest\b[^>]*>\s*\r?\n)/,
-    `$1\n    <!-- Audio recording, background playback and offline/online recitation audio -->\n${permissionBlock}\n${featureBlock}\n`
+    `$1\n    <!-- Audio recording, background playback and offline local audio and cached recitation -->\n${permissionBlock}\n${featureBlock}\n`
   );
 
   // Application flags: largeHeap helps Pyodide + SQLite in the WebView, and

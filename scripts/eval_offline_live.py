@@ -1,35 +1,25 @@
 #!/usr/bin/env python3
-"""Offline (Golden Quran) vs online (Groq free Whisper) live-tasmee benchmark.
+"""Offline-only live-tasmee benchmark for the Golden Quran Tasmee Engine.
 
-Runs the *same* WAV fixtures through both live pipelines and reports:
+Runs WAV fixtures through the same 0.8 s streaming chunks used by the app and reports:
 - red false alarms per 100 expected words (clean recitation),
 - deliberate-mistake detection (8 spliced real-audio cases),
 - cascade length (longest contiguous red run) and words to resync,
-- request/chunk latency (offline compute ms vs online network+ASR ms).
+- local chunk latency.
 
-Online mode needs a free Groq API key in the environment (``GROQ_API_KEY``) and
-never prints/stores the key. Without the key, the script still measures the offline
-engine and writes an explicit ``online_status: blocked`` section instead of inventing
-numbers. The same audio windows and correction/report rules are used for both modes.
+All processing is local; nothing is uploaded and no API key is used.
 
 Usage:
-    .venv/bin/python scripts/eval_online_vs_offline.py
-    GROQ_API_KEY=gsk_... .venv/bin/python scripts/eval_online_vs_offline.py
+    .venv/bin/python scripts/eval_offline_live.py
 """
 from __future__ import annotations
 
 import argparse
-import io
 import json
-import math
-import os
 import sys
 import time
-import urllib.error
-import urllib.request
 import uuid
 import wave
-from collections import Counter, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -39,17 +29,15 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from tasmee3.asr import QuranTranscriber, TranscribedWord  # noqa: E402
+from tasmee3.asr import QuranTranscriber  # noqa: E402
 from tasmee3.engine.live import LiveRecitationSession  # noqa: E402
 from tasmee3.engine.similar_verse import get_similar_verse_index  # noqa: E402
 from tasmee3.quran_text import load_quran_corpus  # noqa: E402
 
 SR = 16_000
-GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-GROQ_MODEL = "whisper-large-v3"
 WAV_DIR = PROJECT_ROOT / "tmp_eval" / "eval_wav"
 VARIANT_DIR = PROJECT_ROOT / "tmp_eval" / "golden_eval" / "wav"
-DEFAULT_OUT = PROJECT_ROOT / "docs" / "eval" / "online-vs-offline.json"
+DEFAULT_OUT = PROJECT_ROOT / "docs" / "eval" / "offline-live.json"
 
 PASSAGES = [
     ("Al-Fatiha 1:1-7 (Husary)", "Husary_128kbps", 1, 1, 7),
@@ -104,18 +92,6 @@ def load_wav(path: Path) -> np.ndarray:
         if w.getframerate() != SR or w.getnchannels() != 1 or w.getsampwidth() != 2:
             raise ValueError(f"Expected 16 kHz mono PCM16 WAV: {path}")
         return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
-
-
-def encode_wav(samples: np.ndarray) -> bytes:
-    buf = io.BytesIO()
-    data = np.clip(samples, -1.0, 1.0)
-    pcm = np.round(data * 32767.0).astype(np.int16)
-    with wave.open(buf, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(pcm.tobytes())
-    return buf.getvalue()
 
 
 def _report_metrics(report_dict: dict[str, Any], expected_words: int) -> dict[str, Any]:
@@ -227,283 +203,6 @@ def _latency_stats(vals: list[float], *, finish_ms: float = 0.0, total_ms: float
         "finish_ms": round(finish_ms, 2),
         "total_ms": round(total_ms, 2),
     }
-
-
-# ---------- Online Groq live pipeline (mirrors app.js rolling/silence-gated windows) ----------
-
-def groq_segment_confidence(seg: dict[str, Any]) -> float:
-    lp = seg.get("avg_logprob")
-    conf = math.exp(max(-5.0, min(0.0, float(lp)))) if isinstance(lp, (int, float)) else 0.85
-    nsp = seg.get("no_speech_prob")
-    if isinstance(nsp, (int, float)) and nsp > 0:
-        conf *= max(0.2, 1.0 - min(1.0, float(nsp)))
-    return max(0.0, min(1.0, conf))
-
-
-def find_segment(segments: list[dict[str, Any]], start: Optional[float]) -> Optional[dict[str, Any]]:
-    if not segments:
-        return None
-    if start is None or not isinstance(start, (int, float)):
-        return segments[0]
-    for seg in segments:
-        a, b = seg.get("start"), seg.get("end")
-        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and a - 0.08 <= start <= b + 0.08:
-            return seg
-    return segments[0]
-
-
-def parse_groq_words(data: dict[str, Any]) -> list[dict[str, Any]]:
-    segments = [s for s in (data.get("segments") or []) if isinstance(s, dict)]
-    raw_words = data.get("words") if isinstance(data.get("words"), list) else []
-    out: list[dict[str, Any]] = []
-    if raw_words:
-        for w in raw_words:
-            if not isinstance(w, dict):
-                continue
-            text = str(w.get("word", w.get("text", "")) or "").strip()
-            if not text:
-                continue
-            seg = find_segment(segments, w.get("start"))
-            conf = w.get("confidence", w.get("probability"))
-            if not isinstance(conf, (int, float)):
-                conf = groq_segment_confidence(seg) if seg else 0.85
-            conf = max(0.0, min(1.0, float(conf)))
-            out.append({
-                "text": text,
-                "confidence": conf,
-                "min_token_prob": conf,
-                "token_count": max(1, len(text.split())),
-                "start": w.get("start"),
-            })
-        if out:
-            return out
-    for seg in segments:
-        text = str(seg.get("text", "") or "").strip()
-        if not text:
-            continue
-        conf = groq_segment_confidence(seg)
-        out.append({
-            "text": text,
-            "confidence": conf,
-            "min_token_prob": conf,
-            "token_count": max(1, len(text.split())),
-            "start": seg.get("start"),
-            "end": seg.get("end"),
-        })
-    if out:
-        return out
-    text = str(data.get("text", "") or "").strip()
-    if text:
-        return [{"text": text, "confidence": 0.8, "min_token_prob": 0.8,
-                 "token_count": max(1, len(text.split())), "start": None}]
-    return []
-
-
-_GROQ_REQUEST_TIMES: deque[float] = deque()
-GROQ_MAX_RPM = max(1, int(float(os.environ.get("GROQ_MAX_RPM", "9"))))
-
-
-def _pace_groq_request() -> None:
-    """Keep this benchmark below Groq's free-tier 10 RPM limit (default 9 RPM)."""
-    while True:
-        now = time.monotonic()
-        while _GROQ_REQUEST_TIMES and now - _GROQ_REQUEST_TIMES[0] >= 60.5:
-            _GROQ_REQUEST_TIMES.popleft()
-        if len(_GROQ_REQUEST_TIMES) < GROQ_MAX_RPM:
-            _GROQ_REQUEST_TIMES.append(now)
-            return
-        wait = 60.5 - (now - _GROQ_REQUEST_TIMES[0])
-        if wait > 0:
-            time.sleep(min(wait, 5.0))
-
-
-def transcribe_groq(wav_bytes: bytes, api_key: str, timeout: float = 35.0) -> tuple[dict[str, Any], float]:
-    boundary = f"----tasmee3{uuid.uuid4().hex}"
-    fields = {
-        "model": GROQ_MODEL,
-        "language": "ar",
-        "response_format": "verbose_json",
-        "temperature": "0",
-    }
-    parts: list[bytes] = []
-    for k, v in fields.items():
-        parts.append(
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
-        )
-    for granularity in ("word", "segment"):
-        parts.append(
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"timestamp_granularities[]\"\r\n\r\n{granularity}\r\n".encode()
-        )
-    parts.append(
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"window.wav\"\r\n"
-        "Content-Type: audio/wav\r\n\r\n".encode() + wav_bytes + b"\r\n"
-    )
-    parts.append(f"--{boundary}--\r\n".encode())
-    body = b"".join(parts)
-
-    last_err: Optional[Exception] = None
-    for attempt in range(3):
-        _pace_groq_request()
-        req = urllib.request.Request(
-            GROQ_URL,
-            data=body,
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": f"multipart/form-data; boundary={boundary}",
-                "User-Agent": "Tasmee3-Benchmark/1.0",
-                "Accept": "application/json",
-            },
-        )
-        t0 = time.perf_counter()
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-            return payload, (time.perf_counter() - t0) * 1000.0
-        except urllib.error.HTTPError as err:
-            last_err = err
-            retry_after = err.headers.get("retry-after") if err.headers else None
-            wait = 60.0
-            if retry_after:
-                try:
-                    wait = max(1.0, float(retry_after))
-                except ValueError:
-                    pass
-            if err.code == 429 and attempt < 2 and wait <= 90:
-                print(f"  [rate-limit] HTTP 429; waiting {wait:.0f}s before retry {attempt + 2}/3")
-                time.sleep(wait + 0.5)
-                continue
-            if 500 <= err.code < 600 and attempt < 2:
-                print(f"  [transient] HTTP {err.code}; retrying in 2s ({attempt + 2}/3)")
-                time.sleep(2.0)
-                continue
-            break
-        except urllib.error.URLError as err:
-            last_err = err
-            if attempt < 2:
-                print(f"  [network] {err.reason}; retrying in 2s ({attempt + 2}/3)")
-                time.sleep(2.0)
-                continue
-            break
-    if isinstance(last_err, urllib.error.HTTPError):
-        try:
-            detail = last_err.read().decode("utf-8", errors="replace")[:200]
-        except Exception:
-            detail = ""
-        raise RuntimeError(f"Groq request failed with HTTP {last_err.code}: {detail}") from last_err
-    raise RuntimeError(f"Groq request failed: {last_err}") from last_err
-
-
-def plan_online_windows(audio: np.ndarray) -> list[tuple[int, int]]:
-    """Split audio into silence-gated <=15 s windows with 1.5 s overlap on forced cuts."""
-    frame = int(0.1 * SR)
-    max_n = int(15.0 * SR)
-    min_n = int(2.5 * SR)
-    silence_gate_n = int(1.1 * SR)
-    overlap_n = int(1.5 * SR)
-    frames = [audio[i : i + frame] for i in range(0, len(audio), frame)] or [audio]
-    rms = [float(np.sqrt(np.mean(f.astype(np.float64) ** 2))) if len(f) else 0.0 for f in frames]
-    peak = max(rms) if rms else 0.0
-    silent_th = 0.012
-    windows: list[tuple[int, int]] = []
-    start = 0
-    silence_run = 0
-    i = 0
-    while i < len(frames):
-        fi_end = min(len(audio), (i + 1) * frame)
-        win_len = fi_end - start
-        if rms[i] < silent_th:
-            silence_run += len(frames[i])
-        else:
-            silence_run = 0
-        cut = False
-        if win_len >= min_n and silence_run >= silence_gate_n:
-            cut = True
-            end = fi_end
-        elif win_len >= max_n:
-            cut = True
-            end = fi_end
-        if cut and peak >= silent_th:
-            windows.append((start, end))
-            # forced-cut or after speech? use overlap only when no long trailing silence
-            if silence_run >= silence_gate_n:
-                start = end  # complete window ended on silence; no overlap needed
-                silence_run = 0
-            else:
-                start = max(start, end - overlap_n)
-        i += 1
-    if start < len(audio):
-        tail_peak = float(np.max(np.abs(audio[start : start + int(0.2 * SR)]))) if start < len(audio) else 0.0
-        if tail_peak >= silent_th:
-            windows.append((start, len(audio)))
-    return windows
-
-
-class OnlineRunner:
-    def __init__(self, corpus: Any, api_key: str):
-        self.corpus = corpus
-        self.api_key = api_key
-
-    def run(self, wav: Path, surah: int, first: int, last: int) -> dict[str, Any]:
-        audio = load_wav(wav)
-        ayat = self.corpus.get_ayat(surah, first, last)
-        sess = LiveRecitationSession(
-            session_id=f"online-{uuid.uuid4().hex[:8]}",
-            ayat=ayat,
-            surah_name_ar=f"S{surah}",
-            mode="normal",
-        )
-        sess.online_mode = True
-        sess.external_words_ingested = True
-        windows = plan_online_windows(audio)
-        lat_ms: list[float] = []
-        audio_sent_sec = 0.0
-        t_all = time.perf_counter()
-        prev_end = 0
-        for w_start, w_end in windows:
-            piece = audio[w_start:w_end]
-            wav_bytes = encode_wav(piece)
-            data, req_ms = transcribe_groq(wav_bytes, self.api_key)
-            lat_ms.append(req_ms)
-            audio_sent_sec += len(piece) / SR
-            parsed = parse_groq_words(data)
-            # On forced overlap windows, drop words whose timestamps fall inside the overlap.
-            overlap_trim = (prev_end - w_start) / SR if prev_end > w_start else 0.0
-            prev_end = w_end
-            kept: list[TranscribedWord] = []
-            for item in parsed:
-                st = item.get("start")
-                if overlap_trim > 0.05 and isinstance(st, (int, float)) and st < overlap_trim - 0.05:
-                    continue
-                kept.append(
-                    TranscribedWord(
-                        text=item["text"],
-                        confidence=item["confidence"],
-                        min_token_prob=item["min_token_prob"],
-                        token_count=item["token_count"],
-                    )
-                )
-            sess.process_chunk_words(
-                kept,
-                duration_seconds=len(piece) / SR,
-                latency_ms=req_ms,
-                ends_mid_speech=False,
-            )
-        t_fin = time.perf_counter()
-        sess.collect_final_missing_alerts()
-        report = sess.finalize_report()
-        finish_ms = (time.perf_counter() - t_fin) * 1000.0
-        total_ms = (time.perf_counter() - t_all) * 1000.0
-        rd = report.to_dict()
-        slip = _detect_slip(self.corpus, ayat, rd)
-        return {
-            "report": rd,
-            "similar_verse_slip": slip,
-            "latency_ms": _latency_stats(lat_ms, finish_ms=finish_ms, total_ms=total_ms),
-            "audio_seconds": round(len(audio) / SR, 2),
-            "audio_sent_seconds": round(audio_sent_sec, 2),
-            "windows": len(windows),
-        }
 
 
 # ---------- Benchmark tracks ----------
@@ -634,26 +333,18 @@ def run_suite(runner: Any, corpus: Any) -> dict[str, Any]:
     }
 
 
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--offline-only", action="store_true")
-    parser.add_argument("--require-online", action="store_true",
-                        help="Exit non-zero if GROQ_API_KEY is missing")
     args = parser.parse_args()
 
     corpus = load_quran_corpus()
-    api_key = os.environ.get("GROQ_API_KEY", "").strip()
     result: dict[str, Any] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "algorithm": {
             "mode": "normal",
-            "offline_chunk_seconds": 0.8,
-            "online_window_min_seconds": 2.5,
-            "online_window_max_seconds": 15.0,
-            "online_silence_gate_seconds": 1.1,
-            "online_overlap_seconds": 1.5,
-            "online_model": GROQ_MODEL,
+            "chunk_seconds": 0.8,
             "cascade_definition": "longest contiguous run of red (missing/substituted/extra) words in report order",
             "resync_definition": "positions from first red word to first correct word after the red run",
         },
@@ -684,37 +375,6 @@ def main() -> int:
           f"({od['red_false_alarms_per_100_words']}/100)")
     print(f"  Latency (local chunk mean): {offline_suite['latency']['mean_ms']} ms "
           f"(max p95 {offline_suite['latency']['max_p95_ms']} ms)")
-
-    if args.offline_only or not api_key:
-        reason = (
-            "GROQ_API_KEY is not set; real online accuracy/latency cannot be measured without the "
-            "user's free Groq key. No numbers were fabricated."
-        )
-        result["online"] = {"status": "blocked", "reason": reason}
-        print("\n=== ONLINE: BLOCKED ===")
-        print(f"  {reason}")
-        if args.require_online:
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-            return 2
-    else:
-        print("\n=== ONLINE: Groq Whisper (free key from environment; key not stored) ===")
-        online_runner = OnlineRunner(corpus, api_key)
-        online_suite = run_suite(online_runner, corpus)
-        result["online"] = {"status": "completed", **online_suite}
-        na = online_suite["track_a_clean"]["summary"]
-        nb = online_suite["track_b1_deliberate_mistakes"]["summary"]
-        nd = online_suite["track_d_robustness"]["summary"]
-        print(f"  Track A clean: red {na['red_false_alarms']}/{na['total_words']} "
-              f"({na['red_false_alarms_per_100_words']}/100), score {na['mean_score']}")
-        print(f"  Track B1 mistakes: detected {nb['detected']}/{nb['cases']} "
-              f"(missing/substituted {nb['missing_substituted_detected']}/{nb['missing_substituted_total']}, "
-              f"extra {nb['extra_detected']}/{nb['extra_total']}), "
-              f"cascade {nb['mean_cascade_length']}, resync {nb['mean_words_to_resync']}")
-        print(f"  Track D robustness: red {nd['red_false_alarms']}/{nd['total_words']} "
-              f"({nd['red_false_alarms_per_100_words']}/100)")
-        print(f"  Latency (online request mean): {online_suite['latency']['mean_ms']} ms "
-              f"(max p95 {online_suite['latency']['max_p95_ms']} ms)")
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

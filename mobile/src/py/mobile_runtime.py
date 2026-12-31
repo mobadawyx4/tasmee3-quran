@@ -268,6 +268,7 @@ class _MobileGoldenSession:
         mode: str = "normal",
         start_word_offset: int = 0,
         stall_timeout_s: float = 4.5,
+        alert_sensitivity: str = "normal",
     ) -> None:
         from tasmee3.engine.normalize import tokenize_reference_ayat
 
@@ -281,6 +282,7 @@ class _MobileGoldenSession:
         self.start_ayah = ayat[0].ayah
         self.end_ayah = ayat[-1].ayah
         self.mode = mode
+        self.alert_sensitivity = str(alert_sensitivity or "normal").strip().lower()
         self.start_word_offset = max(0, int(start_word_offset))
         self.stall_timeout_s = max(1.0, float(stall_timeout_s))
 
@@ -607,6 +609,25 @@ class _MobileGoldenSession:
                 )
         return mapped
 
+    def calm_isolated_substitutions(self, mapped: list[dict[str, Any]]) -> set[int]:
+        if self.alert_sensitivity != "calm":
+            return set()
+        red_indices: set[int] = set()
+        for entry in mapped:
+            if entry["forced_kind"] in ("missing", "substituted") or entry["golden_status"] == "wrong":
+                red_indices.add(int(entry["slot_index"]))
+        isolated: set[int] = set()
+        for entry in mapped:
+            if entry["golden_status"] != "wrong" or entry["forced_kind"] is not None:
+                continue
+            if not entry.get("heard"):
+                continue
+            idx = int(entry["slot_index"])
+            if (idx - 1) in red_indices or (idx + 1) in red_indices:
+                continue
+            isolated.add(idx)
+        return isolated
+
     def build_report(
         self,
         *,
@@ -636,6 +657,8 @@ class _MobileGoldenSession:
             "diacritic_possible": 0,
             "hinted": 0,
         }
+        uncertain_mismatch = 0
+        calm_isolated = self.calm_isolated_substitutions(mapped)
 
         def _emit_extras(pos: int) -> None:
             for ex in extras_by_pos.get(pos, ()):
@@ -804,7 +827,26 @@ class _MobileGoldenSession:
                         )
                     )
             elif g_status == "wrong":
-                if heard:
+                if idx in calm_isolated:
+                    counts["uncertain"] += 1
+                    uncertain_mismatch += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="uncertain",
+                            layer1_status="substituted",
+                            color="yellow",
+                            expected=rw.text,
+                            actual=heard,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=True,
+                            diacritic_diffs=(),
+                            note_ar="غير متأكد — استمع مجدداً وتأكد من النطق",
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                        )
+                    )
+                elif heard:
                     counts["substituted"] += 1
                     word_diffs.append(
                         WordDiff(
@@ -866,7 +908,7 @@ class _MobileGoldenSession:
             missing=counts["missing"],
             substituted=counts["substituted"],
             extra=counts["extra"],
-            uncertain_mismatch=0,
+            uncertain_mismatch=uncertain_mismatch,
             diacritic_possible=counts["diacritic_possible"],
             mode=self.mode,
             hinted=counts["hinted"],
@@ -929,6 +971,7 @@ class _GoldenBridgeTranscriber:
         start_word_offset: int = 0,
         similar_index=None,
         similar_index_getter=None,
+        alert_sensitivity: str = "normal",
     ):
         from tasmee3.asr import TranscribedWord, TranscriptionResult
         from tasmee3.config import AUDIO_SAMPLE_RATE
@@ -940,6 +983,7 @@ class _GoldenBridgeTranscriber:
             ayat=ayat,
             mode=mode,
             start_word_offset=start_word_offset,
+            alert_sensitivity=alert_sensitivity,
         )
         async with self._lock:
             pcm_b64 = _samples_to_pcm16_b64(audio)
@@ -974,6 +1018,7 @@ class _GoldenBridgeTranscriber:
         *,
         mode: str = "normal",
         start_word_offset: int = 0,
+        alert_sensitivity: str = "normal",
     ) -> _MobileGoldenSession:
         return _MobileGoldenSession(
             bridge=_MOBILE_BRIDGE,
@@ -981,6 +1026,7 @@ class _GoldenBridgeTranscriber:
             ayat=ayat,
             mode=mode,
             start_word_offset=start_word_offset,
+            alert_sensitivity=alert_sensitivity,
         )
 
 

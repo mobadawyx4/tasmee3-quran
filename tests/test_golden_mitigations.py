@@ -393,3 +393,93 @@ def test_golden_live_self_correction_before_second_chunk_stays_amber_free():
             gsess.map_to_tanzil_slots = original_map
     finally:
         gsess.close()
+
+
+# ---- Calm sensitivity: isolated single-word ASR slips are amber, real clusters stay red ----
+
+
+def test_calm_isolated_wrong_word_is_amber_in_report_and_normal_strict_are_red():
+    """Calm mode never marks a lone misheard word amid correct recitation as red."""
+    ayat = CORPUS.get_ayat(112, 1, 1)
+    w = _golden_words(112, 1)
+    wrong = _golden_words(1, 2)[1]
+    heard = w[0] + wrong + w[2] + w[3]
+
+    for sensitivity, expected_status in (("calm", "uncertain"), ("normal", "substituted"), ("strict", "substituted")):
+        gsess = GoldenMitigatedSession(
+            native=NATIVE,
+            model_handle=None,
+            ayat=ayat,
+            mode="normal",
+            alert_sensitivity=sensitivity,
+        )
+        try:
+            gsess.hear_phonemes(heard, final=True)
+            rep = gsess.build_report()
+            word = next(x for x in rep.words if x.expected == "هُوَ")
+            assert word.status == expected_status
+            if sensitivity == "calm":
+                assert word.color == "yellow"
+                assert rep.counts["substituted"] == 0
+                assert rep.counts["uncertain"] == 1
+                assert rep.score < 100.0
+            else:
+                assert word.color == "red"
+                assert rep.counts["substituted"] == 1
+        finally:
+            gsess.close()
+
+
+def test_calm_isolated_wrong_word_live_stays_amber_without_beep_across_chunks():
+    """A lone wrong word surrounded by correct words never beeps red in calm mode."""
+    ayat = CORPUS.get_ayat(112, 1, 1)
+    w = _golden_words(112, 1)
+    wrong = _golden_words(1, 2)[2]  # رَبِّ substituted for هُوَ
+
+    sess = LiveRecitationSession(
+        session_id="calm-isolated",
+        ayat=ayat,
+        surah_name_ar="الإخلاص",
+        mode="normal",
+    )
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    sess.attach_golden_session(gsess)
+    try:
+        gsess.hear_phonemes(w[0] + wrong + w[2], final=True)
+        alerts1: list[dict] = []
+        sess._sync_slots_from_golden(alerts1)
+        assert alerts1 == []
+        assert sess.slots[1].status == "uncertain"
+
+        # Remaining word comes correctly; the lone word stays amber (never red/beep).
+        gsess.hear_phonemes(w[3], final=True)
+        alerts2: list[dict] = []
+        sess._sync_slots_from_golden(alerts2)
+        assert alerts2 == []
+        assert sess.slots[1].status == "uncertain"
+        assert sess.slots[1].alert_played is False
+    finally:
+        gsess.close()
+
+
+def test_calm_adjacent_wrong_words_cluster_still_red():
+    """Two adjacent wrong words form a real cluster and still commit red in calm mode."""
+    ayat = CORPUS.get_ayat(112, 1, 1)
+    w = _golden_words(112, 1)
+    wrong = _golden_words(108, 1)[0]  # إِنَّا
+    heard = w[0] + wrong + wrong + w[3]
+
+    gsess = GoldenMitigatedSession(
+        native=NATIVE,
+        model_handle=None,
+        ayat=ayat,
+        mode="normal",
+        alert_sensitivity="calm",
+    )
+    try:
+        gsess.hear_phonemes(heard, final=True)
+        rep = gsess.build_report()
+        assert rep.counts["substituted"] == 2
+        assert rep.counts["uncertain"] == 0
+    finally:
+        gsess.close()

@@ -717,6 +717,7 @@ class GoldenMitigatedSession:
         start_word_offset: int = 0,
         stall_timeout_s: float = 4.5,
         model_loader: Optional[Any] = None,
+        alert_sensitivity: str = "normal",
     ) -> None:
         if mode not in ("light", "normal", "strict"):
             raise ValueError("mode must be 'light', 'normal', or 'strict'.")
@@ -732,6 +733,7 @@ class GoldenMitigatedSession:
         self.start_ayah = ayat[0].ayah
         self.end_ayah = ayat[-1].ayah
         self.mode = mode
+        self.alert_sensitivity = str(alert_sensitivity or "normal").strip().lower()
         self.start_word_offset = max(0, int(start_word_offset))
         self.stall_timeout_s = max(1.0, float(stall_timeout_s))
 
@@ -1543,6 +1545,34 @@ class GoldenMitigatedSession:
                 )
         return mapped
 
+    def calm_isolated_substitutions(self, mapped: list[dict[str, Any]]) -> set[int]:
+        """Slots to show amber instead of red under calm sensitivity.
+
+        Calm mode ("when unsure, mark amber without beep, never red") never
+        commits a lone misheard word surrounded by otherwise correct recitation
+        as a red mistake. A real mistake cluster (missing word, substitution next
+        to another red mismatch, multi-word slip) still commits red. This keeps
+        deliberate mistakes detectable while single-word ASR slips in a fluent
+        passage stay amber until reviewed.
+        """
+        if self.alert_sensitivity != "calm":
+            return set()
+        red_indices: set[int] = set()
+        for entry in mapped:
+            if entry["forced_kind"] in ("missing", "substituted") or entry["golden_status"] == "wrong":
+                red_indices.add(int(entry["slot_index"]))
+        isolated: set[int] = set()
+        for entry in mapped:
+            if entry["golden_status"] != "wrong" or entry["forced_kind"] is not None:
+                continue
+            if not entry.get("heard"):
+                continue
+            idx = int(entry["slot_index"])
+            if (idx - 1) in red_indices or (idx + 1) in red_indices:
+                continue
+            isolated.add(idx)
+        return isolated
+
     def build_report(
         self,
         *,
@@ -1569,6 +1599,8 @@ class GoldenMitigatedSession:
             "diacritic_possible": 0,
             "hinted": 0,
         }
+        uncertain_mismatch = 0
+        calm_isolated = self.calm_isolated_substitutions(mapped)
 
         def _emit_extras(pos: int) -> None:
             for ex in extras_by_pos.get(pos, ()):
@@ -1739,7 +1771,26 @@ class GoldenMitigatedSession:
                         )
                     )
             elif g_status == "wrong":
-                if heard:
+                if idx in calm_isolated:
+                    counts["uncertain"] += 1
+                    uncertain_mismatch += 1
+                    word_diffs.append(
+                        WordDiff(
+                            status="uncertain",
+                            layer1_status="substituted",
+                            color="yellow",
+                            expected=rw.text,
+                            actual=heard,
+                            surah=rw.surah,
+                            ayah=rw.ayah,
+                            confidence=None,
+                            low_confidence=True,
+                            diacritic_diffs=(),
+                            note_ar="غير متأكد — استمع مجدداً وتأكد من النطق",
+                            word_index_in_ayah=rw.word_index_in_ayah,
+                        )
+                    )
+                elif heard:
                     counts["substituted"] += 1
                     word_diffs.append(
                         WordDiff(
@@ -1801,7 +1852,7 @@ class GoldenMitigatedSession:
             missing=counts["missing"],
             substituted=counts["substituted"],
             extra=counts["extra"],
-            uncertain_mismatch=0,
+            uncertain_mismatch=uncertain_mismatch,
             diacritic_possible=counts["diacritic_possible"],
             mode=self.mode,
             hinted=counts["hinted"],

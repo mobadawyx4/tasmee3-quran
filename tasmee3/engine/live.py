@@ -265,12 +265,7 @@ class LiveRecitationSession:
         self._stall_timeout_s: float = 4.5
         self._last_progress_wall: float = self.created_at
         self._golden_session: Any = None
-        self._golden_slot_base: int = 0
         self._golden_similar_slip: Optional[dict[str, Any]] = None
-        # Online (external word stream) mode bookkeeping. Online transcription arrives
-        # through /words and updates the exact same slots/confirmation rules as offline.
-        self.online_mode: bool = False
-        self.external_words_ingested: bool = False
         # P0-1 / P1-4: Pending mismatch hypothesis buffer & self-correction window
         self._pending: Optional[PendingMismatch] = None
         self.self_correction_window_s: float = 1.5
@@ -348,18 +343,13 @@ class LiveRecitationSession:
                 except Exception:  # noqa: BLE001
                     pass
                 self._golden_session = None
-            self._golden_slot_base = 0
 
-    def attach_golden_session(self, golden_session: Any, *, slot_base: int = 0) -> None:
-        """Attach a streaming GoldenMitigatedSession to back this live session.
-
-        ``slot_base`` maps the attached Golden session's relative slots onto this
-        session's slots (used when online mode falls back to offline mid-session and
-        the fallback Golden stream starts at the current pointer).
-        """
+    def attach_golden_session(self, golden_session: Any) -> None:
+        """Attach a streaming GoldenMitigatedSession to back this live session."""
         with self.lock:
+            if hasattr(golden_session, "alert_sensitivity"):
+                golden_session.alert_sensitivity = self.alert_sensitivity
             self._golden_session = golden_session
-            self._golden_slot_base = max(0, int(slot_base))
 
     def has_golden_session(self) -> bool:
         return self._golden_session is not None
@@ -384,13 +374,17 @@ class LiveRecitationSession:
         if gsess is None:
             return
         mapped = gsess.map_to_tanzil_slots()
+        calm_isolated: set[int] = set()
+        if self.alert_sensitivity == "calm" and hasattr(gsess, "calm_isolated_substitutions"):
+            if hasattr(gsess, "alert_sensitivity"):
+                gsess.alert_sensitivity = self.alert_sensitivity
+            calm_isolated = gsess.calm_isolated_substitutions(mapped)
         total = len(self.slots)
         first_unjudged: Optional[int] = None
         last_confirmed: Optional[int] = None
 
-        slot_base = self._golden_slot_base
         for entry in mapped:
-            idx = slot_base + entry["slot_index"]
+            idx = entry["slot_index"]
             if not (0 <= idx < total):
                 continue
             slot = self.slots[idx]
@@ -416,6 +410,19 @@ class LiveRecitationSession:
                 # Already committed (red + alert_played) on an earlier chunk: stay red.
                 if slot.status in ("error", "missing") and slot.alert_played:
                     self._golden_mismatch_seen.pop(idx, None)
+                    continue
+                if idx in calm_isolated:
+                    # Calm sensitivity: lone misheard word amid correct recitation is
+                    # amber without beep. Never red/beep unless a neighbouring error
+                    # or missing word forms a real cluster (handled on later syncs).
+                    self._golden_mismatch_seen.pop(idx, None)
+                    slot.status = "uncertain"
+                    slot.layer1_status = "substituted"
+                    slot.color = "yellow"
+                    slot.actual = heard or None
+                    slot.note_ar = "غير متأكد — استمع مجدداً وتأكد من النطق"
+                    slot.harakat_reason = None
+                    slot.diacritic_diffs = ()
                     continue
                 seen_count = self._golden_mismatch_seen.get(idx, 0) + 1
                 if confirm_mismatches and seen_count < 2:
@@ -520,7 +527,7 @@ class LiveRecitationSession:
                 self._extra_alert_keys.add(ex.key)
                 self.extra_words.append(
                     ExtraWordRecord(
-                        before_index=min(total, slot_base + ex.before_slot_index),
+                        before_index=min(total, ex.before_slot_index),
                         text=ex.text,
                         confidence=None,
                         low_confidence=False,
@@ -530,7 +537,7 @@ class LiveRecitationSession:
                 self._record_alert(
                     alerts,
                     reason="extra",
-                    word_index=min(total, slot_base + ex.before_slot_index),
+                    word_index=min(total, ex.before_slot_index),
                     actual=ex.text,
                     key=ex.key,
                 )
@@ -593,7 +600,7 @@ class LiveRecitationSession:
             self._sync_slots_from_golden(alerts)
             if stall_hit is not None and not alerts:
                 a_i, w_i, rsn = stall_hit
-                slot_i = self._golden_slot_base + self._golden_session._golden_to_tanzil_slot(a_i, w_i)
+                slot_i = self._golden_session._golden_to_tanzil_slot(a_i, w_i)
                 self._record_alert(
                     alerts,
                     reason=rsn,
@@ -624,6 +631,8 @@ class LiveRecitationSession:
                 alerts = self._collect_final_missing_alerts_locked()
                 return self._finalize_report_locked(), alerts
         self._golden_session.mode = self.mode
+        if hasattr(self._golden_session, "alert_sensitivity"):
+            self._golden_session.alert_sensitivity = self.alert_sensitivity
         await self._golden_session.end_audio_async()
         with self.lock:
             alerts: list[dict[str, Any]] = []
@@ -685,7 +694,7 @@ class LiveRecitationSession:
             self._sync_slots_from_golden(alerts)
             if stall_hit is not None and not alerts:
                 a_i, w_i, rsn = stall_hit
-                slot_i = self._golden_slot_base + self._golden_session._golden_to_tanzil_slot(a_i, w_i)
+                slot_i = self._golden_session._golden_to_tanzil_slot(a_i, w_i)
                 self._record_alert(
                     alerts,
                     reason=rsn,
@@ -718,6 +727,8 @@ class LiveRecitationSession:
                 return self._finalize_report_locked(), alerts
 
             self._golden_session.mode = self.mode
+            if hasattr(self._golden_session, "alert_sensitivity"):
+                self._golden_session.alert_sensitivity = self.alert_sensitivity
             self._golden_session.end_audio()
             alerts: list[dict[str, Any]] = []
             self._sync_slots_from_golden(alerts)
@@ -746,50 +757,6 @@ class LiveRecitationSession:
                 pass
             self._golden_session = None
             return report, alerts
-
-    def end_golden_fallback(self) -> list[dict[str, Any]]:
-        """End a fallback Golden stream and sync its final word states into slots.
-
-        Used when online mode had already ingested words and then fell back to the
-        offline Golden engine mid-session. The final report is built from the shared
-        slots (see API finish) so online + fallback words are reported consistently.
-        Returns any alerts newly discovered while closing the Golden stream.
-        """
-        with self.lock:
-            gsess = self._golden_session
-            if gsess is None:
-                return []
-            gsess.mode = self.mode
-            gsess.end_audio()
-            alerts: list[dict[str, Any]] = []
-            self._sync_slots_from_golden(alerts)
-            try:
-                gsess.close()
-            except Exception:  # noqa: BLE001
-                pass
-            self._golden_session = None
-            self._golden_slot_base = 0
-            self.updated_at = time.monotonic()
-            return alerts
-
-    async def end_golden_fallback_async(self) -> list[dict[str, Any]]:
-        """Async variant of :meth:`end_golden_fallback` for mobile Pyodide sessions."""
-        gsess = self._golden_session
-        if gsess is None:
-            return []
-        gsess.mode = self.mode
-        await gsess.end_audio_async()
-        with self.lock:
-            alerts: list[dict[str, Any]] = []
-            self._sync_slots_from_golden(alerts)
-            try:
-                gsess.close()
-            except Exception:  # noqa: BLE001
-                pass
-            self._golden_session = None
-            self._golden_slot_base = 0
-            self.updated_at = time.monotonic()
-            return alerts
 
     def check_stall_watchdog(self, now: Optional[float] = None) -> list[dict[str, Any]]:
         """Check if a live session has stalled past `_stall_timeout_s` and resync with one beep."""
@@ -2175,7 +2142,7 @@ class LiveRecitationSession:
                     slot.note_ar = "كلمة ناقصة (تم التخطي)"
                 slot.alert_played = True
                 if self._golden_session is not None:
-                    rel_pointer = self.pointer - self._golden_slot_base
+                    rel_pointer = self.pointer
                     mapped = self._golden_session.map_to_tanzil_slots()
                     if 0 <= rel_pointer < len(mapped):
                         ent = mapped[rel_pointer]
@@ -2453,6 +2420,7 @@ class LiveSessionManager:
         surah_name_ar: str,
         mode: str = "normal",
         confidence_threshold: float = DEFAULT_UNCERTAIN_THRESHOLD,
+        alert_sensitivity: str = DEFAULT_SENSITIVITY,
         start_word_offset: int = 0,
     ) -> LiveRecitationSession:
         with self._lock:
@@ -2464,6 +2432,7 @@ class LiveSessionManager:
                 surah_name_ar=surah_name_ar,
                 mode=mode,
                 confidence_threshold=confidence_threshold,
+                alert_sensitivity=alert_sensitivity,
                 start_word_offset=start_word_offset,
             )
             self._sessions[sid] = sess

@@ -302,8 +302,8 @@ def test_privacy_storage_and_full_wipe_preserves_settings(tmp_path: Path):
     assert settings["reciter"] == "husary"
 
 
-def test_online_tasmee_settings_defaults_persist_and_validate(tmp_path: Path):
-    db_path = tmp_path / "online-settings.db"
+def test_retired_online_settings_are_ignored_and_cleaned(tmp_path: Path):
+    db_path = tmp_path / "retired-settings.db"
     storage = LocalStorage(db_path)
     app = create_app(
         model_manager=_FakeMissingModelManager(tmp_path),
@@ -312,26 +312,19 @@ def test_online_tasmee_settings_defaults_persist_and_validate(tmp_path: Path):
     client = TestClient(app)
 
     s0 = client.get("/api/settings").json()
-    assert s0["tasmee_mode"] == "offline"
-    assert s0["online_consent"] is False
+    assert "tasmee_mode" not in s0
+    assert "online_consent" not in s0
 
     r_patch = client.patch(
         "/api/settings",
-        json={"tasmee_mode": "online", "online_consent": True},
+        json={"tasmee_mode": "online", "online_consent": True, "mode": "normal"},
     )
     assert r_patch.status_code == 200
-    assert r_patch.json()["tasmee_mode"] == "online"
-    assert r_patch.json()["online_consent"] is True
+    body = r_patch.json()
+    assert body["mode"] == "normal"
+    assert "tasmee_mode" not in body
+    assert "online_consent" not in body
 
-    r_bad = client.patch("/api/settings", json={"tasmee_mode": "cloud-magic"})
-    assert r_bad.status_code == 400
-    # Invalid update must not clobber existing values.
-    s1 = client.get("/api/settings").json()
-    assert s1["tasmee_mode"] == "online"
-    assert s1["online_consent"] is True
-
-    # Settings survive a fresh storage instance (app restart).
-    restarted = LocalStorage(db_path)
-    s2 = restarted.get_settings()
-    assert s2["tasmee_mode"] == "online"
-    assert s2["online_consent"] is True
+    restarted = LocalStorage(db_path).get_settings()
+    assert "tasmee_mode" not in restarted
+    assert "online_consent" not in restarted
