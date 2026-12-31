@@ -190,17 +190,24 @@ def test_mitigation3_stall_watchdog_emits_single_beep_and_advances():
         assert sess.pointer == 4
         assert alerts0 == []
 
-        # Simulate stall past timeout on word 4 (ayah 2 word 0)
+        # Pure silence past timeout must NOT mark unheard word 4 missing or advance pointer
         future_t = gsess._last_progress_wall + 5.0
-        stall_alerts = sess.check_stall_watchdog(now=future_t)
+        assert sess.check_stall_watchdog(now=future_t) == []
+        assert sess.pointer == 4
+        assert sess.slots[4].status == "hidden"
+
+        # If an actual unconsumed wrong utterance was heard on ayah 2 and then stalls,
+        # finalize it once with a single alert and advance.
+        gsess._unconsumed_finals_by_ayah.setdefault(1, []).append("كلمة")
+        stall_alerts = sess.check_stall_watchdog(now=future_t + 0.2)
         assert len(stall_alerts) == 1
         assert stall_alerts[0]["word_index"] == 4
         assert sess.pointer == 5
-        assert sess.slots[4].status == "missing"
+        assert sess.slots[4].status == "error"
         assert sess.slots[4].alert_played is True
 
         # Calling immediately again must NOT double-beep
-        assert sess.check_stall_watchdog(now=future_t + 0.1) == []
+        assert sess.check_stall_watchdog(now=future_t + 0.3) == []
     finally:
         sess.clear_audio_buffer()
 

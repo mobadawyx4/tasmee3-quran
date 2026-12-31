@@ -65,9 +65,9 @@
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M12 7v4"/><path d="M10 9h4"/></svg>
           <span>الأذكار</span>
         </button>
-        <button id="btn-home-log" class="nav-pill-btn" type="button" title="سجلي">
+        <button id="btn-home-log" class="nav-pill-btn" type="button" title="أخطائي">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
-          <span>سجلي</span>
+          <span>أخطائي</span>
           <span id="home-mistakes-badge" class="nav-badge hidden">0</span>
         </button>
       </div>
@@ -835,16 +835,16 @@
   </section>
 
   <!-- ===================================================================
-       VIEW 3: MY LOG («سجلي» — merged «جلساتي» + «أخطائي»)
+       VIEW 3: MY MISTAKES & SESSIONS («أخطائي» — merged «جلساتي» + «أخطائي»)
        =================================================================== -->
-  <section id="view-log" class="app-view hidden" aria-label="سجلي">
+  <section id="view-log" class="app-view hidden" aria-label="أخطائي">
     <header class="subpage-topbar">
       <div class="subpage-topbar-inner">
         <button class="back-link-btn btn-back-prev" type="button">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           <span>العودة</span>
         </button>
-        <h2 class="subpage-title">سجلي</h2>
+        <h2 class="subpage-title">أخطائي</h2>
         <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
           <span class="theme-icon-slot" aria-hidden="true"></span>
         </button>
@@ -852,7 +852,7 @@
     </header>
 
     <main class="subpage-column">
-      <div class="log-segmented-tabs" role="tablist" aria-label="أقسام سجلي">
+      <div class="log-segmented-tabs" role="tablist" aria-label="أقسام أخطائي">
         <button id="btn-log-tab-sessions" class="log-seg-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="log-panel-sessions">
           <span>جلساتي</span>
         </button>

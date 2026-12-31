@@ -940,11 +940,10 @@ class GoldenMitigatedSession:
                 self._drain_events()
 
     def _update_engine_expect(self) -> None:
-        """Inform Golden's decoder of the current ayah and its neighbours (prev, cur, +1, +2).
+        """Inform Golden's decoder of the current ayah only (never future unreached ayat).
 
-        Matches Golden's reference tsm_checker.c: only breaks acoustic ties where the
-        model's own scores make the expected letters nearly as likely; true mistakes
-        and omissions are still written as heard.
+        Only breaks acoustic ties on the active ayah; never pulls in future ayat
+        the reciter has not reached yet.
         """
         if self._engine is None or self._committed is None:
             return
@@ -955,13 +954,12 @@ class GoldenMitigatedSession:
         if ayah_num == self._expecting_ayah:
             return
         self._expecting_ayah = ayah_num
-        rows = (_Span * 4)()
-        n = 0
+        rows = (_Span * 1)()
         tbl = self._native.table()
-        for a in range(ayah_num - 1, ayah_num + 3):
-            if a >= 1 and self._lib.tsm_table_get(tbl, self.surah, a, ctypes.byref(rows[n])):
-                n += 1
-        self._lib.tsm_engine_expect(self._engine, rows, n)
+        if ayah_num >= 1 and self._lib.tsm_table_get(tbl, self.surah, ayah_num, ctypes.byref(rows[0])):
+            self._lib.tsm_engine_expect(self._engine, rows, 1)
+        else:
+            self._lib.tsm_engine_expect(self._engine, None, 0)
 
     def _poll_engine_events(self) -> list[tuple[str, str, float, bool, str]]:
         out: list[tuple[str, str, float, bool, str]] = []
@@ -1459,7 +1457,14 @@ class GoldenMitigatedSession:
                 self._last_progress_wall = ts
                 return (cur_a, 0, "stall-resync")
 
-        # Otherwise finalize the single stalled word at cursor and advance past it
+        # Never mark unheard pending/current words as missing or advance the cursor
+        # during live recitation: pending words stay pending until the reciter speaks
+        # or finishes the session. Only finalize if there is an actual unconsumed
+        # wrong utterance already heard for this ayah.
+        unconsumed = self._unconsumed_finals_by_ayah.get(cur_a)
+        if not unconsumed:
+            return None
+
         c_ay = self._committed.contents.ayahs[cur_a]
         stalled_w = -1
         for w_idx in range(c_ay.n_words):
@@ -1469,19 +1474,18 @@ class GoldenMitigatedSession:
         if stalled_w < 0:
             return None
 
-        unconsumed = self._unconsumed_finals_by_ayah.get(cur_a)
-        heard_txt = unconsumed.pop(0) if unconsumed else ""
+        heard_txt = unconsumed.pop(0)
         h_cps, h_n = _to_cps(heard_txt)
         ref = _WordRef(cur_a, stalled_w)
         self._lib.tsm_session_mark(self._committed, ref, h_cps, h_n, _TSM_WORD_WRONG)
         self._lib.tsm_session_advance_cursor_after(self._committed, ref)
-        self._forced_status[(cur_a, stalled_w)] = ("substituted" if heard_txt else "missing", heard_txt)
+        self._forced_status[(cur_a, stalled_w)] = ("substituted", heard_txt)
         self._shown_words = self._snapshot_session(self._committed)
         self.done = bool(self._lib.tsm_session_all_complete(self._committed))
         self._last_progress_audio_s = self._total_audio_s
         self._last_progress_wall = ts
         self._stalled_resync_count += 1
-        return (cur_a, stalled_w, "substituted" if heard_txt else "missing")
+        return (cur_a, stalled_w, "substituted")
 
     def skip_at(self, a_idx: int, w_idx: int) -> None:
         """Advance Golden's session cursor when the user clicks «تخطي»."""

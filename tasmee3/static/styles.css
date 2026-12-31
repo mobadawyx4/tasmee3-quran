@@ -3681,6 +3681,16 @@ body.has-sheikh-player #view-quran {
 .sheikh-player-controls .sheikh-select {
   min-height: 44px;
 }
+
+/* Consistent 44px minimum touch targets across nav, actions, and icon buttons */
+.nav-pill-btn,
+.back-btn,
+.icon-btn,
+.icon-btn-xs,
+.bottom-nav-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
 .sheikh-play-btn:hover {
   background: var(--accent-hover);
 }
