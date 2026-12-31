@@ -4092,8 +4092,153 @@
     if (!ayahEl) return;
     const surah = parseInt(ayahEl.dataset.surah, 10);
     const ayah = parseInt(ayahEl.dataset.ayah, 10);
-    if (Number.isFinite(surah) && Number.isFinite(ayah)) saveQuranAyahBookmark(surah, ayah);
+    if (Number.isFinite(surah) && Number.isFinite(ayah)) {
+      saveQuranAyahBookmark(surah, ayah);
+      showAyahTapBar(surah, ayah);
+    }
   });
+
+  // ---------- «المكتبة» QuranEnc Tafsir & English Meaning ----------
+  const tafsirEls = {
+    tapBar: $("quran-ayah-tap-bar"),
+    tapLabel: $("quran-ayah-tap-label"),
+    btnOpenLib: $("btn-ayah-open-library"),
+    btnTapClose: $("btn-ayah-tap-close"),
+    sheet: $("quran-tafsir-sheet"),
+    ayahRef: $("tafsir-ayah-ref"),
+    ayahText: $("tafsir-ayah-text"),
+    tabAr: $("btn-tafsir-tab-ar"),
+    tabEn: $("btn-tafsir-tab-en"),
+    sourceMeta: $("tafsir-source-meta"),
+    bodyText: $("tafsir-body-text"),
+    footnotesBox: $("tafsir-footnotes-box"),
+    footnotesText: $("tafsir-footnotes-text"),
+    btnCopy: $("btn-tafsir-copy"),
+    btnShare: $("btn-tafsir-share"),
+  };
+  let tafsirState = { surah: null, ayah: null, data: null, lang: "ar" };
+
+  function showAyahTapBar(surah, ayah) {
+    tafsirState.surah = surah;
+    tafsirState.ayah = ayah;
+    if (!tafsirEls.tapBar) return;
+    const sName = (state.surahsByNum && state.surahsByNum[surah] && state.surahsByNum[surah].name_ar) || `سورة ${toArabicDigits(surah)}`;
+    if (tafsirEls.tapLabel) tafsirEls.tapLabel.textContent = `${sName} • آية ${toArabicDigits(ayah)}`;
+    tafsirEls.tapBar.classList.remove("hidden");
+  }
+
+  function renderTafsirTab(lang) {
+    tafsirState.lang = lang === "en" ? "en" : "ar";
+    const isEn = tafsirState.lang === "en";
+    if (tafsirEls.tabAr) {
+      tafsirEls.tabAr.classList.toggle("is-active", !isEn);
+      tafsirEls.tabAr.setAttribute("aria-selected", !isEn ? "true" : "false");
+    }
+    if (tafsirEls.tabEn) {
+      tafsirEls.tabEn.classList.toggle("is-active", isEn);
+      tafsirEls.tabEn.setAttribute("aria-selected", isEn ? "true" : "false");
+    }
+    const d = tafsirState.data;
+    if (!d || !d.available) {
+      if (tafsirEls.sourceMeta) tafsirEls.sourceMeta.textContent = "المصدر: QuranEnc.com";
+      if (tafsirEls.bodyText) {
+        tafsirEls.bodyText.dir = "rtl";
+        tafsirEls.bodyText.textContent = "قاعدة التفسير غير متوفرة محلياً بعد.";
+      }
+      if (tafsirEls.footnotesBox) tafsirEls.footnotesBox.classList.add("hidden");
+      return;
+    }
+    const entry = isEn ? d.english : d.arabic;
+    if (!entry) return;
+    if (tafsirEls.sourceMeta) {
+      tafsirEls.sourceMeta.textContent = `${entry.name} ${entry.version} • ${entry.source}`;
+    }
+    if (tafsirEls.bodyText) {
+      tafsirEls.bodyText.dir = isEn ? "ltr" : "rtl";
+      // Display text EXACTLY unchanged
+      tafsirEls.bodyText.textContent = entry.translation || "";
+    }
+    const fn = (entry.footnotes || "").trim();
+    if (tafsirEls.footnotesBox && tafsirEls.footnotesText) {
+      if (fn) {
+        tafsirEls.footnotesText.dir = isEn ? "ltr" : "rtl";
+        tafsirEls.footnotesText.textContent = entry.footnotes;
+        tafsirEls.footnotesBox.open = false;
+        tafsirEls.footnotesBox.classList.remove("hidden");
+      } else {
+        tafsirEls.footnotesBox.classList.add("hidden");
+      }
+    }
+  }
+
+  async function openTafsirSheet(surah, ayah) {
+    if (!tafsirEls.sheet) return;
+    tafsirState.surah = surah;
+    tafsirState.ayah = ayah;
+    tafsirState.data = null;
+    if (tafsirEls.tapBar) tafsirEls.tapBar.classList.add("hidden");
+    if (tafsirEls.ayahRef) tafsirEls.ayahRef.textContent = `سورة ${toArabicDigits(surah)} • آية ${toArabicDigits(ayah)}`;
+    if (tafsirEls.ayahText) tafsirEls.ayahText.textContent = "جاري التحميل...";
+    if (tafsirEls.bodyText) tafsirEls.bodyText.textContent = "";
+    if (tafsirEls.footnotesBox) tafsirEls.footnotesBox.classList.add("hidden");
+    tafsirEls.sheet.classList.remove("hidden");
+    document.body.classList.add("quran-sheet-open");
+    try {
+      const data = await api(`/api/tafsir/${surah}/${ayah}`);
+      tafsirState.data = data;
+      if (tafsirEls.ayahRef) tafsirEls.ayahRef.textContent = `سورة ${data.surah_name_ar || surah} • آية ${toArabicDigits(ayah)}`;
+      if (tafsirEls.ayahText) tafsirEls.ayahText.textContent = data.ayah_text || "";
+      renderTafsirTab("ar");
+    } catch (_err) {
+      if (tafsirEls.bodyText) tafsirEls.bodyText.textContent = "تعذر تحميل التفسير لهذه الآية.";
+    }
+  }
+
+  function _tafsirSharePayload() {
+    const d = tafsirState.data;
+    if (!d) return "";
+    const entry = tafsirState.lang === "en" ? d.english : d.arabic;
+    const parts = [
+      `${d.ayah_text || ""} (${d.surah_name_ar || d.surah}: ${d.ayah})`,
+      entry ? `${entry.translation}` : "",
+      entry ? `— ${entry.name} ${entry.version} | ${entry.source}` : "المصدر: QuranEnc.com",
+    ].filter(Boolean);
+    return parts.join("\n\n");
+  }
+
+  if (tafsirEls.btnOpenLib) {
+    tafsirEls.btnOpenLib.addEventListener("click", () => {
+      if (tafsirState.surah && tafsirState.ayah) openTafsirSheet(tafsirState.surah, tafsirState.ayah);
+    });
+  }
+  if (tafsirEls.btnTapClose) {
+    tafsirEls.btnTapClose.addEventListener("click", () => {
+      if (tafsirEls.tapBar) tafsirEls.tapBar.classList.add("hidden");
+    });
+  }
+  if (tafsirEls.tabAr) tafsirEls.tabAr.addEventListener("click", () => renderTafsirTab("ar"));
+  if (tafsirEls.tabEn) tafsirEls.tabEn.addEventListener("click", () => renderTafsirTab("en"));
+  if (tafsirEls.btnCopy) {
+    tafsirEls.btnCopy.addEventListener("click", async () => {
+      const txt = _tafsirSharePayload();
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        tafsirEls.btnCopy.textContent = "تم النسخ ✓";
+        setTimeout(() => { tafsirEls.btnCopy.textContent = "نسخ"; }, 1400);
+      } catch (_e) {}
+    });
+  }
+  if (tafsirEls.btnShare) {
+    tafsirEls.btnShare.addEventListener("click", async () => {
+      const txt = _tafsirSharePayload();
+      if (!txt) return;
+      if (navigator.share) {
+        try { await navigator.share({ text: txt }); return; } catch (_e) {}
+      }
+      try { await navigator.clipboard.writeText(txt); } catch (_e) {}
+    });
+  }
 
   // Tap mushaf page (outside ayah/buttons) toggles immersive reading controls with auto-hide
   const viewQuranEl = $("view-quran");

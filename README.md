@@ -103,3 +103,11 @@ python -m tasmee3
 - [DECISIONS.md](DECISIONS.md) — القرارات المعمارية وتاريخ التطوير.
 - [PROGRESS.md](PROGRESS.md) — سجل التقدم والاختبارات.
 - [GitHub Releases](https://github.com/mobadawyx4/tasmee3-quran/releases) — جميع الإصدارات السابقة.
+
+## Tafsir & English Meaning Attribution (QuranEnc)
+
+Ayah tafsir and English meaning («المكتبة») are included with **written permission from Abdullah Radman (IslamHouse / QuranEnc.com)**:
+- **Arabic Tafsir**: التفسير اليسير (`arabic_yaseer`, `v1.0.22`) — المصدر: [QuranEnc.com](https://quranenc.com)
+- **English Meaning**: Rowwad Translation Center (`english_rwwad`, `v1.0.22`) — المصدر: [QuranEnc.com](https://quranenc.com)
+
+> **License Notice**: QuranEnc tafsir and translation texts are **not** licensed under MIT; they remain subject to QuranEnc.com / IslamHouse terms and are displayed unchanged with attribution and footnotes. Texts are fetched at build time via `scripts/build_tafsir_db.py` (never committed to this public repository) and refreshed on each release.

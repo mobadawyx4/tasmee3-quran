@@ -773,6 +773,43 @@
         </div>
       </div>
     </div>
+
+    <!-- Ayah tap quick-action bar («المكتبة» / تفسير) -->
+    <div id="quran-ayah-tap-bar" class="quran-ayah-tap-bar hidden" role="toolbar" aria-label="إجراءات الآية">
+      <span id="quran-ayah-tap-label" class="quran-ayah-tap-label"></span>
+      <button id="btn-ayah-open-library" class="btn btn-primary btn-sm" type="button">المكتبة</button>
+      <button id="btn-ayah-tap-close" class="icon-btn" type="button" aria-label="إغلاق">✕</button>
+    </div>
+
+    <!-- «المكتبة» Tafsir & English Meaning Sheet (QuranEnc) -->
+    <div id="quran-tafsir-sheet" class="quran-sheet-backdrop hidden">
+      <div class="quran-sheet tafsir-sheet" role="dialog" aria-modal="true" aria-labelledby="quran-tafsir-sheet-title">
+        <div class="quran-sheet-head">
+          <h3 id="quran-tafsir-sheet-title" class="quran-sheet-title">المكتبة</h3>
+          <button class="icon-btn quran-sheet-close" type="button" data-quran-sheet-close aria-label="إغلاق">✕</button>
+        </div>
+        <div class="quran-sheet-body">
+          <div class="tafsir-ayah-card">
+            <div id="tafsir-ayah-ref" class="tafsir-ayah-ref"></div>
+            <p id="tafsir-ayah-text" class="tafsir-ayah-text"></p>
+          </div>
+          <div class="log-segmented-tabs tafsir-tabs" role="tablist" aria-label="مصدر التفسير">
+            <button id="btn-tafsir-tab-ar" class="log-seg-btn is-active" type="button" role="tab" aria-selected="true">التفسير اليسير</button>
+            <button id="btn-tafsir-tab-en" class="log-seg-btn" type="button" role="tab" aria-selected="false">English Meaning</button>
+          </div>
+          <div id="tafsir-source-meta" class="tafsir-source-meta"></div>
+          <div id="tafsir-body-text" class="tafsir-body-text"></div>
+          <details id="tafsir-footnotes-box" class="tafsir-footnotes hidden">
+            <summary>الحواشي والتنبيهات</summary>
+            <div id="tafsir-footnotes-text" class="tafsir-footnotes-text"></div>
+          </details>
+          <div class="tafsir-actions">
+            <button id="btn-tafsir-copy" class="btn btn-secondary btn-sm" type="button">نسخ</button>
+            <button id="btn-tafsir-share" class="btn btn-secondary btn-sm" type="button">مشاركة</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ===================================================================

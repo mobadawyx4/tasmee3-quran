@@ -35,6 +35,7 @@ from tasmee3.engine.similar_verse import SimilarVerseIndex, get_similar_verse_in
 from tasmee3.model_manager import ModelManager
 from tasmee3.quran_text import QuranCorpus, get_quran_corpus
 from tasmee3.storage import LocalStorage
+from tasmee3.tafsir import TafsirStore
 
 STATIC_DIR = PACKAGE_DIR / "static"
 
@@ -1179,6 +1180,25 @@ def create_app(
             return _build_quran_page_payload(page_number)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail="رقم صفحة المصحف غير صالح.") from exc
+
+    # ---------- QuranEnc Tafsir & English Meaning Endpoints ----------
+    tafsir_store = TafsirStore(cache_dir=db._db_path.parent)
+
+    @app.get("/api/tafsir/status")
+    def tafsir_status() -> dict[str, Any]:
+        return tafsir_store.status()
+
+    @app.get("/api/tafsir/{surah}/{ayah}")
+    def tafsir_for_ayah(surah: int, ayah: int) -> dict[str, Any]:
+        try:
+            ayat = quran.get_ayat(surah, ayah, ayah)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="السورة أو الآية غير موجودة.") from exc
+        data = tafsir_store.get_ayah_tafsir(surah, ayah)
+        data["ayah_text"] = ayat[0].text
+        surah_info = quran.get_surah(surah)
+        data["surah_name_ar"] = surah_info.name_ar
+        return data
 
     @app.post("/api/quran/bookmark")
     def quran_save_bookmark(req: QuranBookmarkRequest) -> dict[str, Any]:

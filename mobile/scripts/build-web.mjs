@@ -134,6 +134,15 @@ function buildAppZip(wwwPyodideDir) {
     return true;
   });
 
+  // Bundle build-time QuranEnc tafsir SQLite (gz, ~1.38 MB) if built locally; never committed to git.
+  const tafsirGz = path.join(repoRoot, "build", "tafsir_quranenc.sqlite.gz");
+  if (fs.existsSync(tafsirGz)) {
+    const destDir = path.join(stage, "tasmee3", "data");
+    fs.mkdirSync(destDir, { recursive: true });
+    fs.copyFileSync(tafsirGz, path.join(destDir, "tafsir_quranenc.sqlite.gz"));
+    log("bundled build-time QuranEnc tafsir_quranenc.sqlite.gz into app.zip");
+  }
+
   const zipPath = path.join(wwwPyodideDir, "app.zip");
   try {
     execFileSync("zip", ["-q", "-r", "-X", zipPath, "."], { cwd: stage, stdio: "inherit" });

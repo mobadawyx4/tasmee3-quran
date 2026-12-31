@@ -2,7 +2,13 @@
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
+# Build-time QuranEnc tafsir databases (never commit third-party texts to public repo)
+tasmee3/data/tafsir_quranenc.sqlite
+tasmee3/data/tafsir_quranenc.sqlite.gz
+mobile/www/tafsir_quranenc.sqlite*
+build/tafsir_quranenc.sqlite*
+*.tafsir.sqlite*
+
 .eggs/
 build/
 dist/

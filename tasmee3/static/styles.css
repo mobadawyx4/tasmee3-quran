@@ -3890,3 +3890,89 @@ body.quran-sheet-open {
   background: rgba(255, 255, 255, 0.12);
   color: var(--accent-soft, #7ee0bc);
 }
+
+/* Ayah tap bar & «المكتبة» QuranEnc Tafsir Sheet */
+.quran-ayah-tap-bar {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 999px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #1c2421);
+  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.1));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.quran-ayah-tap-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tafsir-ayah-card {
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  background: var(--surface-soft, rgba(27, 107, 82, 0.06));
+  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.08));
+  margin-bottom: 0.85rem;
+}
+
+.tafsir-ayah-ref {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent, #1b6b52);
+  margin-bottom: 0.35rem;
+}
+
+.tafsir-ayah-text {
+  font-family: var(--font-quran, "Amiri Quran", serif);
+  font-size: 1.3rem;
+  line-height: 2;
+  margin: 0;
+}
+
+.tafsir-source-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted, #5a605d);
+  margin-bottom: 0.6rem;
+}
+
+.tafsir-body-text {
+  font-size: 1rem;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  margin-bottom: 0.85rem;
+}
+
+.tafsir-footnotes {
+  margin-bottom: 0.85rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--surface-soft, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.08));
+}
+
+.tafsir-footnotes summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.tafsir-footnotes-text {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.tafsir-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
