@@ -154,6 +154,7 @@ class LiveChunkOutcome:
     last_confirmed_index: Optional[int] = None
     mode: str = "normal"
     alerts: list[dict[str, Any]] = field(default_factory=list)
+    recitation_started: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -175,6 +176,8 @@ class LiveChunkOutcome:
             "last_spoken_word": self.last_spoken_word,
             "last_confirmed_index": self.last_confirmed_index,
             "mode": self.mode,
+            "recitation_started": self.recitation_started,
+            "waiting_for_start": not self.recitation_started,
         }
 
 
@@ -245,6 +248,7 @@ class LiveRecitationSession:
             )
         )
         self._has_received_words: bool = False
+        self.recitation_started: bool = False
         self.last_spoken_word: Optional[str] = None
         self.last_confirmed_index: Optional[int] = None
         self._prev_chunk_tail: list[str] = []
@@ -577,6 +581,12 @@ class LiveRecitationSession:
 
         if last_confirmed is not None:
             self.last_confirmed_index = last_confirmed
+        if not self.recitation_started and (
+            self.pointer > 0
+            or last_confirmed is not None
+            or any(s.status != "hidden" for s in self.slots)
+        ):
+            self.recitation_started = True
         if gsess.all_readable_finals:
             self.last_spoken_word = gsess.all_readable_finals[-1]
             self.raw_chunks = list(gsess.all_readable_finals)
@@ -606,13 +616,18 @@ class LiveRecitationSession:
         with self.lock:
             self.updated_at = time.monotonic()
             dur_s = len(new_samples) / float(AUDIO_SAMPLE_RATE)
-            self.total_duration_seconds += max(0.0, dur_s)
             if latency_ms > 0:
                 self.chunk_latencies_ms.append(latency_ms)
             alerts: list[dict[str, Any]] = []
             prev_pointer = self.pointer
-            stall_hit = self._golden_session.check_stall_watchdog()
+            stall_hit = (
+                self._golden_session.check_stall_watchdog()
+                if self.recitation_started
+                else None
+            )
             self._sync_slots_from_golden(alerts)
+            if self.recitation_started:
+                self.total_duration_seconds += max(0.0, dur_s)
             if stall_hit is not None and not alerts:
                 a_i, w_i, rsn = stall_hit
                 slot_i = self._golden_session._golden_to_tanzil_slot(a_i, w_i)
@@ -696,7 +711,6 @@ class LiveRecitationSession:
                 new_samples = np.zeros(0, dtype=np.float32)
 
             dur_s = len(new_samples) / float(AUDIO_SAMPLE_RATE)
-            self.total_duration_seconds += max(0.0, dur_s)
             if latency_ms > 0:
                 self.chunk_latencies_ms.append(latency_ms)
 
@@ -704,9 +718,15 @@ class LiveRecitationSession:
             prev_pointer = self.pointer
             if len(new_samples) > 0:
                 self._golden_session.feed_audio(new_samples)
-            # Stall watchdog: finalize + resync with single beep if stalled past timeout
-            stall_hit = self._golden_session.check_stall_watchdog()
+            # Stall watchdog: only active once target recitation has actually started
+            stall_hit = (
+                self._golden_session.check_stall_watchdog()
+                if self.recitation_started
+                else None
+            )
             self._sync_slots_from_golden(alerts)
+            if self.recitation_started:
+                self.total_duration_seconds += max(0.0, dur_s)
             if stall_hit is not None and not alerts:
                 a_i, w_i, rsn = stall_hit
                 slot_i = self._golden_session._golden_to_tanzil_slot(a_i, w_i)
@@ -878,6 +898,7 @@ class LiveRecitationSession:
             last_confirmed_index=self.last_confirmed_index,
             mode=self.mode,
             alerts=alert_list,
+            recitation_started=self.recitation_started,
         )
 
     @staticmethod

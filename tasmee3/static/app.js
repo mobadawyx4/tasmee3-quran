@@ -1387,8 +1387,15 @@
     const hasHintAtPointer = (liveState.words || []).some(
       (w) => w.is_pointer && w.status === "hinted"
     );
+    if (liveState.recitation_started && !state.liveRecitationStarted) {
+      state.liveRecitationStarted = true;
+      state.recordStartTs = Date.now();
+    }
     if (liveState.completed) {
       els.liveHintLine.textContent = "أحسنت! وصلت إلى نهاية الآيات — اضغط «إيقاف» لعرض النتيجة.";
+      els.liveHintLine.classList.remove("hidden");
+    } else if (liveState.waiting_for_start) {
+      els.liveHintLine.textContent = "بانتظار بدء التسميع…";
       els.liveHintLine.classList.remove("hidden");
     } else if (hasHintAtPointer) {
       els.liveHintLine.textContent = "تم كشف الكلمة التالية باللون الذهبي — اقرأها وأكمل التلاوة.";
@@ -1722,10 +1729,16 @@
       processor.connect(audioCtx.destination);
 
       state.isRecording = true;
-      state.recordStartTs = Date.now();
+      state.liveRecitationStarted = !state.liveMode;
+      state.recordStartTs = state.liveMode ? null : Date.now();
       els.recordTimer.textContent = "00:00";
       els.recordTimerHandle = setInterval(() => {
-        const formatted = formatDuration((Date.now() - state.recordStartTs) / 1000);
+        if (state.liveMode && !state.liveRecitationStarted) {
+          els.recordTimer.textContent = "00:00";
+          return;
+        }
+        const startedAt = state.recordStartTs || Date.now();
+        const formatted = formatDuration((Date.now() - startedAt) / 1000);
         els.recordTimer.textContent = formatted;
         if (!state.liveMode && state.isRecording) {
           els.recordBtnLabel.textContent = `إيقاف ${formatted}`;

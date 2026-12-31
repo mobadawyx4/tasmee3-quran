@@ -578,3 +578,74 @@ def test_deliberate_mistake_after_istiadha_preamble_still_caught():
         assert rep.counts["missing"] >= 2
     finally:
         gsess.close()
+
+
+def test_istiadha_alone_keeps_timer_zero_and_waiting_then_fatiha_starts_clean():
+    """Isti'adha alone keeps recitation_started=False, timer=0, 0 marks; then Fatiha starts cleanly."""
+    ayat = CORPUS.get_ayat(1, 1, 7)
+    sess = LiveRecitationSession(
+        session_id="wait-fatiha", ayat=ayat, surah_name_ar="الفاتحة", mode="normal", alert_sensitivity="calm"
+    )
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", alert_sensitivity="calm"
+    )
+    sess.attach_golden_session(gsess)
+    try:
+        # Isti'adha alone for 10s of silence/preamble -> timer stays 0, waiting_for_start=True, 0 marks
+        gsess.hear_phonemes(_ISTIADHA_PHONEMES, final=True)
+        alerts0: list[dict] = []
+        with sess.lock:
+            sess._sync_slots_from_golden(alerts0)
+        snap0 = sess.snapshot()
+        assert snap0.recitation_started is False
+        assert snap0.to_dict()["waiting_for_start"] is True
+        assert sess.total_duration_seconds == 0.0
+        assert alerts0 == []
+        assert all(s.status == "hidden" for s in sess.slots)
+
+        # Now recite Al-Fatiha 1:1-7 cleanly -> starts on basmala (ayah 1), 0 red
+        for a in range(1, 8):
+            gsess.hear_phonemes(_golden_ayah(1, a), final=True)
+        alerts1: list[dict] = []
+        with sess.lock:
+            sess._sync_slots_from_golden(alerts1)
+        assert sess.recitation_started is True
+        assert alerts1 == []
+        rep = gsess.build_report()
+        assert rep.counts["missing"] == 0
+        assert rep.counts["substituted"] == 0
+    finally:
+        sess.clear_audio_buffer()
+
+
+def test_basmala_before_baqarah_keeps_timer_zero_until_alif_lam_mim():
+    """Basmala before Al-Baqarah 2:1-2 does not start tasmee; starts at الم with 0 false marks."""
+    ayat = CORPUS.get_ayat(2, 1, 2)
+    sess = LiveRecitationSession(
+        session_id="wait-baqarah", ayat=ayat, surah_name_ar="البقرة", mode="normal", alert_sensitivity="calm"
+    )
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", alert_sensitivity="calm"
+    )
+    sess.attach_golden_session(gsess)
+    try:
+        # Optional basmala before Al-Baqarah -> ignored, timer stays 0, waiting_for_start=True
+        gsess.hear_phonemes(_golden_ayah(1, 1), final=True)
+        alerts0: list[dict] = []
+        with sess.lock:
+            sess._sync_slots_from_golden(alerts0)
+        assert sess.recitation_started is False
+        assert sess.total_duration_seconds == 0.0
+        assert alerts0 == []
+        assert all(s.status == "hidden" for s in sess.slots)
+
+        # Recite الم (2:1) -> tasmee starts now with 0 false marks
+        gsess.hear_phonemes(_golden_ayah(2, 1), final=True)
+        alerts1: list[dict] = []
+        with sess.lock:
+            sess._sync_slots_from_golden(alerts1)
+        assert sess.recitation_started is True
+        assert alerts1 == []
+        assert sess.slots[0].status == "correct"
+    finally:
+        sess.clear_audio_buffer()
