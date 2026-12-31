@@ -1587,7 +1587,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="رقم السورة أو الآية غير صالح.") from exc
 
-        rec_id = reciter or storage.get_settings().get("reciter", "alafasy")
+        rec_id = reciter or db.get_settings().get("reciter", "alafasy")
         rec = resolve_reciter(rec_id)
         cache_root = get_recitation_cache_dir().parent
         cache_dir = cache_root / rec["folder"]
@@ -1639,7 +1639,7 @@ def create_app(
     @app.post("/api/false-alarms")
     def create_false_alarm_report(body: FalseAlarmReportIn):
         """Save a local-only false-alarm report ('دي مش غلطة'). No audio leaves device."""
-        report = storage.add_false_alarm_report(
+        report = db.add_false_alarm_report(
             surah=body.surah,
             ayah=body.ayah,
             expected_word=body.expected_word,
@@ -1653,17 +1653,17 @@ def create_app(
     @app.get("/api/false-alarms")
     def list_false_alarm_reports(limit: int = 200):
         """Return local false-alarm reports for one-tap export/share."""
-        return {"reports": storage.list_false_alarm_reports(limit=limit)}
+        return {"reports": db.list_false_alarm_reports(limit=limit)}
 
     @app.get("/api/false-alarms/exceptions")
     def list_false_alarm_exceptions(min_repeats: int = 3):
         """Return repeated false-alarm pairs for explicit user review/undo (never auto-applied)."""
-        return {"exceptions": storage.list_reviewable_exceptions(min_repeats=min_repeats)}
+        return {"exceptions": db.list_reviewable_exceptions(min_repeats=min_repeats)}
 
     @app.delete("/api/false-alarms/exceptions")
     def delete_false_alarm_exception(expected_word: str, heard_phonemes: str):
         """Undo a reviewable false-alarm exception."""
-        removed = storage.delete_false_alarm_exception(expected_word, heard_phonemes)
+        removed = db.delete_false_alarm_exception(expected_word, heard_phonemes)
         return {"removed": removed}
 
     @app.post("/api/calibrate-mic")
@@ -1688,7 +1688,7 @@ def create_app(
             status = "good"
             guidance_ar = "مستوى الميكروفون ممتاز ومناسب للتسميع الدقيق."
 
-        storage.update_settings({"mic_gain": gain, "mic_calibrated": True})
+        db.update_settings({"mic_gain": gain, "mic_calibrated": True})
         return {
             "status": status,
             "mic_gain": gain,

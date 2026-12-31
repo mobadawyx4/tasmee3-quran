@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-31T12:52:37.993050+00:00",
+  "generated_at": "2026-12-31T13:38:23.809476+00:00",
   "algorithm": {
     "mode": "normal",
     "offline_chunk_seconds": 0.8,
     "online_window_min_seconds": 2.5,
-    "online_window_max_seconds": 12.0,
+    "online_window_max_seconds": 15.0,
     "online_silence_gate_seconds": 1.1,
     "online_overlap_seconds": 1.5,
     "online_model": "whisper-large-v3",
@@ -47,12 +47,12 @@
           },
           "latency_ms": {
             "requests": 60,
-            "mean_ms": 26.02,
-            "p50_ms": 20.69,
-            "p95_ms": 49.12,
-            "max_ms": 58.37,
-            "finish_ms": 1244.89,
-            "total_ms": 2806.16
+            "mean_ms": 33.78,
+            "p50_ms": 30.59,
+            "p95_ms": 67.8,
+            "max_ms": 73.75,
+            "finish_ms": 1172.05,
+            "total_ms": 3199.3
           }
         },
         {
@@ -77,12 +77,12 @@
           },
           "latency_ms": {
             "requests": 58,
-            "mean_ms": 27.69,
-            "p50_ms": 21.77,
-            "p95_ms": 54.44,
-            "max_ms": 70.22,
-            "finish_ms": 41.46,
-            "total_ms": 1648.13
+            "mean_ms": 34.36,
+            "p50_ms": 28.17,
+            "p95_ms": 75.55,
+            "max_ms": 100.57,
+            "finish_ms": 37.59,
+            "total_ms": 2031.18
           }
         },
         {
@@ -107,12 +107,12 @@
           },
           "latency_ms": {
             "requests": 100,
-            "mean_ms": 26.48,
-            "p50_ms": 21.82,
-            "p95_ms": 45.79,
-            "max_ms": 65.08,
-            "finish_ms": 0.67,
-            "total_ms": 2649.8
+            "mean_ms": 34.09,
+            "p50_ms": 28.9,
+            "p95_ms": 64.31,
+            "max_ms": 88.45,
+            "finish_ms": 0.57,
+            "total_ms": 3410.28
           }
         },
         {
@@ -137,12 +137,12 @@
           },
           "latency_ms": {
             "requests": 65,
-            "mean_ms": 35.56,
-            "p50_ms": 32.59,
-            "p95_ms": 68.09,
-            "max_ms": 80.81,
-            "finish_ms": 56.89,
-            "total_ms": 2369.02
+            "mean_ms": 37.9,
+            "p50_ms": 29.92,
+            "p95_ms": 83.56,
+            "max_ms": 96.73,
+            "finish_ms": 52.65,
+            "total_ms": 2516.98
           }
         },
         {
@@ -167,12 +167,12 @@
           },
           "latency_ms": {
             "requests": 68,
-            "mean_ms": 23.67,
-            "p50_ms": 17.92,
-            "p95_ms": 47.21,
-            "max_ms": 58.06,
-            "finish_ms": 30.74,
-            "total_ms": 1640.51
+            "mean_ms": 29.49,
+            "p50_ms": 23.68,
+            "p95_ms": 57.94,
+            "max_ms": 89.2,
+            "finish_ms": 55.2,
+            "total_ms": 2061.34
           }
         },
         {
@@ -197,12 +197,12 @@
           },
           "latency_ms": {
             "requests": 37,
-            "mean_ms": 24.33,
-            "p50_ms": 20.62,
-            "p95_ms": 38.14,
-            "max_ms": 48.63,
-            "finish_ms": 0.53,
-            "total_ms": 900.9
+            "mean_ms": 27.29,
+            "p50_ms": 20.33,
+            "p95_ms": 54.77,
+            "max_ms": 64.65,
+            "finish_ms": 0.3,
+            "total_ms": 1010.51
           }
         },
         {
@@ -227,12 +227,12 @@
           },
           "latency_ms": {
             "requests": 29,
-            "mean_ms": 26.46,
-            "p50_ms": 27.3,
-            "p95_ms": 50.77,
-            "max_ms": 61.78,
-            "finish_ms": 0.19,
-            "total_ms": 767.73
+            "mean_ms": 27.34,
+            "p50_ms": 21.69,
+            "p95_ms": 54.64,
+            "max_ms": 61.8,
+            "finish_ms": 0.43,
+            "total_ms": 793.4
           }
         },
         {
@@ -257,12 +257,12 @@
           },
           "latency_ms": {
             "requests": 56,
-            "mean_ms": 31.69,
-            "p50_ms": 25.11,
-            "p95_ms": 61.65,
-            "max_ms": 159.32,
-            "finish_ms": 0.6,
-            "total_ms": 1776.02
+            "mean_ms": 26.99,
+            "p50_ms": 21.43,
+            "p95_ms": 46.97,
+            "max_ms": 114.1,
+            "finish_ms": 0.47,
+            "total_ms": 1512.23
           }
         },
         {
@@ -287,12 +287,12 @@
           },
           "latency_ms": {
             "requests": 48,
-            "mean_ms": 24.72,
-            "p50_ms": 19.92,
-            "p95_ms": 39.87,
-            "max_ms": 78.2,
-            "finish_ms": 0.48,
-            "total_ms": 1187.4
+            "mean_ms": 23.62,
+            "p50_ms": 18.23,
+            "p95_ms": 45.11,
+            "max_ms": 60.22,
+            "finish_ms": 0.4,
+            "total_ms": 1134.4
           }
         },
         {
@@ -317,12 +317,12 @@
           },
           "latency_ms": {
             "requests": 17,
-            "mean_ms": 24.54,
-            "p50_ms": 15.81,
-            "p95_ms": 61.22,
-            "max_ms": 85.25,
-            "finish_ms": 54.98,
-            "total_ms": 472.19
+            "mean_ms": 28.17,
+            "p50_ms": 20.69,
+            "p95_ms": 53.35,
+            "max_ms": 97.81,
+            "finish_ms": 56.73,
+            "total_ms": 535.66
           }
         },
         {
@@ -347,12 +347,12 @@
           },
           "latency_ms": {
             "requests": 46,
-            "mean_ms": 29.4,
-            "p50_ms": 24.4,
-            "p95_ms": 59.22,
-            "max_ms": 90.19,
-            "finish_ms": 43.31,
-            "total_ms": 1396.13
+            "mean_ms": 29.44,
+            "p50_ms": 23.83,
+            "p95_ms": 54.11,
+            "max_ms": 103.08,
+            "finish_ms": 36.21,
+            "total_ms": 1390.59
           }
         },
         {
@@ -377,12 +377,12 @@
           },
           "latency_ms": {
             "requests": 51,
-            "mean_ms": 28.81,
-            "p50_ms": 22.75,
-            "p95_ms": 60.28,
-            "max_ms": 80.65,
-            "finish_ms": 0.42,
-            "total_ms": 1470.41
+            "mean_ms": 25.77,
+            "p50_ms": 18.34,
+            "p95_ms": 61.94,
+            "max_ms": 67.96,
+            "finish_ms": 0.39,
+            "total_ms": 1314.92
           }
         }
       ]
@@ -412,12 +412,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 27.34,
-            "p50_ms": 23.28,
-            "p95_ms": 47.98,
-            "max_ms": 53.92,
-            "finish_ms": 42.67,
-            "total_ms": 616.84
+            "mean_ms": 24.41,
+            "p50_ms": 19.72,
+            "p95_ms": 38.36,
+            "max_ms": 55.19,
+            "finish_ms": 40.74,
+            "total_ms": 553.55
           }
         },
         {
@@ -433,12 +433,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 14,
-            "mean_ms": 24.13,
-            "p50_ms": 21.33,
-            "p95_ms": 41.36,
-            "max_ms": 42.93,
-            "finish_ms": 59.3,
-            "total_ms": 397.18
+            "mean_ms": 22.6,
+            "p50_ms": 18.37,
+            "p95_ms": 35.77,
+            "max_ms": 35.82,
+            "finish_ms": 68.85,
+            "total_ms": 385.41
           }
         },
         {
@@ -454,12 +454,12 @@
           "words_to_resync": 3,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 24.39,
-            "p50_ms": 19.54,
-            "p95_ms": 54.02,
-            "max_ms": 54.64,
-            "finish_ms": 19.68,
-            "total_ms": 532.01
+            "mean_ms": 23.22,
+            "p50_ms": 19.61,
+            "p95_ms": 53.69,
+            "max_ms": 55.59,
+            "finish_ms": 16.32,
+            "total_ms": 504.12
           }
         },
         {
@@ -475,12 +475,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 46,
-            "mean_ms": 27.2,
-            "p50_ms": 20.6,
-            "p95_ms": 44.5,
-            "max_ms": 139.1,
-            "finish_ms": 58.85,
-            "total_ms": 1310.09
+            "mean_ms": 24.76,
+            "p50_ms": 18.42,
+            "p95_ms": 37.73,
+            "max_ms": 105.39,
+            "finish_ms": 53.68,
+            "total_ms": 1192.93
           }
         },
         {
@@ -494,12 +494,12 @@
           "words_to_resync": 0,
           "latency_ms": {
             "requests": 20,
-            "mean_ms": 28.97,
-            "p50_ms": 19.38,
-            "p95_ms": 62.89,
-            "max_ms": 102.4,
-            "finish_ms": 39.67,
-            "total_ms": 619.09
+            "mean_ms": 29.98,
+            "p50_ms": 22.54,
+            "p95_ms": 57.26,
+            "max_ms": 102.11,
+            "finish_ms": 42.34,
+            "total_ms": 642.09
           }
         },
         {
@@ -513,12 +513,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 32,
-            "mean_ms": 26.45,
-            "p50_ms": 19.6,
-            "p95_ms": 48.34,
-            "max_ms": 70.28,
-            "finish_ms": 0.29,
-            "total_ms": 846.96
+            "mean_ms": 28.83,
+            "p50_ms": 22.41,
+            "p95_ms": 51.5,
+            "max_ms": 63.33,
+            "finish_ms": 0.36,
+            "total_ms": 923.07
           }
         },
         {
@@ -534,12 +534,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 24.94,
-            "p50_ms": 20.19,
-            "p95_ms": 39.05,
-            "max_ms": 79.77,
-            "finish_ms": 57.2,
-            "total_ms": 581.13
+            "mean_ms": 23.31,
+            "p50_ms": 18.1,
+            "p95_ms": 39.37,
+            "max_ms": 69.41,
+            "finish_ms": 55.08,
+            "total_ms": 544.75
           }
         },
         {
@@ -555,12 +555,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 25.67,
-            "p50_ms": 19.52,
-            "p95_ms": 42.63,
-            "max_ms": 47.15,
-            "finish_ms": 50.47,
-            "total_ms": 589.71
+            "mean_ms": 22.6,
+            "p50_ms": 17.51,
+            "p95_ms": 34.69,
+            "max_ms": 36.15,
+            "finish_ms": 46.04,
+            "total_ms": 520.72
           }
         }
       ]
@@ -597,12 +597,12 @@
           },
           "latency_ms": {
             "requests": 51,
-            "mean_ms": 27.45,
-            "p50_ms": 21.45,
-            "p95_ms": 44.76,
-            "max_ms": 60.42,
-            "finish_ms": 33.85,
-            "total_ms": 1433.92
+            "mean_ms": 26.35,
+            "p50_ms": 22.38,
+            "p95_ms": 48.23,
+            "max_ms": 56.77,
+            "finish_ms": 22.64,
+            "total_ms": 1366.72
           }
         },
         {
@@ -628,12 +628,12 @@
           },
           "latency_ms": {
             "requests": 49,
-            "mean_ms": 24.49,
-            "p50_ms": 19.34,
-            "p95_ms": 41.25,
-            "max_ms": 78.89,
-            "finish_ms": 18.13,
-            "total_ms": 1218.34
+            "mean_ms": 24.13,
+            "p50_ms": 20.5,
+            "p95_ms": 41.06,
+            "max_ms": 54.09,
+            "finish_ms": 19.72,
+            "total_ms": 1202.34
           }
         },
         {
@@ -659,12 +659,12 @@
           },
           "latency_ms": {
             "requests": 45,
-            "mean_ms": 27.85,
-            "p50_ms": 21.4,
-            "p95_ms": 56.51,
-            "max_ms": 63.07,
-            "finish_ms": 36.14,
-            "total_ms": 1289.69
+            "mean_ms": 27.35,
+            "p50_ms": 20.59,
+            "p95_ms": 55.59,
+            "max_ms": 63.77,
+            "finish_ms": 39.07,
+            "total_ms": 1270.28
           }
         },
         {
@@ -690,12 +690,12 @@
           },
           "latency_ms": {
             "requests": 38,
-            "mean_ms": 26.33,
-            "p50_ms": 19.75,
-            "p95_ms": 42.68,
-            "max_ms": 75.2,
-            "finish_ms": 38.33,
-            "total_ms": 1039.08
+            "mean_ms": 29.67,
+            "p50_ms": 22.17,
+            "p95_ms": 63.39,
+            "max_ms": 83.8,
+            "finish_ms": 41.41,
+            "total_ms": 1169.03
           }
         },
         {
@@ -721,12 +721,12 @@
           },
           "latency_ms": {
             "requests": 53,
-            "mean_ms": 28.28,
-            "p50_ms": 22.31,
-            "p95_ms": 49.82,
-            "max_ms": 62.04,
-            "finish_ms": 21.2,
-            "total_ms": 1520.59
+            "mean_ms": 36.08,
+            "p50_ms": 28.54,
+            "p95_ms": 62.74,
+            "max_ms": 97.74,
+            "finish_ms": 23.82,
+            "total_ms": 1936.53
           }
         },
         {
@@ -752,12 +752,12 @@
           },
           "latency_ms": {
             "requests": 24,
-            "mean_ms": 27.67,
-            "p50_ms": 21.08,
-            "p95_ms": 45.18,
-            "max_ms": 60.79,
-            "finish_ms": 22.73,
-            "total_ms": 686.88
+            "mean_ms": 31.65,
+            "p50_ms": 26.45,
+            "p95_ms": 51.02,
+            "max_ms": 72.07,
+            "finish_ms": 30.43,
+            "total_ms": 790.12
           }
         },
         {
@@ -783,12 +783,12 @@
           },
           "latency_ms": {
             "requests": 60,
-            "mean_ms": 30.09,
-            "p50_ms": 23.59,
-            "p95_ms": 49.55,
-            "max_ms": 68.59,
-            "finish_ms": 0.54,
-            "total_ms": 1806.53
+            "mean_ms": 40.56,
+            "p50_ms": 32.84,
+            "p95_ms": 96.02,
+            "max_ms": 108.09,
+            "finish_ms": 3.0,
+            "total_ms": 2437.62
           }
         },
         {
@@ -814,12 +814,12 @@
           },
           "latency_ms": {
             "requests": 51,
-            "mean_ms": 29.97,
-            "p50_ms": 21.54,
-            "p95_ms": 65.54,
-            "max_ms": 82.47,
-            "finish_ms": 0.49,
-            "total_ms": 1529.32
+            "mean_ms": 44.92,
+            "p50_ms": 33.62,
+            "p95_ms": 105.33,
+            "max_ms": 200.31,
+            "finish_ms": 0.44,
+            "total_ms": 2291.84
           }
         },
         {
@@ -845,12 +845,12 @@
           },
           "latency_ms": {
             "requests": 17,
-            "mean_ms": 32.36,
-            "p50_ms": 22.05,
-            "p95_ms": 55.22,
-            "max_ms": 109.83,
-            "finish_ms": 0.36,
-            "total_ms": 550.55
+            "mean_ms": 27.33,
+            "p50_ms": 17.76,
+            "p95_ms": 46.69,
+            "max_ms": 99.53,
+            "finish_ms": 0.33,
+            "total_ms": 465.01
           }
         }
       ]
@@ -988,12 +988,989 @@
     },
     "latency": {
       "requests": 1219,
-      "mean_ms": 27.62,
-      "max_p95_ms": 68.09
+      "mean_ms": 30.5,
+      "max_p95_ms": 105.33
     }
   },
   "online": {
-    "status": "blocked",
-    "reason": "GROQ_API_KEY is not set; real online accuracy/latency cannot be measured without the user's free Groq key. No numbers were fabricated."
+    "status": "completed",
+    "track_a_clean": {
+      "summary": {
+        "passages": 12,
+        "total_words": 311,
+        "red_false_alarms": 20,
+        "red_false_alarms_per_100_words": 6.43,
+        "amber_uncertain": 38,
+        "diacritic_possible": 1,
+        "max_cascade_length": 5,
+        "mean_score": 93.81
+      },
+      "passages": [
+        {
+          "label": "Al-Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s001_1_7.wav",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 5,
+            "mean_ms": 3617.65,
+            "p50_ms": 2948.84,
+            "p95_ms": 6139.48,
+            "max_ms": 6368.58,
+            "finish_ms": 0.21,
+            "total_ms": 18099.56
+          }
+        },
+        {
+          "label": "Al-Fatiha 1:1-7 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s001_1_7.wav",
+          "expected_words": 29,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 3.45,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 0,
+          "score": 96.6,
+          "counts": {
+            "correct": 28,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 4222.21,
+            "p50_ms": 4175.8,
+            "p95_ms": 5219.07,
+            "max_ms": 5367.33,
+            "finish_ms": 0.54,
+            "total_ms": 16904.17
+          }
+        },
+        {
+          "label": "Al-Baqarah 2:1-5 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s002_1_5.wav",
+          "expected_words": 36,
+          "red_false_alarms": 2,
+          "red_false_alarms_per_100_words": 5.56,
+          "amber_uncertain": 2,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 92.5,
+          "counts": {
+            "correct": 34,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 2,
+            "uncertain": 2,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 9,
+            "mean_ms": 3238.51,
+            "p50_ms": 3187.09,
+            "p95_ms": 5917.0,
+            "max_ms": 6591.55,
+            "finish_ms": 0.15,
+            "total_ms": 87268.35
+          }
+        },
+        {
+          "label": "Ayat al-Kursi 2:255 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s002_255_255.wav",
+          "expected_words": 50,
+          "red_false_alarms": 3,
+          "red_false_alarms_per_100_words": 6.0,
+          "amber_uncertain": 7,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 94.0,
+          "counts": {
+            "correct": 40,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 3,
+            "uncertain": 7,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 1557.56,
+            "p50_ms": 1457.59,
+            "p95_ms": 2084.43,
+            "max_ms": 2171.72,
+            "finish_ms": 0.19,
+            "total_ms": 18664.96
+          }
+        },
+        {
+          "label": "Ad-Duha 93:1-11 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s093_1_11.wav",
+          "expected_words": 40,
+          "red_false_alarms": 7,
+          "red_false_alarms_per_100_words": 17.5,
+          "amber_uncertain": 25,
+          "diacritic_possible": 0,
+          "cascade_length": 5,
+          "words_to_resync": 0,
+          "score": 79.9,
+          "counts": {
+            "correct": 8,
+            "missing": 6,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 25,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 1487.09,
+            "p50_ms": 1359.8,
+            "p95_ms": 1856.47,
+            "max_ms": 1938.63,
+            "finish_ms": 0.52,
+            "total_ms": 41908.57
+          }
+        },
+        {
+          "label": "Al-Asr 103:1-3 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s103_1_3.wav",
+          "expected_words": 14,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 7.14,
+          "amber_uncertain": 1,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 0,
+          "score": 92.9,
+          "counts": {
+            "correct": 12,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 1,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 937.55,
+            "p50_ms": 846.91,
+            "p95_ms": 1353.05,
+            "max_ms": 1433.02,
+            "finish_ms": 0.23,
+            "total_ms": 18143.15
+          }
+        },
+        {
+          "label": "Al-Kawthar 108:1-3 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s108_1_3.wav",
+          "expected_words": 10,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 10.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 90.0,
+          "counts": {
+            "correct": 9,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 7386.93,
+            "p50_ms": 1037.68,
+            "p95_ms": 18216.95,
+            "max_ms": 20125.76,
+            "finish_ms": 0.17,
+            "total_ms": 27101.02
+          }
+        },
+        {
+          "label": "Al-Kafirun 109:1-6 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s109_1_6.wav",
+          "expected_words": 26,
+          "red_false_alarms": 3,
+          "red_false_alarms_per_100_words": 11.54,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 88.5,
+          "counts": {
+            "correct": 23,
+            "missing": 1,
+            "extra": 0,
+            "substituted": 2,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 1161.44,
+            "p50_ms": 1328.82,
+            "p95_ms": 1407.57,
+            "max_ms": 1411.97,
+            "finish_ms": 0.17,
+            "total_ms": 22915.32
+          }
+        },
+        {
+          "label": "An-Nasr 110:1-3 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s110_1_3.wav",
+          "expected_words": 19,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 1,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 19,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 1,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 1058.2,
+            "p50_ms": 977.89,
+            "p95_ms": 1306.27,
+            "max_ms": 1362.25,
+            "finish_ms": 0.15,
+            "total_ms": 38496.48
+          }
+        },
+        {
+          "label": "Al-Ikhlas 112:1-4 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s112_1_4.wav",
+          "expected_words": 15,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 15,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 1,
+            "mean_ms": 1250.24,
+            "p50_ms": 1250.24,
+            "p95_ms": 1250.24,
+            "max_ms": 1250.24,
+            "finish_ms": 0.11,
+            "total_ms": 14073.06
+          }
+        },
+        {
+          "label": "Al-Falaq 113:1-5 (Husary)",
+          "wav": "tmp_eval/eval_wav/Husary_128kbps_s113_1_5.wav",
+          "expected_words": 23,
+          "red_false_alarms": 2,
+          "red_false_alarms_per_100_words": 8.7,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 91.3,
+          "counts": {
+            "correct": 21,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 2,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 1091.16,
+            "p50_ms": 1076.28,
+            "p95_ms": 1441.18,
+            "max_ms": 1482.11,
+            "finish_ms": 0.3,
+            "total_ms": 27807.69
+          }
+        },
+        {
+          "label": "An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/eval_wav/Alafasy_128kbps_s114_1_6.wav",
+          "expected_words": 20,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 3,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 17,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 3,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 4055.31,
+            "p50_ms": 1834.61,
+            "p95_ms": 8346.8,
+            "max_ms": 9070.37,
+            "finish_ms": 0.27,
+            "total_ms": 32685.18
+          }
+        }
+      ]
+    },
+    "track_b1_deliberate_mistakes": {
+      "summary": {
+        "cases": 8,
+        "detected": 8,
+        "missing_substituted_detected": 6,
+        "missing_substituted_total": 6,
+        "extra_detected": 2,
+        "extra_total": 2,
+        "mean_cascade_length": 4.25,
+        "mean_words_to_resync": 2.12
+      },
+      "cases": [
+        {
+          "index": 0,
+          "label": "Missing Ayah 3 in Al-Fatiha 1:1-4",
+          "wav": "tmp_eval/eval_wav/mistake_0.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            3
+          ],
+          "detected": true,
+          "max_cascade_length": 9,
+          "words_to_resync": 0,
+          "latency_ms": {
+            "requests": 1,
+            "mean_ms": 792.14,
+            "p50_ms": 792.14,
+            "p95_ms": 792.14,
+            "max_ms": 792.14,
+            "finish_ms": 0.27,
+            "total_ms": 1752.06
+          }
+        },
+        {
+          "index": 1,
+          "label": "Missing Ayah 2 in Al-Ikhlas 112:1-4",
+          "wav": "tmp_eval/eval_wav/mistake_1.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 2,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 1,
+            "mean_ms": 1096.33,
+            "p50_ms": 1096.33,
+            "p95_ms": 1096.33,
+            "max_ms": 1096.33,
+            "finish_ms": 0.16,
+            "total_ms": 6680.21
+          }
+        },
+        {
+          "index": 2,
+          "label": "Missing Ayah 2 in Al-Kawthar 108:1-3",
+          "wav": "tmp_eval/eval_wav/mistake_2.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 4,
+          "words_to_resync": 4,
+          "latency_ms": {
+            "requests": 2,
+            "mean_ms": 1363.84,
+            "p50_ms": 1363.84,
+            "p95_ms": 1638.21,
+            "max_ms": 1668.7,
+            "finish_ms": 0.06,
+            "total_ms": 20479.49
+          }
+        },
+        {
+          "index": 3,
+          "label": "Missing Ayah 3 in Al-Kafirun 109:1-6 (similar ayat)",
+          "wav": "tmp_eval/eval_wav/mistake_3.wav",
+          "expected_type": "missing",
+          "target_ayahs": [
+            3
+          ],
+          "detected": true,
+          "max_cascade_length": 11,
+          "words_to_resync": 3,
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 7073.24,
+            "p50_ms": 2191.22,
+            "p95_ms": 16400.28,
+            "max_ms": 17979.06,
+            "finish_ms": 0.31,
+            "total_ms": 36769.83
+          }
+        },
+        {
+          "index": 4,
+          "label": "Repeated Ayah 2 in Al-Ikhlas 112:1-4 (repetition/extra)",
+          "wav": "tmp_eval/eval_wav/mistake_4.wav",
+          "expected_type": "extra",
+          "target_ayahs": [],
+          "detected": true,
+          "max_cascade_length": 1,
+          "words_to_resync": 1,
+          "latency_ms": {
+            "requests": 2,
+            "mean_ms": 1032.65,
+            "p50_ms": 1032.65,
+            "p95_ms": 1451.4,
+            "max_ms": 1497.92,
+            "finish_ms": 0.19,
+            "total_ms": 2656.19
+          }
+        },
+        {
+          "index": 5,
+          "label": "Repeated Ayah 3 in Al-Fatiha 1:1-4 (repetition/extra)",
+          "wav": "tmp_eval/eval_wav/mistake_5.wav",
+          "expected_type": "extra",
+          "target_ayahs": [],
+          "detected": true,
+          "max_cascade_length": 2,
+          "words_to_resync": 2,
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 977.35,
+            "p50_ms": 899.64,
+            "p95_ms": 1292.34,
+            "max_ms": 1335.97,
+            "finish_ms": 0.17,
+            "total_ms": 37267.9
+          }
+        },
+        {
+          "index": 6,
+          "label": "Substituted Ayah 2 (Falaq 113:2 spliced into Ikhlas 112:1-4)",
+          "wav": "tmp_eval/eval_wav/mistake_6.wav",
+          "expected_type": "substituted",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 4,
+          "words_to_resync": 4,
+          "latency_ms": {
+            "requests": 2,
+            "mean_ms": 1001.91,
+            "p50_ms": 1001.91,
+            "p95_ms": 1343.4,
+            "max_ms": 1381.34,
+            "finish_ms": 0.19,
+            "total_ms": 20110.01
+          }
+        },
+        {
+          "index": 7,
+          "label": "Substituted Ayah 2 (Nas 114:3 spliced into Nas 114:1-3)",
+          "wav": "tmp_eval/eval_wav/mistake_7.wav",
+          "expected_type": "substituted",
+          "target_ayahs": [
+            2
+          ],
+          "detected": true,
+          "max_cascade_length": 1,
+          "words_to_resync": 1,
+          "latency_ms": {
+            "requests": 2,
+            "mean_ms": 998.84,
+            "p50_ms": 998.84,
+            "p95_ms": 1292.1,
+            "max_ms": 1324.68,
+            "finish_ms": 0.09,
+            "total_ms": 3174.37
+          }
+        }
+      ]
+    },
+    "track_d_robustness": {
+      "summary": {
+        "cases": 9,
+        "total_words": 201,
+        "red_false_alarms": 16,
+        "red_false_alarms_per_100_words": 7.96,
+        "max_cascade_length": 9
+      },
+      "variants": [
+        {
+          "label": "Continuous Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/continuous_fatiha_husary_1_7.wav",
+          "category": "pause",
+          "expected_words": 29,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 3.45,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 98.3,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 1,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 2420.4,
+            "p50_ms": 1659.14,
+            "p95_ms": 3976.09,
+            "max_ms": 4233.53,
+            "finish_ms": 0.26,
+            "total_ms": 40653.41
+          }
+        },
+        {
+          "label": "Continuous An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/continuous_nas_alafasy_1_6.wav",
+          "category": "pause",
+          "expected_words": 20,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 5.0,
+          "amber_uncertain": 2,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 0,
+          "score": 95.0,
+          "counts": {
+            "correct": 17,
+            "missing": 1,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 2,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 1370.42,
+            "p50_ms": 1364.5,
+            "p95_ms": 1394.54,
+            "max_ms": 1397.87,
+            "finish_ms": 0.92,
+            "total_ms": 18663.59
+          }
+        },
+        {
+          "label": "Fast 1.35x Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/fast135_fatiha_husary_1_7.wav",
+          "category": "ordinary_voice",
+          "expected_words": 29,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 3.45,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 96.6,
+          "counts": {
+            "correct": 28,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 1205.8,
+            "p50_ms": 1264.33,
+            "p95_ms": 1422.25,
+            "max_ms": 1439.8,
+            "finish_ms": 0.34,
+            "total_ms": 21908.62
+          }
+        },
+        {
+          "label": "Fast 1.35x An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/fast135_nas_alafasy_1_6.wav",
+          "category": "ordinary_voice",
+          "expected_words": 20,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 5.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 95.0,
+          "counts": {
+            "correct": 19,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 3495.57,
+            "p50_ms": 1317.11,
+            "p95_ms": 7792.1,
+            "max_ms": 8511.55,
+            "finish_ms": 0.29,
+            "total_ms": 36514.95
+          }
+        },
+        {
+          "label": "Mid-ayah 1.2s pause Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/midpause_fatiha_husary_1_7.wav",
+          "category": "pause",
+          "expected_words": 29,
+          "red_false_alarms": 2,
+          "red_false_alarms_per_100_words": 6.9,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 1,
+          "score": 93.1,
+          "counts": {
+            "correct": 27,
+            "missing": 2,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 3101.96,
+            "p50_ms": 3151.81,
+            "p95_ms": 4497.61,
+            "max_ms": 4647.14,
+            "finish_ms": 0.18,
+            "total_ms": 17825.52
+          }
+        },
+        {
+          "label": "Mid-ayah 1.2s pause Kawthar 108:1-3 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/midpause_kawthar_husary_1_3.wav",
+          "category": "pause",
+          "expected_words": 10,
+          "red_false_alarms": 9,
+          "red_false_alarms_per_100_words": 90.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 9,
+          "words_to_resync": 0,
+          "score": 10.0,
+          "counts": {
+            "correct": 1,
+            "missing": 8,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 1,
+            "mean_ms": 733.0,
+            "p50_ms": 733.0,
+            "p95_ms": 733.0,
+            "max_ms": 733.0,
+            "finish_ms": 1.43,
+            "total_ms": 7854.22
+          }
+        },
+        {
+          "label": "White noise 20dB Fatiha 1:1-7 (Husary)",
+          "wav": "tmp_eval/golden_eval/wav/noise_white_20db_fatiha_husary_1_7.wav",
+          "category": "ordinary_voice",
+          "expected_words": 29,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 0,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 29,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 0,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 4,
+            "mean_ms": 1230.1,
+            "p50_ms": 1307.72,
+            "p95_ms": 1374.18,
+            "max_ms": 1375.69,
+            "finish_ms": 0.27,
+            "total_ms": 36865.87
+          }
+        },
+        {
+          "label": "Pink noise 15dB An-Nas 114:1-6 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/noise_pink_15db_nas_alafasy_1_6.wav",
+          "category": "ordinary_voice",
+          "expected_words": 20,
+          "red_false_alarms": 1,
+          "red_false_alarms_per_100_words": 5.0,
+          "amber_uncertain": 3,
+          "diacritic_possible": 0,
+          "cascade_length": 1,
+          "words_to_resync": 0,
+          "score": 95.0,
+          "counts": {
+            "correct": 16,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 1,
+            "uncertain": 3,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 3,
+            "mean_ms": 1551.55,
+            "p50_ms": 1467.39,
+            "p95_ms": 1873.2,
+            "max_ms": 1918.29,
+            "finish_ms": 0.16,
+            "total_ms": 17679.43
+          }
+        },
+        {
+          "label": "White noise 10dB Ikhlas 112:1-4 (Alafasy)",
+          "wav": "tmp_eval/golden_eval/wav/noise_white_10db_ikhlas_alafasy_1_4.wav",
+          "category": "ordinary_voice",
+          "expected_words": 15,
+          "red_false_alarms": 0,
+          "red_false_alarms_per_100_words": 0.0,
+          "amber_uncertain": 15,
+          "diacritic_possible": 0,
+          "cascade_length": 0,
+          "words_to_resync": 0,
+          "score": 100.0,
+          "counts": {
+            "correct": 0,
+            "missing": 0,
+            "extra": 0,
+            "substituted": 0,
+            "uncertain": 15,
+            "diacritic_possible": 0,
+            "hinted": 0
+          },
+          "latency_ms": {
+            "requests": 1,
+            "mean_ms": 1792.34,
+            "p50_ms": 1792.34,
+            "p95_ms": 1792.34,
+            "max_ms": 1792.34,
+            "finish_ms": 0.11,
+            "total_ms": 6992.07
+          }
+        }
+      ]
+    },
+    "similar_verse_slip": {
+      "label": "Similar-verse slip: expected Al-Falaq 113:1-3, audio An-Nas 114:1-3",
+      "wav": "tmp_eval/eval_wav/nas_1_3_for_slip.wav",
+      "expected_words": 13,
+      "red_false_alarms": 11,
+      "red_false_alarms_per_100_words": 84.62,
+      "amber_uncertain": 0,
+      "diacritic_possible": 0,
+      "cascade_length": 11,
+      "words_to_resync": 0,
+      "score": 19.2,
+      "counts": {
+        "correct": 3,
+        "missing": 6,
+        "extra": 1,
+        "substituted": 4,
+        "uncertain": 0,
+        "diacritic_possible": 0,
+        "hinted": 0
+      },
+      "similar_verse_slip_detected": true,
+      "similar_verse_slip": {
+        "confidence": 1.0,
+        "matched_words": 8,
+        "notice_ar": "يبدو أنك انتقلت إلى آية متشابهة: سورة الناس (الآيات 1–3) بدلاً من سورة الفلق (الآيات 1–3). قارن الكلمات المختلفة بين الآيتين أدناه:",
+        "expected": {
+          "surah": 113,
+          "surah_name_ar": "الفلق",
+          "start_ayah": 1,
+          "end_ayah": 3,
+          "label_ar": "سورة الفلق (الآيات 1–3)",
+          "text": "قُلْ أَعُوذُ بِرَبِّ ٱلْفَلَقِ مِن شَرِّ مَا خَلَقَ وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ",
+          "words": [
+            {
+              "text": "قُلْ",
+              "differs": false
+            },
+            {
+              "text": "أَعُوذُ",
+              "differs": false
+            },
+            {
+              "text": "بِرَبِّ",
+              "differs": false
+            },
+            {
+              "text": "ٱلْفَلَقِ",
+              "differs": true
+            },
+            {
+              "text": "مِن",
+              "differs": true
+            },
+            {
+              "text": "شَرِّ",
+              "differs": true
+            },
+            {
+              "text": "مَا",
+              "differs": true
+            },
+            {
+              "text": "خَلَقَ",
+              "differs": true
+            },
+            {
+              "text": "وَمِن",
+              "differs": true
+            },
+            {
+              "text": "شَرِّ",
+              "differs": true
+            },
+            {
+              "text": "غَاسِقٍ",
+              "differs": true
+            },
+            {
+              "text": "إِذَا",
+              "differs": true
+            },
+            {
+              "text": "وَقَبَ",
+              "differs": true
+            }
+          ]
+        },
+        "matched": {
+          "surah": 114,
+          "surah_name_ar": "الناس",
+          "start_ayah": 1,
+          "end_ayah": 3,
+          "label_ar": "سورة الناس (الآيات 1–3)",
+          "text": "قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ مَلِكِ ٱلنَّاسِ إِلَٰهِ ٱلنَّاسِ",
+          "words": [
+            {
+              "text": "قُلْ",
+              "differs": false
+            },
+            {
+              "text": "أَعُوذُ",
+              "differs": false
+            },
+            {
+              "text": "بِرَبِّ",
+              "differs": false
+            },
+            {
+              "text": "ٱلنَّاسِ",
+              "differs": true
+            },
+            {
+              "text": "مَلِكِ",
+              "differs": true
+            },
+            {
+              "text": "ٱلنَّاسِ",
+              "differs": true
+            },
+            {
+              "text": "إِلَٰهِ",
+              "differs": true
+            },
+            {
+              "text": "ٱلنَّاسِ",
+              "differs": true
+            }
+          ]
+        }
+      }
+    },
+    "latency": {
+      "requests": 89,
+      "mean_ms": 2366.18,
+      "max_p95_ms": 18216.95
+    }
   }
 }

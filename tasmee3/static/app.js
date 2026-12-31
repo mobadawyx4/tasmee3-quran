@@ -1438,7 +1438,7 @@
   const GROQ_KEY_STORAGE = "tasmee3_groq_api_key";
   const ONLINE_USAGE_STORAGE = "tasmee3_online_usage_v1";
   const ONLINE_WINDOW_MIN_SEC = 2.5;
-  const ONLINE_WINDOW_MAX_SEC = 12.0;
+  const ONLINE_WINDOW_MAX_SEC = 15.0;
   const ONLINE_SILENCE_GATE_SEC = 1.1;
   const ONLINE_OVERLAP_SEC = 1.5;
   // Conservative local budget below Groq's published free-tier limits
@@ -1615,6 +1615,7 @@
     form.append("response_format", "verbose_json");
     form.append("temperature", "0");
     form.append("timestamp_granularities[]", "word");
+    form.append("timestamp_granularities[]", "segment");
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 35000);
     try {

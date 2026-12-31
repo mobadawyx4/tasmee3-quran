@@ -25,10 +25,11 @@ import math
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 import wave
-from collections import Counter
+from collections import Counter, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -298,6 +299,24 @@ def parse_groq_words(data: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+_GROQ_REQUEST_TIMES: deque[float] = deque()
+GROQ_MAX_RPM = max(1, int(float(os.environ.get("GROQ_MAX_RPM", "9"))))
+
+
+def _pace_groq_request() -> None:
+    """Keep this benchmark below Groq's free-tier 10 RPM limit (default 9 RPM)."""
+    while True:
+        now = time.monotonic()
+        while _GROQ_REQUEST_TIMES and now - _GROQ_REQUEST_TIMES[0] >= 60.5:
+            _GROQ_REQUEST_TIMES.popleft()
+        if len(_GROQ_REQUEST_TIMES) < GROQ_MAX_RPM:
+            _GROQ_REQUEST_TIMES.append(now)
+            return
+        wait = 60.5 - (now - _GROQ_REQUEST_TIMES[0])
+        if wait > 0:
+            time.sleep(min(wait, 5.0))
+
+
 def transcribe_groq(wav_bytes: bytes, api_key: str, timeout: float = 35.0) -> tuple[dict[str, Any], float]:
     boundary = f"----tasmee3{uuid.uuid4().hex}"
     fields = {
@@ -311,34 +330,74 @@ def transcribe_groq(wav_bytes: bytes, api_key: str, timeout: float = 35.0) -> tu
         parts.append(
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
         )
-    parts.append(
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"timestamp_granularities[]\"\r\n\r\nword\r\n".encode()
-    )
+    for granularity in ("word", "segment"):
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"timestamp_granularities[]\"\r\n\r\n{granularity}\r\n".encode()
+        )
     parts.append(
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"window.wav\"\r\n"
         "Content-Type: audio/wav\r\n\r\n".encode() + wav_bytes + b"\r\n"
     )
     parts.append(f"--{boundary}--\r\n".encode())
     body = b"".join(parts)
-    req = urllib.request.Request(
-        GROQ_URL,
-        data=body,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-        },
-    )
-    t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
-    return payload, (time.perf_counter() - t0) * 1000.0
+
+    last_err: Optional[Exception] = None
+    for attempt in range(3):
+        _pace_groq_request()
+        req = urllib.request.Request(
+            GROQ_URL,
+            data=body,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "User-Agent": "Tasmee3-Benchmark/1.0",
+                "Accept": "application/json",
+            },
+        )
+        t0 = time.perf_counter()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            return payload, (time.perf_counter() - t0) * 1000.0
+        except urllib.error.HTTPError as err:
+            last_err = err
+            retry_after = err.headers.get("retry-after") if err.headers else None
+            wait = 60.0
+            if retry_after:
+                try:
+                    wait = max(1.0, float(retry_after))
+                except ValueError:
+                    pass
+            if err.code == 429 and attempt < 2 and wait <= 90:
+                print(f"  [rate-limit] HTTP 429; waiting {wait:.0f}s before retry {attempt + 2}/3")
+                time.sleep(wait + 0.5)
+                continue
+            if 500 <= err.code < 600 and attempt < 2:
+                print(f"  [transient] HTTP {err.code}; retrying in 2s ({attempt + 2}/3)")
+                time.sleep(2.0)
+                continue
+            break
+        except urllib.error.URLError as err:
+            last_err = err
+            if attempt < 2:
+                print(f"  [network] {err.reason}; retrying in 2s ({attempt + 2}/3)")
+                time.sleep(2.0)
+                continue
+            break
+    if isinstance(last_err, urllib.error.HTTPError):
+        try:
+            detail = last_err.read().decode("utf-8", errors="replace")[:200]
+        except Exception:
+            detail = ""
+        raise RuntimeError(f"Groq request failed with HTTP {last_err.code}: {detail}") from last_err
+    raise RuntimeError(f"Groq request failed: {last_err}") from last_err
 
 
 def plan_online_windows(audio: np.ndarray) -> list[tuple[int, int]]:
-    """Split audio into silence-gated <=12 s windows with 1.5 s overlap on forced cuts."""
+    """Split audio into silence-gated <=15 s windows with 1.5 s overlap on forced cuts."""
     frame = int(0.1 * SR)
-    max_n = int(12.0 * SR)
+    max_n = int(15.0 * SR)
     min_n = int(2.5 * SR)
     silence_gate_n = int(1.1 * SR)
     overlap_n = int(1.5 * SR)
@@ -591,7 +650,7 @@ def main() -> int:
             "mode": "normal",
             "offline_chunk_seconds": 0.8,
             "online_window_min_seconds": 2.5,
-            "online_window_max_seconds": 12.0,
+            "online_window_max_seconds": 15.0,
             "online_silence_gate_seconds": 1.1,
             "online_overlap_seconds": 1.5,
             "online_model": GROQ_MODEL,
