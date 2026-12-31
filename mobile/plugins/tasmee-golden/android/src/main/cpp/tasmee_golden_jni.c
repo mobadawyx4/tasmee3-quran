@@ -223,13 +223,14 @@ static void live_update_expect(golden_live *g) {
     int cur_idx = tsm_session_current_ayah_index(g->committed);
     if (cur_idx < 0 || cur_idx >= g->committed->n) return;
     int ayah_num = g->committed->ayahs[cur_idx].number;
-    if (ayah_num == g->last_reset + 100000) return; /* no-op guard */
-    tsm_span row;
-    if (ayah_num >= 1 && tsm_table_get(g->ctx->table, g->surah, ayah_num, &row)) {
-        tsm_engine_expect(g->engine, &row, 1);
-    } else {
-        tsm_engine_expect(g->engine, NULL, 0);
+    tsm_span rows[4];
+    int n = 0;
+    for (int a = ayah_num - 1; a <= ayah_num + 2; a++) {
+        if (a >= 1 && tsm_table_get(g->ctx->table, g->surah, a, &rows[n])) {
+            n++;
+        }
     }
+    tsm_engine_expect(g->engine, rows, n);
 }
 
 static bool live_judge(golden_live *g, const tsm_cp *text, int n, bool is_final, bool tail) {

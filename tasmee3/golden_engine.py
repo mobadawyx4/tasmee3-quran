@@ -941,12 +941,13 @@ class GoldenMitigatedSession:
                 self._drain_events()
 
     def _update_engine_expect(self) -> None:
-        """Inform Golden's decoder of the current ayah only (never future unreached ayat).
-
-        Only breaks acoustic ties on the active ayah; never pulls in future ayat
-        the reciter has not reached yet.
-        """
+        """Inform Golden's decoder of ayah-1..+2 in normal/light mode; strict mode stays blind."""
         if self._engine is None or self._committed is None:
+            return
+        if self.mode == "strict":
+            if self._expecting_ayah != 0:
+                self._expecting_ayah = 0
+                self._lib.tsm_engine_expect(self._engine, None, 0)
             return
         cur_idx = self._current_ayah_index()
         if not (0 <= cur_idx < len(self.ayat)):
@@ -955,12 +956,13 @@ class GoldenMitigatedSession:
         if ayah_num == self._expecting_ayah:
             return
         self._expecting_ayah = ayah_num
-        rows = (_Span * 1)()
+        rows = (_Span * 4)()
+        n = 0
         tbl = self._native.table()
-        if ayah_num >= 1 and self._lib.tsm_table_get(tbl, self.surah, ayah_num, ctypes.byref(rows[0])):
-            self._lib.tsm_engine_expect(self._engine, rows, 1)
-        else:
-            self._lib.tsm_engine_expect(self._engine, None, 0)
+        for a in range(ayah_num - 1, ayah_num + 3):
+            if a >= 1 and self._lib.tsm_table_get(tbl, self.surah, a, ctypes.byref(rows[n])):
+                n += 1
+        self._lib.tsm_engine_expect(self._engine, rows, n)
 
     def _poll_engine_events(self) -> list[tuple[str, str, float, bool, str]]:
         out: list[tuple[str, str, float, bool, str]] = []
