@@ -1070,12 +1070,13 @@ class GoldenMitigatedSession:
         if not skel:
             return cleaned
 
-        # 1. Isti'adha: ignore before passage starts AND if repeated mid-session after pause.
+        # 1. Isti'adha: ignore before passage starts AND if repeated mid-session after pause
+        #    (including split chunks like 'لله من الشيطان الرج' + 'يم').
         if (
-            _skeleton_similarity(skel, _ISTIADHA_SKEL) >= 0.58
-            or (len(skel) >= 4 and skel in _ISTIADHA_SKEL)
+            _skeleton_similarity(skel, _ISTIADHA_SKEL) >= 0.55
+            or (len(skel) >= 3 and skel in _ISTIADHA_SKEL)
             or (
-                ("شطنرجم" in skel or "ءعذبله" in skel)
+                any(tok in skel for tok in ("شطنرجم", "شطنرج", "منشطن", "ءعذبله", "لهمنشطن"))
                 and len(skel) <= len(_ISTIADHA_SKEL) + 4
             )
         ):

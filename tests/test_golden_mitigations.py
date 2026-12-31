@@ -649,3 +649,34 @@ def test_basmala_before_baqarah_keeps_timer_zero_until_alif_lam_mim():
         assert sess.slots[0].status == "correct"
     finally:
         sess.clear_audio_buffer()
+
+
+def test_split_istiadha_chunks_ignored_and_fatiha_starts_clean():
+    """Real-session replay: split isti'adha chunks ('لله من الشيطان الرج' + 'يم') ignored, Fatiha 0 red."""
+    ayat = CORPUS.get_ayat(1, 1, 7)
+    sess = LiveRecitationSession(
+        session_id="split-istiadha", ayat=ayat, surah_name_ar="الفاتحة", mode="normal", alert_sensitivity="calm"
+    )
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", alert_sensitivity="calm"
+    )
+    sess.attach_golden_session(gsess)
+    try:
+        gsess.hear_phonemes("لَّاهِمِنَشَّيطَانِرَّج", final=True)
+        gsess.hear_phonemes("ِيم", final=True)
+        alerts0: list[dict] = []
+        with sess.lock:
+            sess._sync_slots_from_golden(alerts0)
+        assert sess.recitation_started is False
+        assert alerts0 == []
+        for a in range(1, 8):
+            gsess.hear_phonemes(_golden_ayah(1, a), final=True)
+        alerts1: list[dict] = []
+        with sess.lock:
+            sess._sync_slots_from_golden(alerts1)
+        assert sess.recitation_started is True
+        rep = gsess.build_report()
+        assert rep.counts["missing"] == 0
+        assert rep.counts["substituted"] == 0
+    finally:
+        sess.clear_audio_buffer()

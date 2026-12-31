@@ -1387,14 +1387,18 @@
     const hasHintAtPointer = (liveState.words || []).some(
       (w) => w.is_pointer && w.status === "hinted"
     );
-    if (liveState.recitation_started && !state.liveRecitationStarted) {
+    const hasRevealedTarget =
+      liveState.recitation_started === true ||
+      (liveState.pointer || 0) > 0 ||
+      (liveState.words || []).some((w) => w.revealed);
+    if (hasRevealedTarget && !state.liveRecitationStarted) {
       state.liveRecitationStarted = true;
       state.recordStartTs = Date.now();
     }
     if (liveState.completed) {
       els.liveHintLine.textContent = "أحسنت! وصلت إلى نهاية الآيات — اضغط «إيقاف» لعرض النتيجة.";
       els.liveHintLine.classList.remove("hidden");
-    } else if (liveState.waiting_for_start) {
+    } else if (!hasRevealedTarget && liveState.waiting_for_start !== false) {
       els.liveHintLine.textContent = "بانتظار بدء التسميع…";
       els.liveHintLine.classList.remove("hidden");
     } else if (hasHintAtPointer) {
