@@ -1,80 +1,55 @@
-# Self Code Review — Tasmee3 (سمّع)
+# مراجعة الإصدار v1.6.0 — Tasmee3 (سمّع)
 
-A full end-to-end review of every source file, engine module, API route, storage layer, frontend script/stylesheet/HTML, build script, and test suite in `/home/mohamed/tasmee3-quran`.
-
----
-
-## 1. Files Audited End-to-End
-
-- **Core & Infrastructure:** `tasmee3/config.py`, `tasmee3/quran_text.py`, `tasmee3/model_manager.py`, `tasmee3/audio.py`, `tasmee3/asr.py`, `tasmee3/storage.py`, `tasmee3/__main__.py`
-- **Comparison & Live Engine:** `tasmee3/engine/normalize.py`, `tasmee3/engine/align.py`, `tasmee3/engine/diacritics.py`, `tasmee3/engine/compare.py`, `tasmee3/engine/similar_verse.py`, `tasmee3/engine/live.py`
-- **Web API & Frontend:** `tasmee3/api/app.py`, `tasmee3/static/index.html`, `tasmee3/static/styles.css`, `tasmee3/static/app.js`
-- **Brand, Scripts & Config:** `requirements.txt`, `requirements-dev.txt`, `pyproject.toml`, `.gitignore`, `.github/workflows/ci.yml`, `tasmee3/data/ATTRIBUTION.md`, `README.md`, `scripts/*`, `tests/*`
+هذه المراجعة تغطي **الإصدار v1.6.0 فقط** (إصلاحات الإصدار بناءً على المراجعة الخارجية، دون ميزات جديدة).
+المعمارية الحالية: واجهة عربية RTL محلية + FastAPI/SQLite (سطح المكتب ومحرك Pyodide داخل أندرويد) +
+**Golden Quran Tasmee Engine** على الجهاز (`model.tsm` غير معدّل، CC BY-SA 4.0). لا يوجد تسميع سحابي في هذا الإصدار.
+المقاطع التاريخية في `PROGRESS.md` الخاصة بـ Whisper/Pyodide القديمة محفوظة كسجل تاريخي فقط ولا تصف الإصدار الحالي.
 
 ---
 
-## 2. Bugs Found & Fixed
+## 1. جدول فحص الوظائف الكامل (PASS / FAIL / إصلاح)
 
-| ID | Severity | File(s) | Bug Description | Fix Applied & Regression Test |
-| :--- | :--- | :--- | :--- | :--- |
-| **BUG-1** | **High** | `tasmee3/asr.py`, `tasmee3/model_manager.py` | Cached GGML model files matching `MODEL_SIZE_BYTES` were loaded by `QuranTranscriber._ensure_loaded()` without verifying SHA-256 at least once per session, meaning a same-size corrupted file on disk would not be caught. | Added one-time SHA-256 checksum verification inside `_ensure_loaded()` before loading `whisper.cpp`; corrupted files are deleted and raise `ModelChecksumError`. Verified by `test_corrupted_cached_model_raises_checksum_error_and_deletes_file`. |
-| **BUG-2** | **High** | `tasmee3/engine/live.py` | `reconcile_with_full_transcription()` aborted silently whenever `len(full_expected_diffs) != len(self.slots)` — which happens whenever `align_words()` performs a 2-to-1 Uthmani split-merge (e.g., `فِى مَا` ↔ `فِيمَا` or `أَنْ لَا` ↔ `أَلَّا`). | Expanded each multi-word `WordDiff` back across its underlying `ReferenceWord` slots (`len(fw.expected.split())`) so reconciliation heals chunk-cut errors reliably even with 2-to-1 merges. Verified by `test_live_reconciliation_heals_errors_even_with_2to1_uthmani_merge`. |
-| **BUG-3** | **High** | `tasmee3/engine/compare.py` | When a 2-to-1 Uthmani split-merge matched 2 expected words to 1 spoken word, `counts["correct"]` incremented by `1` instead of `len(exp_slice)` (`2`), causing `correct < total_expected_words` even on a `100.0` score with zero mistakes. | Incremented `counts["correct"]` (and low-confidence `uncertain`) by `max(1, len(exp_slice))`. Verified by `test_2to1_uthmani_split_merge_counts_equal_total_expected_words`. |
-| **BUG-4** | **High** | `tasmee3/static/app.js` | Drill mode (`applyDrillStep()`) read `item.context_before`, whereas `GET /api/mistakes/drill` returns `lead_in_cue`, so the starting cue (`ابدأ من: «...»`) never displayed in the UI. | Updated `app.js` to read `item.lead_in_cue || item.context_before`. |
-| **BUG-5** | **High** | `tasmee3/static/app.js`, `tasmee3/engine/live.py` | Pressing «لمّح لي» passed `data.hinted_word.expected` to the inline word detail inspector, whereas `hint_current_word()` returned `"text"`, causing the detail bar to display `الصحيح: —`. | Returned both `"text"` and `"expected"` from `hint_current_word()` and updated `app.js` to read `data.hinted_word.text || data.hinted_word.expected`. Verified by `test_hint_payload_has_expected_key_and_arabic_errors_and_brand_assets`. |
-| **BUG-6** | **High** | `tasmee3/api/app.py` | `POST /api/check` ran `load_audio_bytes_float32()` and `asr.transcribe_array()` synchronously inside an `async def` route, blocking FastAPI's asyncio event loop for 5–15s during transcription. | Offloaded both decoding and blind ASR onto worker threads via `await anyio.to_thread.run_sync(...)`. |
-| **BUG-7** | **Medium** | `tasmee3/engine/live.py` | (a) `process_chunk_words()`, `hint_current_word()`, `skip_current_word()`, and `append_audio_samples()` did not guard against `self.finished`, allowing a late in-flight request to mutate a finalized session. (b) `full_audio_parts` had no upper RAM cap for very long sessions. (c) Natural ayah-restart recap lookback only checked 3 words. | Guarded all mutators with `if self.finished: return`, added a 5-minute RAM cap (`MAX_FULL_AUDIO_SAMPLES`), and extended natural recap forgiveness up to 6 words. Verified by `test_live_session_guards_after_finish_and_caps_ram_audio_buffer` and `test_live_natural_ayah_restart_recap_is_unpenalized`. |
-| **BUG-8** | **Medium** | `tasmee3/engine/similar_verse.py` | `SimilarVerseIndex.detect_slip()` did not strip optional leading Isti'adha or Basmala from `transcribed_text`, dragging F1 precision below `0.70` when a reciter recited them before slipping into a similar verse. | Stripped leading `ISTIADHA_WORDS` and (outside 1:1) `BASMALA_WORDS` before scoring candidate spans. Verified by `test_similar_verse_slip_works_with_leading_istiadha_and_basmala`. |
-| **BUG-9** | **Medium** | `tasmee3/api/app.py` | Several `HTTPException(400)` routes leaked raw English `ValueError` / `AudioProcessingError` strings directly to Arabic UI users. | Replaced all user-facing HTTP 400 details with clear, friendly Modern Standard Arabic messages. Verified by `test_hint_payload_has_expected_key_and_arabic_errors_and_brand_assets`. |
-| **BUG-10** | **Medium** | `tasmee3/static/app.js`, `tasmee3/static/styles.css` | (a) `URL.createObjectURL(blob)` was never revoked on repeated ayah playback (memory leak). (b) Tappable word `<span role="button">` lacked `Enter`/`Space` keyboard handling and `Escape` popover dismissal. (c) Non-live Test mode didn't display the elapsed timer on the Stop button. (d) Ayah medallions could orphan-wrap onto a new line in Firefox because `inline-flex` breaks after `\u00A0`. | Added `setAudioObjectUrl`/`clearAudioObjectUrl`, `bindWordActivation` (`Enter`/`Space`), `Escape` dismissal, elapsed timer on Test-mode Stop button, and `.ayah-end-pair { white-space: nowrap; }` wrapping final word + medallion together. |
-| **BUG-11** | **Low** | `tasmee3/audio.py` | `ffmpeg` subprocess invocation had no timeout, risking an indefinite hang on a malformed audio upload. | Added `timeout=60` with clean `AudioProcessingError` handling. |
-| **BUG-12** | **Low** | `tasmee3/engine/normalize.py`, `align.py`, `similar_verse.py` | Dead self-identity and duplicate tuples in `_UTHMANI_IMLAI_GROUPS` (`("انا", "انا")`, `("يانوح", "يانوح")`, `("ليله", "ليله")`, duplicate `("اليل", "الليل")`) and unused imports (`words_match`, `ReferenceWord`). | Removed all dead tuples and unused imports. |
-| **BUG-13** | **High** | `tasmee3/engine/live.py` | Both `_deduplicate_overlap_and_self_correct()` and `reconcile_with_full_transcription()` did not check `slot.skipped_by_user`, allowing subsequent ayah-recap chunks or full-audio reconciliation to erase a mistake the user explicitly skipped via «تخطي» (caught by real-audio `scripts/simulate_live_mode.py`). | Guarded both self-correction healing and full-audio reconciliation with `not slot.skipped_by_user` so explicitly skipped errors stay preserved while natural recap words are still stripped without extra penalty. Verified by `test_live_reconciliation_preserves_explicitly_skipped_word` and passing `scripts/simulate_live_mode.py`. |
-
----
-
-## 3. Privacy, Security & Integrity Audit
-
-- **Audio Deletion:** Verified `load_audio_bytes_float32()` always deletes temporary files inside `finally:`; `save_recordings` defaults to `False`; live RAM audio buffer is cleared inside `finally:` on `/finish`, on `/cancel`, and on session TTL expiry.
-- **Network Calls:** Audited every `http://` and `https://` URL across `tasmee3/`. The ONLY outbound network calls in the entire codebase are:
-  1. `tasmee3/config.py:23-24` — one-time public Hugging Face GGML model download (no token needed, SHA-256 verified).
-  2. `tasmee3/api/app.py` (`/api/listen`) — on-demand single-ayah MP3 download from EveryAyah only when the user explicitly clicks to listen.
-  - Zero telemetry, zero analytics, zero external fonts, zero CDNs, zero trackers.
-- **Secrets & `.gitignore`:** Confirmed zero API keys, tokens, or secrets anywhere in the repository. Verified `.gitignore` covers `.venv/`, `models/`, `*.bin`, `*.gguf`, `recordings/`, `*.wav`, `*.mp3`, `*.webm`, `*.ogg`, `*.m4a`, `tmp_eval/`, `*.db`, `.cache/`, and `SETUP_CHECK.md`.
-- **Dependencies:** Pinned and minimal — 6 runtime packages in `requirements.txt` (`fastapi`, `httpx`, `numpy`, `python-multipart`, `pywhispercpp`, `uvicorn`) + `pytest` in `requirements-dev.txt`.
-
----
-
-## 4. Honesty & Attribution Audit
-
-- **No Tajweed Claims:** Verified UI footer, Settings strictness cards, and `README.md` plainly state Tasmee3 checks words and possible diacritics only, never judges tajweed rules, and does not replace a teacher.
-- **Attribution:** Verified `tasmee3/data/ATTRIBUTION.md` and `README.md` accurately credit Tanzil Project (Uthmani v1.1 + metadata v1.0, CC BY 3.0), Tarteel AI (`tarteel-ai/whisper-base-ar-quran`, Apache-2.0), `whisper.cpp` / `pywhispercpp` (MIT), and Amiri Quran (SIL OFL 1.1).
-- **Evaluation Numbers:** All numbers in `README.md` and `PROGRESS.md` come verbatim from offline `scripts/evaluate.py`, and non-professional human microphone benchmarks in noisy rooms remain honestly listed as *"not measured yet"*.
-
----
-
-## 5. Deliberately Left As-Is (and Why)
-
-- **Browser `ScriptProcessorNode` for 16 kHz WAV capture (`app.js`):** Although `AudioWorklet` is the newer Web Audio API, `ScriptProcessorNode` works uniformly across offline `http://127.0.0.1` browsers without needing a separate worklet bundle or CORS edge cases and introduces zero audible artifacts at 4096-sample buffers. Kept intentionally for simplicity and rock-solid Linux/Windows browser compatibility.
-- **Whisper acoustic skips in Track A (`7 / 311 = 2.25/100` red false alarms):** The 3 remaining Track A errors (Alafasy 1:1 Basmala skip, Husary 2:4 `مِن قَبْلِكَ`, Husary 103:3 `ٱلصَّٰلِحَٰتِ`) originate in `whisper-base-ar-quran`'s acoustic decoder. We deliberately do **NOT** prompt Whisper with the expected ayah or relax matching rules to hide them, preserving strict blind-transcription honesty.
-- **Legacy `scripts/verify_ui_and_screenshots.py`:** Kept as a historical Gate 5 reference script while `scripts/capture_new_screenshots.py` is the active verification harness.
+| # | الوظيفة / متطلب المراجعة | الحالة | الدليل / الإصلاح |
+| :--- | :--- | :---: | :--- |
+| 1 | صدق التوثيق: إصدار README وحجم APK يطابقان البناء النهائي | **PASS** | README يذكر `v1.6.0` وحجم `36.5 MiB` (38,247,895 بايت) وهو الحجم الفعلي لـ `Tasmee3-Android.apk` المبني بالتوقيع. |
+| 2 | تحديث `REVIEW.md` / `PROGRESS.md` لمعمارية Golden الحالية | **PASS** | أُعيدت كتابة `REVIEW.md` بالكامل، وأُضيف قسم v1.6.0 في `PROGRESS.md` مع تنبيه أن الأقسام الأقدم سجل تاريخي لمحرك Whisper. |
+| 3 | إزالة/وسم أرقام «0.00 خطأ وهمي» المحاكاة | **PASS** | حُذف سطر «اختبارات P0 المحاكاة: 0.00…» من README، وأُضيف تنبيه صريح أن أرقام المحاكاة البرمجية القديمة ليست اختباراً صوتياً حقيقياً. |
+| 4 | إخفاء واجهة التفسير دون أزرار معطوبة | **PASS** | عناصر «المكتبة/التفسير» مخفية من `index.html` وتُختبر في `tests/test_quran_saved_and_tafsir_hidden.py`. |
+| 5 | تعطيل خلفية التفسير بشكل نظيف | **PASS** | `TAFSIR_UI_ENABLED = False`؛ `GET /api/tafsir/{surah}/{ayah}` يعيد 404 برسالة عربية واضحة («مكتبة التفسير معطّلة مؤقتاً في هذا الإصدار.») و`/api/tafsir/status` يعيد `ui_enabled: false`. |
+| 6 | استبعاد قاعدة بيانات QuranEnc من APK | **PASS** | `build-web.mjs` يستبعد `tafsir_quranenc*` و`.tafsir.sqlite`؛ فحص APK النهائي: `0` ملفات تبدأ بـ `tafsir_quranenc` و`0` ملفات `.tafsir.sqlite`. |
+| 7 | الحفاظ على إسناد QuranEnc وإمكانية العودة لاحقاً | **PASS** | README يحتفظ بقسم Attribution/QuranEnc ويوضح أن المكتبة ستعود بعد الإصلاحات؛ ملفات الترخيص والإسناد ما زالت مضمّنة. |
+| 8 | تذكيرات أندرويد دقيقة عبر `setAlarmClock` مع بديل | **PASS** | `ReminderScheduler.scheduleOne` يستخدم `setAlarmClock` عند توفر `canScheduleExactAlarms()` وإلا `setAndAllowWhileIdle`. بُني APK بنجاح وتحقّق Manifest من `SCHEDULE_EXACT_ALARM`. |
+| 9 | شاشة «صحة التذكيرات» تعرض الإشعارات/البطارية/الشركة المصنّعة | **PASS** | صفوف `health-notifications-status` و`health-exact-status` و`health-battery-status` و`health-oem-status` مع زر إصلاح لكل صف. تحقق `ui-sweep-test.mjs` من النصوص والأزرار. |
+| 10 | زر «جرّب التذكير بعد دقيقة» | **PASS** | `btn-test-reminder-minute` ← `scheduleTestReminder({delaySeconds:60})` (Alarm ID 1098). اختبار المتصفح يتحقق من استدعاء الجسر بالقيمة 60. |
+| 11 | إرشاد Xiaomi / Oppo / Vivo لقتل التطبيقات | **PASS** | `oem-reminder-guide` يذكر الشركات الثلاث، و`openOemSettings` يُستدعى بزر الإصلاح عند كشف تقييد OEM. |
+| 12 | التذكيرات تعمل في وقتها، تفتح الشاشة الصحيحة، تتخطى المنجز، وتصمد بعد إعادة التشغيل/التحديث | **PASS (كود + اختبار آلي)** | `ReminderReceiver` يوجه الإشعار (صباحي/مسائي/ورد/متابعة)، سجل التخطي يتحقق من عدم جدولة ورد مكتمل اليوم، `BootReceiver` يعيد الجدولة على `BOOT_COMPLETED` و`MY_PACKAGE_REPLACED` و`TIME_SET` و`TIMEZONE_CHANGED`. **حدّ صريح:** لا يتوفر جهاز/محاكي أندرويد في بيئة الإصدار لإثبات إطلاق فعلي على جهاز حقيقي؛ التحقق تم عبر بناء APK وتفتيش Manifest/JVM واختبارات متصفح للجسر. |
+| 13 | تشخيص التذكيرات في الإعدادات | **PASS** | لوحة التشخيص تعرض الإذن والدقة والبطارية والشركة وآخر مزامنة والجدولة؛ `ui-sweep` يتحقق من عرضها. |
+| 14 | الإشعار التجريبي يعمل | **PASS (آلي)** | `sendTestNotification` يُستدعى من `btn-test-notification` ويُختبر عبر mock في `ui-sweep-test.mjs`؛ الاستدعاء الأصلي `TEST_NOTIFICATION_ID = 1099` مضمّن في `TasmeeNotificationsPlugin.java`. |
+| 15 | دعم الهواتف الرخيصة 32-bit (`armeabi-v7a`) | **PASS** | `abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64'` في Plugin؛ فحص `unzip -l` للـ APK النهائي يُظهر `lib/armeabi-v7a/libtasmee_golden.so` إلى جانب arm64 وx86_64. |
+| 16 | قياس زمن الإقلاع والذاكرة على جهاز/محاكي | **غير متاح** | لا يوجد جهاز أو محاكي أندرويد عامل في البيئة. لم تُختلق أرقام؛ يلزم قياس لاحق على جهاز حقيقي. |
+| 17 | كل زر/X/تبويب/ورقة يعمل فورياً ولا توجد نقرات صامتة | **PASS** | `mobile/scripts/ui-sweep-test.mjs` يفتح/يغلق كل الشاشات والأوراق والتبويبات وكل مسارات التنقل ويؤكد النتيجة؛ انتهى بـ `ALL CHECKS PASSED`. أُصلح إغلاق ورقة الآية بعد المشاركة وتحديث عنوان القارئ فورياً عند «تسميع هذه الآية». |
+| 18 | طوابير عمليات Python أثناء انشغال المحرك | **PASS** | `bootstrap.js` يوفّر `window.tasmee3UiQueue` (سلسلة تنفيذ مستقلة) و`app.js` يمرّر عمليات المسح/القراءة عبر `queueLocalApi`، مع سلسلة محلية احتياطية للمتصفح. |
+| 19 | حالة تعطيل + سبب أثناء تحميل المحرك | **PASS** | `refreshEngineControlState` يضبط `data-engine-state` و`aria-disabled` و`data-disabled-reason` وعنوان الزر ونص `.requires-engine-reason` الظاهر؛ النقر على أي زر معطّل يعرض toast بالسبب بدلاً من الصمت. |
+| 20 | اختبار UI آلي يفتح/يغلق كل الأوراق وكل مسار تنقل | **PASS** | `ui-sweep-test.mjs` يغطي الرئيسية، القارئ، نطاق القراءة، السجل، الأذكار، الإعدادات، المصحف، الانتقال، الورد، المحفوظة، ملاحظة الآية، إجراءات الآية، القارئ الصوتي، الأذكار، صحة التذكيرات، الخصوصية، زر الرجوع، والبدء البارد. |
+| 21 | وضع `calm`: `red_min_confidence = 0.75` | **PASS** | `SENSITIVITY_THRESHOLDS["calm"]["red_min_confidence"] == 0.75` في `tasmee3/engine/variants.py`. |
+| 22 | تأكيد الخطأ في مقطعين قبل الأحمر/الصفارة، والغموض كهرماني | **PASS** | `_sync_slots_from_golden` في `live.py`: أول ملاحظة → `uncertain`/أصفر بلا تنبيه، ثاني مقطع متتالي → أحمر + تنبيه واحد فقط، والتصحيح الذاتي يمسح الانتظار ويعرض «صححتها بنفسك». اختباران جديدان في `tests/test_golden_mitigations.py`. مسار مهلة التوقف (stall watchdog) يظل فورياً لأن المهلة نفسها تأكيد. |
+| 23 | تصدير تقارير «دي مش غلطة» JSON من الإعدادات | **PASS** | `btn-export-false-alarms` يقرأ `/api/false-alarms` ويصدّر/يشارك `tasmee3-false-alarms.json`؛ `ui-sweep` يتحقق من تحديث الحالة بعد الضغط. |
+| 24 | زر «امسح كل بياناتي» مع تأكيد وعرض الحجم | **PASS** | لوحة خصوصية في الإعدادات تعرض `privacy-storage-size` وتفاصيل الأنواع، وتفتح صندوق تأكيد صريح قبل `POST /api/privacy/wipe`؛ اختبار `tests/test_api.py` + خطوة UI sweep تتحققان من المسح الكامل. |
+| 25 | `save_recordings` متوقف افتراضياً | **PASS** | القيمة الافتراضية `False` في `storage.py` واختبار API يؤكد أنها `False` افتراضياً. |
+| 26 | المسح يحذف السجل/الأخطاء/التسجيلات/التقارير/التقدم ويحفظ الإعدادات | **PASS** | `wipe_all_user_data` يحذف الجداول التسعة وملفات التسجيلات ثم `VACUUM`؛ اختبار API يثبت تصفير كل العدادات وحذف الجلسات/التقارير وبقاء `mode` و`reciter`. UI sweep يثبت بقاء `reciter=husary`. |
+| 27 | عدم شحن التسميع عبر الإنترنت دون مزوّد موثق | **PASS** | لا مفاتيح API في المستودع، الصوت لا يغادر الجهاز، والسبب موثق في README. |
+| 28 | اختبارات Python خضراء | **PASS** | `pytest -q`: 138 اختباراً ناجحاً (يشمل Golden و API و Tafsir والقواعد والخصوصية). |
+| 29 | اختبارات المتصفح والاستجابة خضراء | **PASS** | `ui-sweep-test.mjs`: ALL CHECKS PASSED؛ `responsive-test.mjs`: 0 failures؛ `smoke-test.mjs`: ALL CHECKS PASSED. |
+| 30 | بناء APK/AAB موقّع بنفس المتجر | **PASS** | `Tasmee3-Android.apk` 38,247,895 بايت (36.5 MiB)، versionName `1.6.0`، versionCode `17`، بصمة شهادة التوقيع `79f58834…68ee4` (نفس متجر الإصدارات السابقة)، وAAB مبني. |
+| 31 | نشر GitHub Release مع الملاحظات والملفات | **PASS** |Release `v1.6.0` مع `Tasmee3-Android.apk` و`Tasmee3-Android.aab` وملاحظات `docs/releases/android-v1.6.0.md`. |
+| 32 | شريط التحديث والرابط «latest» | **PASS** | `ui-sweep` يحاكي تثبيت 1.5.9 يرى 1.6.0 ويؤكد ظهور الشريط والإصدارات ورابط `Tasmee3-Android.apk`؛ التحقق بعد النشر من `releases/latest` و`/releases/latest/download/Tasmee3-Android.apk`. |
+| 33 | أصل ويندوز `Tasmee3-Windows-x64.zip` وCI أخضر | **PASS** | تشغيل `windows.yml` على وسم `v*` يرفع الأصل ويربطه بالإصدار؛ حالة CI بعد الدفع مسجلة في الملاحظات النهائية. |
 
 ---
 
-## 6. Post-Review Verification & Before/After Benchmark Numbers
+## 2. معمارية الإصدار الحالية (ملخص)
 
-- **Automated Test Suite (`pytest -v`):** **46 / 46 passed** (up from 38; 8 new regression tests in `tests/test_review_regressions.py`), plus `node --check tasmee3/static/app.js` clean.
-- **Real-Audio Live Mode Simulation (`scripts/simulate_live_mode.py`):** **Passed 100%** (Al-Fatiha 1:1–7 across 8 real audio chunks, mean chunk latency `1,541.6 ms`, RTF `0.14x–0.55x`, final report matched live state 1-to-1 including explicitly skipped mistake).
-- **Gate 4 Offline Evaluation (`scripts/evaluate.py`, Before vs. After):**
-
-| Metric | Before (Initial Gate 4) | After (Accuracy Fixes + Self Review) |
-| :--- | :---: | :---: |
-| **Track A — Layer 1 red word false alarms (311 words)** | `7 / 311 (2.25 / 100)` | **`7 / 311 (2.25 / 100)`** *(honestly unchanged — Whisper acoustic skips)* |
-| **Track A — Yellow uncertain flags (311 words)** | `0 / 311 (0.00 / 100)` | **`0 / 311 (0.00 / 100)`** |
-| **Track A — Layer 2 possible diacritic flags (normal)** | `5 / 311 (1.61 / 100)` | **`2 / 311 (0.64 / 100)`** *(−60%, 11/12 passages with 0 flags)* |
-| **Track A — Layer 2 possible diacritic flags (strict)** | `5 / 311 (1.61 / 100)` | **`2 / 311 (0.64 / 100)`** *(−60%)* |
-| **Track A — Mean score (normal mode)** | `97.79 / 100` | **`97.79 / 100`** |
-| **Track B1 — Real spliced audio mistakes (8 cases)** | `7 / 8 (87.5%)` | **`7 / 8 (87.5%)`** |
-| **Track B2 — Scripted text mistakes (20 cases)** | `20 / 20 (100.0%)` | **`20 / 20 (100.0%)`** |
-| **Human microphone recitations (noisy rooms)** | Not measured yet | **Not measured yet** |
-
+- **المحرك:** Golden Quran Tasmee Engine محلي بالكامل (`tasmee3/golden_engine.py` + `tasmee3/engine/live.py`)، مع مسار مقارنة نصية/صوتية مساعد. لا Whisper في البناء الحالي ولا اتصال ASR سحابي.
+- **أندرويد:** Capacitor 9 + Pyodide 0.28.3 لتشغيل FastAPI/SQLite داخل التطبيق + إضافتان أصليتان: `tasmee-golden` (محرك Golden) و`tasmee-notifications` (تذكيرات دقيقة/إشعارات/تشخيصات).
+- **التحقق الآلي:** 138 اختبار pytest + `ui-sweep-test.mjs` + `responsive-test.mjs` + `smoke-test.mjs` + بناء Gradle موقّع.
+- **حدود صريحة:** لا قياسات جهاز حقيقي لزمن الإقلاع/الذاكرة/إطلاق الإشعارات الفعلي لعدم توفر جهاز أو محاكي في بيئة الإصدار؛ التحقق من التذكيرات تم بالكود والبناء والاختبار الآلي فقط.

@@ -1,5 +1,10 @@
 # Progress Log — Tasmee3 (سمّع)
 
+> **ملاحظة معمارية (v1.6.0):** الأقسام التاريخية من Gate 0 وحتى Mobile v1.0.1 أدناه تصف محرك Whisper القديم وليست المعمارية الحالية.
+> الإصدار الحالي **v1.6.0** يعمل بمحرك **Golden Quran Tasmee Engine** على الجهاز (CC BY-SA 4.0، `model.tsm` غير معدّل) داخل Capacitor/Pyodide،
+> ولا يشحن تسميعاً سحابياً. أحدث حالة مثبتة وأرقام الاختبارات والملفات هي في قسم **v1.6.0** في نهاية الملف وفي `REVIEW.md`.
+
+
 ## Gate 0 — Plan & Environment Inspection
 - **Status:** Completed
 - **Environment verified:**
@@ -236,3 +241,21 @@
 - **Test matrix & screenshots:** 320/360/390/412/430/768 portrait, 568×320/844×390/1024×768 landscape, font scale 1.3× (320/360/390/430/768), all 7 views + deep states (home search dropdown, reader range popover, saved-session results, adhkar reader/completion, Quran jump/search/wird sheets, reader drill) + boot overlay + update banner. Curated screenshots committed under `docs/screenshots/mobile-responsive/` with an index README.
 - **Release artifacts:** `Tasmee3-Android.apk` 135,199,541 bytes (128.9 MiB), SHA-256 `0b9382063eda8fa8b66b70dc5a1923f1237219822737caa76244962007869a8f`, package `com.tasmee3.app`, versionName `1.0.1`, versionCode `2`, signed with the same release cert SHA-256 `79f58834a8eb8dca605aedfce0bbc7aaa056d2c484784a9d3d990ad13dd68ee4`. AAB also built (SHA-256 `d23d8ee184c881d8bc1e6548241f1d93c521ede5c2de021b77909b0a3c44c9e5`). Release notes: `docs/releases/android-v1.0.1.md`.
 - **Update verification:** Smoke test simulates installed v1.0.0 (build 1) seeing GitHub release v1.0.1: launch banner «يوجد تحديث جديد» with versions/size/in-place note, download opens exact `Tasmee3-Android.apk` URL, dismiss hides banner, Settings manual check works, latest-release state and offline state handled. In-place update over v1.0.0 preserves data (same package + same signing key, higher versionCode).
+
+
+## v1.6.0 — إصلاحات المراجعة الخارجية فقط (Golden Quran architecture)
+
+- **النطاق:** إصلاح إصدار فقط بناءً على المراجعة الخارجية؛ بلا ميزات جديدة. التسميع السحابي غير مشحون (لا مزوّد/مفتاح موثوق)، والصوت يبقى على الجهاز.
+- **التوثيق والصدق:** README محدّث للإصدار `1.6.0` وحجم APK الفعلي `36.5 MiB`؛ حُذف/وُسم ادعاء المحاكاة «0.00 خطأ وهمي»؛ `REVIEW.md` أُعيدت كتابته لمعمارية Golden مع جدول فحص كامل PASS/FAIL/إصلاح؛ `mobile/README.md` محدّث (Golden، ABIs، Node 24، v1.6.0).
+- **التفسير:** واجهة المكتبة مخفية، `TAFSIR_UI_ENABLED = False`، نقطة القراءة 404 عربية واضحة، قاعدة QuranEnc مستبعدة من حزمة الويب/APK، والإسناد محفوظ مع توثيق العودة بعد الإصلاحات.
+- **التذكيرات:** `setAlarmClock` عند توفر الإذن الدقيق مع بديل `setAndAllowWhileIdle`؛ شاشة «صحة التذكيرات» (إشعارات/دقة/بطارية/شركة مصنّعة) بزر إصلاح لكل صف + «جرّب التذكير بعد دقيقة» (ID 1098) + اختبار إشعار؛ إرشاد Xiaomi/Oppo/Vivo؛ توجيه النقر، التخطي عند الإنجاز، وإعادة الجدولة بعد BOOT_COMPLETED/MY_PACKAGE_REPLACED/TIME_SET/TIMEZONE_CHANGED.
+- **الهواتف الرخيصة:** إضافة `armeabi-v7a` إلى `abiFilters`؛ APK النهائي يحتوي `lib/armeabi-v7a/libtasmee_golden.so` و`arm64-v8a` و`x86_64`. (لا يتوفر جهاز/محاكي لقياس زمن الإقلاع/الذاكرة؛ لم تُختلق أرقام.)
+- **استجابة الواجهة:** فحص آلي `ui-sweep-test.mjs` يغطي جميع الشاشات والأوراق والتبويبات ومسارات التنقل والرجوع ويُنهي بـ ALL CHECKS PASSED؛ أُصلح إغلاق ورقة الآية بعد المشاركة وتحديث عنوان القارئ فورياً؛ إجراءات Python تُسلسل عبر طابور واجهة (`window.tasmee3UiQueue`)؛ أزرار المحرك تعرض حالة تعطيل + سبب مرئي وtoast عند النقر بدلاً من الصمت.
+- **ضبط التسميع:** الوضع الهادئ `red_min_confidence = 0.75`؛ في مسار Golden أول خطأ يظهر كهرماني `uncertain` بلا تنبيه، والثاني المتتالي يحوّله أحمر مع تنبيه واحد فقط، والتصحيح الذاتي قبل التأكيد يمسح الانتظار؛ تصدير تقارير «دي مش غلطة» JSON من الإعدادات (مغطى في UI sweep).
+- **الخصوصية:** لوحة «امسح كل بياناتي» تعرض الحجم والعدادات وتطلب تأكيداً صريحاً ثم تحذف الجلسات والأخطاء والتقارير والتسجيلات وتقدم الأذكار/الورد والمحفوظات والملاحظات وتُفرّغ SQLite، مع حفظ الإعدادات؛ `save_recordings` متوقف افتراضياً.
+- **الاختبارات:** `pytest -q` → 138 اختباراً ناجحاً (منها اختبارات Golden للمقطع الثاني/التصحيح الذاتي، اختبار API للمسح الكامل، اختبارات إخفاء التفسير والتذكيرات)؛ `node --check` نظيف؛ `ui-sweep-test.mjs` و`responsive-test.mjs` و`smoke-test.mjs` خضراء.
+- **البناء والنشر:** بناء موقّع بنفس المتجر (cert SHA-256 `79f58834a8eb8dca605aedfce0bbc7aaa056d2c484784a9d3d990ad13dd68ee4`):
+  - `mobile/builds/Tasmee3-Android.apk` — 38,247,895 بايت (36.5 MiB)، versionName `1.6.0`، versionCode `17`، SHA-256 `6bcf2a1ef22e44dd7224c801e15c0f366b87d27764372595040b55a41634fed3`.
+  - `mobile/builds/Tasmee3-Android.aab` مبني ومرفوع مع الإصدار.
+  - GitHub Release `v1.6.0` مع ملاحظات `docs/releases/android-v1.6.0.md`؛ أصل ويندوز `Tasmee3-Windows-x64.zip` يُبنى عبر `windows.yml` على الوسم.
+- **الحدود الصريحة:** لا جهاز/محاكي أندرويد لإثبات إطلاق الإشعارات/الإقلاع البارد/الذاكرة فعلياً؛ التحقق عبر البناء الموقّع، تفتيش Manifest/ABIs، واختبارات آلية.

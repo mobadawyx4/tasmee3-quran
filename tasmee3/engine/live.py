@@ -270,6 +270,9 @@ class LiveRecitationSession:
         self._pending: Optional[PendingMismatch] = None
         self.self_correction_window_s: float = 1.5
         self.confirm_words_needed: int = 2
+        # Golden path: per-slot chunk observations waiting for 2-chunk confirmation.
+        # First observation is amber (uncertain) with no beep; second commits red + one beep.
+        self._golden_mismatch_seen: dict[int, int] = {}
         # P0-3: Recognized-word history [(slot_index, norm_word, timestamp), ...]
         self._recognized_history: list[tuple[int, str, float]] = []
         self.lock = threading.Lock()
@@ -333,6 +336,7 @@ class LiveRecitationSession:
         with self.lock:
             self.full_audio_parts.clear()
             self.awaiting_recovery = False
+            self._golden_mismatch_seen.clear()
             if self._golden_session is not None:
                 try:
                     self._golden_session.close()
@@ -348,8 +352,20 @@ class LiveRecitationSession:
     def has_golden_session(self) -> bool:
         return self._golden_session is not None
 
-    def _sync_slots_from_golden(self, alerts: list[dict[str, Any]]) -> None:
-        """Project GoldenMitigatedSession word states onto LiveWordSlots (under lock)."""
+    def _sync_slots_from_golden(
+        self,
+        alerts: list[dict[str, Any]],
+        *,
+        confirm_mismatches: bool = True,
+    ) -> None:
+        """Project GoldenMitigatedSession word states onto LiveWordSlots (under lock).
+
+        A Golden mismatch is first shown as amber (uncertain) with NO beep; it only
+        becomes red with one beep after a second chunk confirms the same word is still
+        mismatched. A self-correction before confirmation clears the pending amber
+        and shows green «صححتها بنفسك». Stall-watchdog callers pass
+        ``confirm_mismatches=False`` because the 4.5 s timeout already confirmed it.
+        """
         from tasmee3.golden_engine import _harakat_note_and_diffs, _near_twin_note_and_diffs
 
         gsess = self._golden_session
@@ -377,29 +393,68 @@ class LiveRecitationSession:
             swaps = entry["near_twin_swaps"]
             self_corr: bool = entry["self_corrected"]
 
-            if forced_kind == "missing":
-                slot.status = "missing"
-                slot.layer1_status = "missing"
-                slot.color = "red"
-                slot.actual = None
-                slot.note_ar = "كلمة ناقصة"
-                slot.harakat_reason = None
-                if not slot.alert_played:
-                    slot.alert_played = True
-                    self._record_alert(alerts, reason="missing", word_index=idx, expected=slot.ref.text)
-            elif forced_kind == "substituted":
-                slot.status = "error"
-                slot.layer1_status = "substituted"
-                slot.color = "red"
-                slot.actual = heard or None
-                slot.note_ar = "كلمة مُبدَلة"
-                slot.harakat_reason = None
-                if not slot.alert_played:
-                    slot.alert_played = True
-                    self._record_alert(
-                        alerts, reason="substituted", word_index=idx, expected=slot.ref.text, actual=heard or None
+            if forced_kind in ("missing", "substituted") or g_status == "wrong":
+                if forced_kind == "missing":
+                    mismatch_kind = "missing"
+                elif forced_kind == "substituted":
+                    mismatch_kind = "substituted"
+                else:
+                    mismatch_kind = "substituted" if heard else "missing"
+                # Already committed (red + alert_played) on an earlier chunk: stay red.
+                if slot.status in ("error", "missing") and slot.alert_played:
+                    self._golden_mismatch_seen.pop(idx, None)
+                    continue
+                seen_count = self._golden_mismatch_seen.get(idx, 0) + 1
+                if confirm_mismatches and seen_count < 2:
+                    # First observation: ambiguous amber, never red, never beeps.
+                    self._golden_mismatch_seen[idx] = seen_count
+                    slot.status = "uncertain"
+                    slot.layer1_status = "pending"
+                    slot.color = "yellow"
+                    slot.actual = heard or None
+                    slot.note_ar = "غير متأكد — جارٍ التأكد من الكلمة"
+                    slot.harakat_reason = None
+                    slot.diacritic_diffs = ()
+                    continue
+                self._golden_mismatch_seen.pop(idx, None)
+                if mismatch_kind == "missing":
+                    slot.status = "missing"
+                    slot.layer1_status = "missing"
+                    slot.color = "red"
+                    slot.actual = None
+                    slot.note_ar = "كلمة ناقصة"
+                    slot.harakat_reason = None
+                    if not slot.alert_played:
+                        slot.alert_played = True
+                        self._record_alert(
+                            alerts,
+                            reason="missing",
+                            word_index=idx,
+                            expected=slot.ref.text,
+                        )
+                else:
+                    slot.status = "error"
+                    slot.layer1_status = "substituted"
+                    slot.color = "red"
+                    slot.actual = heard or None
+                    slot.note_ar = (
+                        "كلمة مُبدَلة — أعد نطقها أو اضغط «تخطي»"
+                        if self.mode == "strict"
+                        else "كلمة مُبدَلة"
                     )
-            elif g_status == "correct":
+                    slot.harakat_reason = None
+                    if not slot.alert_played:
+                        slot.alert_played = True
+                        self._record_alert(
+                            alerts,
+                            reason="substituted",
+                            word_index=idx,
+                            expected=slot.ref.text,
+                            actual=heard or None,
+                        )
+                continue
+            self._golden_mismatch_seen.pop(idx, None)
+            if g_status == "correct":
                 if self.mode == "strict" and swaps:
                     note_ar, diffs = _near_twin_note_and_diffs(swaps)
                     slot.status = "diacritic_possible"
@@ -410,7 +465,7 @@ class LiveRecitationSession:
                     slot.note_ar = note_ar
                     slot.harakat_reason = "near_twin"
                 else:
-                    was_err = slot.status in ("error", "missing")
+                    was_err = slot.status in ("error", "missing", "uncertain")
                     slot.status = "correct"
                     slot.layer1_status = "correct"
                     slot.color = "green"
@@ -423,7 +478,7 @@ class LiveRecitationSession:
                     else:
                         slot.note_ar = None
                 last_confirmed = idx
-            elif g_status == "harakat":
+            if g_status == "harakat":
                 if self.mode == "light":
                     slot.status = "correct"
                     slot.layer1_status = "correct"
@@ -442,34 +497,7 @@ class LiveRecitationSession:
                     slot.note_ar = note_ar
                     slot.harakat_reason = reason or "vowel"
                 last_confirmed = idx
-            elif g_status == "wrong":
-                if heard:
-                    slot.status = "error"
-                    slot.layer1_status = "substituted"
-                    slot.color = "red"
-                    slot.actual = heard
-                    slot.note_ar = (
-                        "كلمة مُبدَلة — أعد نطقها أو اضغط «تخطي»"
-                        if self.mode == "strict"
-                        else "كلمة مُبدَلة"
-                    )
-                    slot.harakat_reason = None
-                    if not slot.alert_played:
-                        slot.alert_played = True
-                        self._record_alert(
-                            alerts, reason="substituted", word_index=idx, expected=slot.ref.text, actual=heard
-                        )
-                else:
-                    slot.status = "missing"
-                    slot.layer1_status = "missing"
-                    slot.color = "red"
-                    slot.actual = None
-                    slot.note_ar = "كلمة ناقصة"
-                    slot.harakat_reason = None
-                    if not slot.alert_played:
-                        slot.alert_played = True
-                        self._record_alert(alerts, reason="missing", word_index=idx, expected=slot.ref.text)
-            else:
+            elif g_status not in ("correct", "harakat"):
                 if first_unjudged is None:
                     first_unjudged = idx
 
@@ -715,7 +743,7 @@ class LiveRecitationSession:
             if self._golden_session is not None:
                 hit = self._golden_session.check_stall_watchdog(now=now)
                 if hit is not None:
-                    self._sync_slots_from_golden(alerts)
+                    self._sync_slots_from_golden(alerts, confirm_mismatches=False)
                 return alerts
             ts = time.monotonic() if now is None else now
             if self._has_received_words and (ts - self._last_progress_wall) >= self._stall_timeout_s:

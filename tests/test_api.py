@@ -230,3 +230,73 @@ def test_root_gzip_and_versioned_static_cache(tmp_path: Path):
     unversioned = client.get("/static/styles.css")
     assert unversioned.status_code == 200
     assert unversioned.headers.get("cache-control") == "public, max-age=86400"
+
+
+def test_privacy_storage_and_full_wipe_preserves_settings(tmp_path: Path):
+    storage = LocalStorage(tmp_path / "h.db")
+    app = create_app(
+        model_manager=_FakeMissingModelManager(tmp_path),
+        storage=storage,
+    )
+    client = TestClient(app)
+
+    # Persist app settings that must survive the wipe.
+    client.patch("/api/settings", json={"mode": "strict", "reciter": "husary"})
+
+    # Seed every category of user data.
+    storage.save_session(
+        surah=112,
+        surah_name_ar="الإخلاص",
+        start_ayah=1,
+        end_ayah=1,
+        mode="normal",
+        score=100.0,
+        counts={"correct": 4, "missing": 0, "extra": 0, "substituted": 0, "uncertain": 0},
+        duration_seconds=1.0,
+        raw_transcription="قل هو الله أحد",
+        result_payload={"report": {"score": 100.0}},
+    )
+    storage.record_mistakes(
+        surah=112,
+        surah_name_ar="الإخلاص",
+        word_diffs=[
+            {"ayah": 1, "word_index_in_ayah": 0, "expected": "قُلْ", "actual": "قال", "status": "substituted"}
+        ],
+    )
+    client.post(
+        "/api/false-alarms",
+        json={"surah": 112, "ayah": 1, "expected_word": "قُلْ", "heard_phonemes": "قال"},
+    )
+    client.post("/api/quran/favorite", json={"surah": 112, "ayah": 1, "favorite": True})
+    client.put("/api/quran/note", json={"surah": 112, "ayah": 1, "note": "ملاحظة"})
+    client.put(
+        "/api/adhkar/progress/morning",
+        json={"day": "2026-01-01", "current_index": 0, "counts": {"0": 1}},
+    )
+    client.post("/api/quran/read", json={"page": 1, "day": "2026-01-01", "read": True})
+
+    usage = client.get("/api/privacy/storage").json()
+    assert usage["total_bytes"] > 0
+    assert usage["counts"]["sessions"] == 1
+    assert usage["counts"]["mistakes"] == 1
+    assert usage["counts"]["false_alarm_reports"] == 1
+    assert usage["counts"]["quran_favorites"] == 1
+    assert usage["counts"]["quran_notes"] == 1
+
+    wiped = client.post("/api/privacy/wipe").json()
+    assert wiped["wiped"] is True
+    after = client.get("/api/privacy/storage").json()
+    assert after["counts"] == {
+        "sessions": 0,
+        "mistakes": 0,
+        "false_alarm_reports": 0,
+        "adhkar_days": 0,
+        "quran_days": 0,
+        "quran_favorites": 0,
+        "quran_notes": 0,
+    }
+    assert client.get("/api/history").json()["sessions"] == []
+    assert client.get("/api/false-alarms").json()["reports"] == []
+    settings = client.get("/api/settings").json()
+    assert settings["mode"] == "strict"
+    assert settings["reciter"] == "husary"

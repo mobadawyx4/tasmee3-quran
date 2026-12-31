@@ -362,6 +362,60 @@
     } catch (_) {}
   }
 
+  function installNativeNotificationsBridge() {
+    const NotifPlugin = getPlugin("TasmeeNotifications");
+    if (!NotifPlugin) return;
+    window.TasmeeNativeNotifications = {
+      checkPermissions: () => NotifPlugin.checkPermissions(),
+      requestPermissions: () => NotifPlugin.requestPermissions(),
+      openExactAlarmSettings: () => NotifPlugin.openExactAlarmSettings(),
+      openBatterySettings: () => NotifPlugin.openBatterySettings(),
+      requestBatteryExemption: () =>
+        typeof NotifPlugin.requestBatteryExemption === "function"
+          ? NotifPlugin.requestBatteryExemption()
+          : NotifPlugin.openBatterySettings(),
+      openOemSettings: () =>
+        typeof NotifPlugin.openOemSettings === "function"
+          ? NotifPlugin.openOemSettings()
+          : NotifPlugin.openBatterySettings(),
+      openNotificationSettings: () =>
+        typeof NotifPlugin.openNotificationSettings === "function"
+          ? NotifPlugin.openNotificationSettings()
+          : Promise.resolve(),
+      getDiagnostics: () =>
+        typeof NotifPlugin.getDiagnostics === "function"
+          ? NotifPlugin.getDiagnostics()
+          : NotifPlugin.checkPermissions(),
+      syncSchedule: (reminders) => NotifPlugin.syncSchedule({ reminders }),
+      sendTestNotification: (opts) => NotifPlugin.sendTestNotification(opts || {}),
+      scheduleTestReminder: (opts) =>
+        typeof NotifPlugin.scheduleTestReminder === "function"
+          ? NotifPlugin.scheduleTestReminder(opts || {})
+          : Promise.resolve({ scheduled: false, triggerAtMs: 0, delaySeconds: 0 }),
+      getPendingAction: () => NotifPlugin.getPendingAction(),
+      onAction: (cb) => {
+        if (typeof NotifPlugin.addListener === "function") {
+          return NotifPlugin.addListener("notificationAction", (data) => {
+            if (data && data.action) cb(data.action);
+          });
+        }
+        return null;
+      },
+    };
+  }
+
+  function setupResumeEvents() {
+    const App = getPlugin("App");
+    if (!App || typeof App.addListener !== "function") return;
+    try {
+      App.addListener("appStateChange", (state) => {
+        if (state && state.isActive) {
+          window.dispatchEvent(new Event("tasmee3:resume"));
+        }
+      });
+    } catch (_) {}
+  }
+
   function setupNetworkEvents() {
     const Network = getPlugin("Network");
     if (!Network || typeof Network.addListener !== "function") return;
@@ -398,16 +452,29 @@
     try {
       const openSheet = document.querySelector(".quran-sheet-backdrop:not(.hidden)");
       if (openSheet) {
-        const close =
-          openSheet.querySelector("[data-quran-sheet-close]") ||
-          document.querySelector("[data-quran-sheet-close]");
+        const close = openSheet.querySelector(
+          "[data-quran-sheet-close], .quran-sheet-close, #btn-close-reciter-sheet"
+        );
         if (close) {
           close.click();
           return;
         }
       }
 
-      const views = ["home", "reader", "adhkar", "quran", "mistakes", "history", "settings"];
+      const menuPopover = getEl("quran-menu-popover");
+      if (menuPopover && !menuPopover.classList.contains("hidden") && clickIfPresent("#btn-quran-menu")) {
+        return;
+      }
+      const rangePopover = getEl("range-popover");
+      if (rangePopover && !rangePopover.classList.contains("hidden") && clickIfPresent("#btn-close-popover")) {
+        return;
+      }
+      const ayahTapBar = getEl("quran-ayah-tap-bar");
+      if (ayahTapBar && !ayahTapBar.classList.contains("hidden") && clickIfPresent("#btn-ayah-tap-close")) {
+        return;
+      }
+
+      const views = ["home", "reader", "adhkar", "quran", "log", "mistakes", "history", "settings"];
       let visibleView = null;
       for (const name of views) {
         const el = getEl(`view-${name}`);
@@ -1989,37 +2056,29 @@
     applyStatusBarTheme();
     updateNativeControls();
     console.log(`[tasmee3-mobile] ready v${MOBILE_VERSION}`);
+    let uiActionChain = Promise.resolve();
+    const uiActionQueue = {
+      enqueue(task) {
+        const run = uiActionChain.then(task, task);
+        uiActionChain = run.then(() => undefined, () => undefined);
+        return run;
+      },
+      get pending() {
+        return false;
+      },
+    };
+    window.tasmee3UiQueue = uiActionQueue;
     window.tasmee3Mobile = {
       version: MOBILE_VERSION,
       ready: true,
       showToast,
       checkForUpdates: () => checkForUpdates({ manual: true }),
       showUpdateBanner,
+      enqueueUiAction: (task) => uiActionQueue.enqueue(task),
     };
 
     setupUpdateUi();
-
-    // Expose native offline notifications plugin to the web app if available.
-    const NotifPlugin = getPlugin("TasmeeNotifications");
-    if (NotifPlugin) {
-      window.TasmeeNativeNotifications = {
-        checkPermissions: () => NotifPlugin.checkPermissions(),
-        requestPermissions: () => NotifPlugin.requestPermissions(),
-        openExactAlarmSettings: () => NotifPlugin.openExactAlarmSettings(),
-        openBatterySettings: () => NotifPlugin.openBatterySettings(),
-        syncSchedule: (reminders) => NotifPlugin.syncSchedule({ reminders }),
-        sendTestNotification: (opts) => NotifPlugin.sendTestNotification(opts || {}),
-        getPendingAction: () => NotifPlugin.getPendingAction(),
-        onAction: (cb) => {
-          if (typeof NotifPlugin.addListener === "function") {
-            return NotifPlugin.addListener("notificationAction", (data) => {
-              if (data && data.action) cb(data.action);
-            });
-          }
-          return null;
-        },
-      };
-    }
+    window.dispatchEvent(new Event("tasmee3:native-ready"));
 
     // Configure audio + warm up the bundled Golden model in the background.
     ensureNativeAudioConfigured().catch(() => {});
@@ -2057,6 +2116,8 @@
       setupStatusBarTheme();
       setupNetworkEvents();
       setupAppBackButton();
+      installNativeNotificationsBridge();
+      setupResumeEvents();
 
       setBootProgress(5, "جارٍ قراءة بياناتك المحفوظة...");
       const savedDb = await loadPersistedDb();

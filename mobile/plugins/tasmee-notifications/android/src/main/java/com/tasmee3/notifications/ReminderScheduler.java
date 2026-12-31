@@ -13,11 +13,14 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.Calendar;
+
 public final class ReminderScheduler {
     private static final String TAG = "TasmeeNotifications";
     public static final String CHANNEL_ID = "tasmee3_reminders";
     public static final String PREFS_NAME = "tasmee3_local_notifications";
     public static final String KEY_SCHEDULED = "scheduled_reminders_json";
+    public static final String KEY_LAST_SYNC_AT = "last_sync_at";
 
     public static final String EXTRA_ID = "tasmee3_notif_id";
     public static final String EXTRA_KEY = "tasmee3_notif_key";
@@ -26,7 +29,7 @@ public final class ReminderScheduler {
     public static final String EXTRA_BODY = "tasmee3_notif_body";
     public static final String EXTRA_IS_FOLLOWUP = "tasmee3_notif_followup";
 
-    private static final int[] KNOWN_IDS = new int[]{1001, 1002, 1003, 1004};
+    private static final int[] KNOWN_IDS = new int[]{1001, 1002, 1003, 1004, 1098};
     private static final long DAY_MS = 24L * 60L * 60L * 1000L;
 
     private ReminderScheduler() {}
@@ -62,14 +65,20 @@ public final class ReminderScheduler {
         cancelAllKnown(context);
 
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
         if (reminders == null || reminders.length() == 0) {
-            prefs.edit().remove(KEY_SCHEDULED).apply();
+            prefs.edit()
+                .remove(KEY_SCHEDULED)
+                .putLong(KEY_LAST_SYNC_AT, now)
+                .apply();
             return 0;
         }
 
-        prefs.edit().putString(KEY_SCHEDULED, reminders.toString()).apply();
+        prefs.edit()
+            .putString(KEY_SCHEDULED, reminders.toString())
+            .putLong(KEY_LAST_SYNC_AT, now)
+            .apply();
 
-        long now = System.currentTimeMillis();
         int scheduled = 0;
         for (int i = 0; i < reminders.length(); i++) {
             JSONObject item = reminders.optJSONObject(i);
@@ -99,12 +108,17 @@ public final class ReminderScheduler {
                 if (item == null) continue;
                 long triggerAtMs = item.optLong("triggerAtMs", 0L);
                 boolean isFollowup = item.optBoolean("isFollowup", false);
+                String localTime = item.optString("time", "");
                 if (triggerAtMs <= now) {
                     if (isFollowup) {
                         continue;
                     }
-                    long daysBehind = ((now - triggerAtMs) / DAY_MS) + 1L;
-                    triggerAtMs += daysBehind * DAY_MS;
+                    if (!localTime.isEmpty()) {
+                        triggerAtMs = nextTriggerForLocalTime(localTime, now);
+                    } else {
+                        long daysBehind = ((now - triggerAtMs) / DAY_MS) + 1L;
+                        triggerAtMs += daysBehind * DAY_MS;
+                    }
                     item.put("triggerAtMs", triggerAtMs);
                 }
                 scheduleOne(context, item, triggerAtMs);
@@ -134,8 +148,13 @@ public final class ReminderScheduler {
                     continue;
                 }
                 long triggerAtMs = item.optLong("triggerAtMs", now);
-                while (triggerAtMs <= now) {
-                    triggerAtMs += DAY_MS;
+                String localTime = item.optString("time", "");
+                if (!localTime.isEmpty()) {
+                    triggerAtMs = nextTriggerForLocalTime(localTime, Math.max(now, triggerAtMs));
+                } else {
+                    while (triggerAtMs <= now) {
+                        triggerAtMs += DAY_MS;
+                    }
                 }
                 item.put("triggerAtMs", triggerAtMs);
                 scheduleOne(context, item, triggerAtMs);
@@ -148,6 +167,31 @@ public final class ReminderScheduler {
         } catch (Exception e) {
             Log.w(TAG, "Failed to roll forward daily reminder", e);
         }
+    }
+
+    private static long nextTriggerForLocalTime(String hhmm, long afterMs) {
+        try {
+            String[] parts = hhmm.split(":");
+            int hour = Integer.parseInt(parts[0].trim());
+            int minute = Integer.parseInt(parts[1].trim());
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return afterMs + DAY_MS;
+            Calendar cal = Calendar.getInstance();
+            cal.setTimeInMillis(afterMs);
+            cal.set(Calendar.HOUR_OF_DAY, hour);
+            cal.set(Calendar.MINUTE, minute);
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            while (cal.getTimeInMillis() <= afterMs) {
+                cal.add(Calendar.DAY_OF_MONTH, 1);
+            }
+            return cal.getTimeInMillis();
+        } catch (Exception e) {
+            return afterMs + DAY_MS;
+        }
+    }
+
+    public static boolean scheduleOnePublic(Context context, JSONObject item, long triggerAtMs) {
+        return scheduleOne(context, item, triggerAtMs);
     }
 
     private static boolean scheduleOne(Context context, JSONObject item, long triggerAtMs) {
@@ -168,7 +212,22 @@ public final class ReminderScheduler {
 
         try {
             if (canScheduleExact(context)) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                // setAlarmClock is the most reliable user-visible alarm: it survives Doze,
+                // battery optimization and is exactly what alarm-clock apps use.
+                Intent showIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+                if (showIntent == null) {
+                    showIntent = new Intent(Intent.ACTION_MAIN);
+                    showIntent.setPackage(context.getPackageName());
+                }
+                showIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent showPi = PendingIntent.getActivity(
+                    context,
+                    id,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+                AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerAtMs, showPi);
+                am.setAlarmClock(clockInfo, pi);
             } else {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
             }

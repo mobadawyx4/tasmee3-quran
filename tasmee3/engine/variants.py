@@ -19,7 +19,7 @@ from tasmee3.engine.normalize import normalize_word
 #   "strict" (صارمة): stricter red marking
 SENSITIVITY_THRESHOLDS: dict[str, dict[str, float]] = {
     "calm": {
-        "red_min_confidence": 0.72,
+        "red_min_confidence": 0.75,
         "amber_similarity_floor": 0.65,
     },
     "normal": {

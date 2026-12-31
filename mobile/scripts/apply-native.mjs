@@ -45,6 +45,7 @@ const ANDROID_PERMISSIONS = [
   "android.permission.POST_NOTIFICATIONS",
   "android.permission.SCHEDULE_EXACT_ALARM",
   "android.permission.RECEIVE_BOOT_COMPLETED",
+  "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
 ];
 
 function assertExists(target, label) {

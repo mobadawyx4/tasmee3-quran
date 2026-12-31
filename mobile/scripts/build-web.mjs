@@ -123,6 +123,9 @@ function buildAppZip(wwwPyodideDir) {
     if (parts[0] === "golden") return false;
     // word_spans.json is bundled once under www/models/ for the native plugin
     if (parts[0] === "data" && parts[1] === "word_spans.json") return false;
+    // Tafsir library UI is disabled in this release: never bundle QuranEnc DBs
+    if (parts[0] === "data" && parts[1] && parts[1].startsWith("tafsir_quranenc")) return false;
+    if (source.endsWith(".tafsir.sqlite")) return false;
     if (source.endsWith(".pyc") || source.endsWith(".so")) return false;
     return true;
   });
@@ -134,14 +137,8 @@ function buildAppZip(wwwPyodideDir) {
     return true;
   });
 
-  // Bundle build-time QuranEnc tafsir SQLite (gz, ~1.38 MB) if built locally; never committed to git.
-  const tafsirGz = path.join(repoRoot, "build", "tafsir_quranenc.sqlite.gz");
-  if (fs.existsSync(tafsirGz)) {
-    const destDir = path.join(stage, "tasmee3", "data");
-    fs.mkdirSync(destDir, { recursive: true });
-    fs.copyFileSync(tafsirGz, path.join(destDir, "tafsir_quranenc.sqlite.gz"));
-    log("bundled build-time QuranEnc tafsir_quranenc.sqlite.gz into app.zip");
-  }
+  // The QuranEnc tafsir database is intentionally NOT bundled while the
+  // library UI is disabled (keeps app.zip/APK smaller and avoids stale data).
 
   const zipPath = path.join(wwwPyodideDir, "app.zip");
   try {

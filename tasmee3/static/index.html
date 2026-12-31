@@ -35,6 +35,7 @@
       <div class="model-strip-copy">
         <strong id="model-banner-title">تحميل نموذج التلاوة (مرة واحدة فقط)</strong>
         <span id="model-banner-desc">نموذج محلي بحجم ~25 ميجابايت، ثم يعمل البرنامج بالكامل دون إنترنت.</span>
+        <span class="requires-engine-reason hidden" role="status"></span>
       </div>
       <button id="btn-download-model" class="btn btn-primary btn-sm" type="button">تحميل النموذج</button>
     </div>
@@ -402,7 +403,7 @@
           <span>تلميح</span>
         </button>
 
-        <button id="btn-record" class="round-record-btn" type="button" aria-label="ابدأ التسميع">
+        <button id="btn-record" class="round-record-btn" type="button" aria-label="ابدأ التسميع" data-needs-engine="true">
           <span class="rec-dot" aria-hidden="true"></span>
           <span id="record-btn-label" class="rec-label">سمّع</span>
         </button>
@@ -774,39 +775,60 @@
       </div>
     </div>
 
-    <!-- Ayah tap quick-action bar («المكتبة» / تفسير) -->
-    <div id="quran-ayah-tap-bar" class="quran-ayah-tap-bar hidden" role="toolbar" aria-label="إجراءات الآية">
-      <span id="quran-ayah-tap-label" class="quran-ayah-tap-label"></span>
-      <button id="btn-ayah-open-library" class="btn btn-primary btn-sm" type="button">المكتبة</button>
-      <button id="btn-ayah-tap-close" class="icon-btn" type="button" aria-label="إغلاق">✕</button>
+    <!-- Ayah tap actions sheet -->
+    <div id="quran-ayah-tap-bar" class="quran-sheet-backdrop hidden">
+      <div class="quran-sheet quran-ayah-sheet" role="dialog" aria-modal="true" aria-labelledby="quran-ayah-tap-label">
+        <div class="quran-sheet-head">
+          <h3 id="quran-ayah-tap-label" class="quran-sheet-title"></h3>
+          <button id="btn-ayah-tap-close" class="icon-btn quran-sheet-close" type="button" aria-label="إغلاق">✕</button>
+        </div>
+        <div class="quran-sheet-body">
+          <div class="quran-ayah-tap-actions">
+            <button id="btn-ayah-bookmark" class="btn btn-ghost" type="button">حفظ الموضع</button>
+            <button id="btn-ayah-listen" class="btn btn-ghost" type="button">تلاوة الآية</button>
+            <button id="btn-ayah-play-from" class="btn btn-ghost" type="button">تشغيل من هنا</button>
+            <button id="btn-ayah-repeat" class="btn btn-ghost" type="button">تكرار ×٣</button>
+            <button id="btn-ayah-tasmee" class="btn btn-primary" type="button">سمّع هذه الآية</button>
+            <button id="btn-ayah-note" class="btn btn-ghost" type="button">ملاحظة</button>
+            <button id="btn-ayah-favorite" class="btn btn-ghost" type="button" aria-pressed="false">☆ المحفوظة</button>
+            <button id="btn-ayah-share" class="btn btn-ghost" type="button">مشاركة</button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <!-- «المكتبة» Tafsir & English Meaning Sheet (QuranEnc) -->
-    <div id="quran-tafsir-sheet" class="quran-sheet-backdrop hidden">
-      <div class="quran-sheet tafsir-sheet" role="dialog" aria-modal="true" aria-labelledby="quran-tafsir-sheet-title">
+    <!-- Saved ayah note sheet -->
+    <div id="quran-note-sheet" class="quran-sheet-backdrop hidden">
+      <div class="quran-sheet" role="dialog" aria-modal="true" aria-labelledby="quran-note-sheet-title">
         <div class="quran-sheet-head">
-          <h3 id="quran-tafsir-sheet-title" class="quran-sheet-title">المكتبة</h3>
+          <h3 id="quran-note-sheet-title" class="quran-sheet-title">ملاحظة على الآية</h3>
           <button class="icon-btn quran-sheet-close" type="button" data-quran-sheet-close aria-label="إغلاق">✕</button>
         </div>
         <div class="quran-sheet-body">
-          <div class="tafsir-ayah-card">
-            <div id="tafsir-ayah-ref" class="tafsir-ayah-ref"></div>
-            <p id="tafsir-ayah-text" class="tafsir-ayah-text"></p>
+          <div id="quran-note-ref" class="quran-note-ref"></div>
+          <p id="quran-note-ayah" class="quran-note-ayah"></p>
+          <textarea id="quran-note-input" class="quran-note-input" rows="4" maxlength="4000" placeholder="اكتب ملاحظتك هنا..."></textarea>
+          <div class="quran-note-actions">
+            <button id="btn-quran-note-save" class="btn btn-primary btn-sm" type="button">حفظ الملاحظة</button>
+            <button id="btn-quran-note-delete" class="btn btn-ghost btn-sm hidden" type="button">حذف الملاحظة</button>
           </div>
-          <div class="log-segmented-tabs tafsir-tabs" role="tablist" aria-label="مصدر التفسير">
-            <button id="btn-tafsir-tab-ar" class="log-seg-btn is-active" type="button" role="tab" aria-selected="true">التفسير اليسير</button>
-            <button id="btn-tafsir-tab-en" class="log-seg-btn" type="button" role="tab" aria-selected="false">English Meaning</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Saved favorites & notes sheet -->
+    <div id="quran-saved-sheet" class="quran-sheet-backdrop hidden">
+      <div class="quran-sheet" role="dialog" aria-modal="true" aria-labelledby="quran-saved-sheet-title">
+        <div class="quran-sheet-head">
+          <h3 id="quran-saved-sheet-title" class="quran-sheet-title">المحفوظة</h3>
+          <button class="icon-btn quran-sheet-close" type="button" data-quran-sheet-close aria-label="إغلاق">✕</button>
+        </div>
+        <div class="quran-sheet-body">
+          <div class="log-segmented-tabs quran-saved-tabs" role="tablist" aria-label="أقسام المحفوظة">
+            <button id="btn-saved-tab-fav" class="log-seg-btn is-active" type="button" role="tab" aria-selected="true">الآيات المحفوظة</button>
+            <button id="btn-saved-tab-notes" class="log-seg-btn" type="button" role="tab" aria-selected="false">ملاحظاتي</button>
           </div>
-          <div id="tafsir-source-meta" class="tafsir-source-meta"></div>
-          <div id="tafsir-body-text" class="tafsir-body-text"></div>
-          <details id="tafsir-footnotes-box" class="tafsir-footnotes hidden">
-            <summary>الحواشي والتنبيهات</summary>
-            <div id="tafsir-footnotes-text" class="tafsir-footnotes-text"></div>
-          </details>
-          <div class="tafsir-actions">
-            <button id="btn-tafsir-copy" class="btn btn-secondary btn-sm" type="button">نسخ</button>
-            <button id="btn-tafsir-share" class="btn btn-secondary btn-sm" type="button">مشاركة</button>
-          </div>
+          <div id="quran-saved-list" class="quran-saved-list"></div>
         </div>
       </div>
     </div>
@@ -1022,10 +1044,53 @@
           </div>
           <div class="reminder-actions-row">
             <button id="btn-test-notification" class="btn btn-ghost btn-sm" type="button">اختبار الإشعار</button>
+            <button id="btn-notif-settings" class="btn btn-ghost btn-sm hidden" type="button">فتح إعدادات إشعارات التطبيق</button>
             <button id="btn-notif-exact-alarm" class="btn btn-ghost btn-sm hidden" type="button">السماح بالتوقيت الدقيق</button>
             <button id="btn-notif-battery" class="btn btn-ghost btn-sm hidden" type="button">استثناء تحسين البطارية</button>
+            <button id="btn-notif-refresh-diagnostics" class="btn btn-ghost btn-sm" type="button">تحديث التشخيص</button>
           </div>
           <p id="adhkar-notif-status" class="setting-note hidden"></p>
+          <pre id="notif-diagnostics" class="notif-diagnostics" dir="rtl" aria-live="polite"></pre>
+        </div>
+
+        <div id="reminder-health" class="setting-block setting-block-health">
+          <div class="setting-block-head">
+            <span class="home-card-eyebrow eyebrow-gold">صحة التذكيرات</span>
+            <p class="setting-note">تأكّد من أن نظام أندرويد لن يمنع تذكيرات الأذكار والورد. كل صف يوضح الحالة وزر التصحيح.</p>
+          </div>
+          <div class="health-row" id="health-row-notifications">
+            <div class="health-copy">
+              <span class="health-title">إشعارات التطبيق</span>
+              <span id="health-notifications-status" class="health-status">جارٍ الفحص…</span>
+            </div>
+            <button id="btn-health-fix-notifications" class="btn btn-ghost btn-sm" type="button">إصلاح</button>
+          </div>
+          <div class="health-row" id="health-row-exact">
+            <div class="health-copy">
+              <span class="health-title">التوقيت الدقيق</span>
+              <span id="health-exact-status" class="health-status">جارٍ الفحص…</span>
+            </div>
+            <button id="btn-health-fix-exact" class="btn btn-ghost btn-sm" type="button">إصلاح</button>
+          </div>
+          <div class="health-row" id="health-row-battery">
+            <div class="health-copy">
+              <span class="health-title">استثناء تحسين البطارية</span>
+              <span id="health-battery-status" class="health-status">جارٍ الفحص…</span>
+            </div>
+            <button id="btn-health-fix-battery" class="btn btn-ghost btn-sm" type="button">إصلاح</button>
+          </div>
+          <div class="health-row" id="health-row-oem">
+            <div class="health-copy">
+              <span class="health-title">عدم قتل التطبيق من الشركة المصنّعة</span>
+              <span id="health-oem-status" class="health-status">جارٍ الفحص…</span>
+            </div>
+            <button id="btn-health-fix-oem" class="btn btn-ghost btn-sm" type="button">فتح الإعدادات</button>
+          </div>
+          <div class="reminder-actions-row">
+            <button id="btn-test-reminder-minute" class="btn btn-ghost btn-sm" type="button">جرّب التذكير بعد دقيقة</button>
+          </div>
+          <p id="test-reminder-status" class="setting-note hidden"></p>
+          <p id="oem-reminder-guide" class="setting-note">إرشاد الشركات: على Xiaomi/MIUI فعّل «الإشعارات التلقائية» و«بدء التشغيل التلقائي» وأوقف قتل الخلفية من إعدادات التطبيق. على Oppo/ColorOS وRealme: فعّل «بدء التشغيل التلقائي» و«تشغيل في الخلفية» واسمح بالإشعارات. على Vivo/Funtouch: اسمح بـ«بدء التشغيل التلقائي» و«تشغيل الخلفية» و«الإشعارات العالية الأهمية».</p>
         </div>
 
         <div class="setting-block setting-block-sensitivity">
@@ -1060,6 +1125,40 @@
             <input id="audio-file-input" type="file" accept="audio/*" class="sr-only" />
           </div>
           <p id="mic-calibration-status" class="setting-note hidden"></p>
+        </div>
+
+        <div id="desktop-update-block" class="setting-block setting-block-update">
+          <div class="setting-block-head">
+            <span class="home-card-eyebrow eyebrow-gold">تحديثات التطبيق</span>
+            <p class="setting-note">تحقّق يدوياً من وجود إصدار أحدث على GitHub — لا يُرسل أي شيء من بياناتك.</p>
+          </div>
+          <div class="reminder-actions-row">
+            <button id="btn-desktop-check-update" class="btn btn-ghost btn-sm" type="button">التحقق من وجود تحديث</button>
+          </div>
+          <p id="desktop-update-status" class="setting-note hidden"></p>
+        </div>
+
+        <div id="privacy-block" class="setting-block setting-block-privacy">
+          <div class="setting-block-head">
+            <span class="home-card-eyebrow eyebrow-gold">الخصوصية ومسح البيانات</span>
+            <p class="setting-note">كل شيء محفوظ على جهازك فقط: السجل، الأخطاء، التسجيلات المحفوظة، وتقارير «دي مش غلطة». يمكنك مسح كل بياناتك نهائياً في أي وقت مع الاحتفاظ بإعداداتك فقط.</p>
+          </div>
+          <div class="privacy-summary">
+            <span>حجم البيانات المحفوظة: <strong id="privacy-storage-size">جارٍ الحساب…</strong></span>
+            <span id="privacy-storage-counts" class="privacy-counts"></span>
+          </div>
+          <div class="reminder-actions-row">
+            <button id="btn-privacy-refresh" class="btn btn-ghost btn-sm" type="button">تحديث الحجم</button>
+            <button id="btn-privacy-wipe" class="btn btn-ghost-danger btn-sm" type="button">امسح كل بياناتي</button>
+          </div>
+          <div id="privacy-confirm-box" class="privacy-confirm-box hidden">
+            <p class="setting-note"><strong>تأكيد المسح:</strong> سيتم حذف السجل والأخطاء والتسجيلات والتقارير وتقدم الورد والأذكار والمحفوظات نهائياً. لا يمكن التراجع.</p>
+            <div class="reminder-actions-row">
+              <button id="btn-privacy-wipe-confirm" class="btn btn-ghost-danger btn-sm" type="button">تأكيد المسح النهائي</button>
+              <button id="btn-privacy-wipe-cancel" class="btn btn-ghost btn-sm" type="button">إلغاء</button>
+            </div>
+          </div>
+          <p id="privacy-wipe-status" class="setting-note hidden" role="status"></p>
         </div>
 
         <div class="setting-block setting-block-licenses">

@@ -305,3 +305,91 @@ def test_golden_harakat_reasons_and_bundled_attribution_licenses(tmp_path: Path)
     for fname in ("TasmeeEngine-NOTICE.txt", "TasmeeEngine-MODEL_LICENSE.md", "CC-BY-SA-4.0.txt", "ATTRIBUTION.md"):
         r = client.get(f"/api/licenses/{fname}")
         assert r.status_code == 200 and len(r.text) > 200
+
+
+# ---- Golden live path: 2-chunk confirmation before red + beep --------------------------------
+
+
+def test_golden_live_mismatch_first_chunk_amber_no_alert_then_second_red_once():
+    """Golden path: mismatch is amber (uncertain) on first chunk, red + 1 alert on second."""
+    ayat = CORPUS.get_ayat(112, 1, 1)
+    words = _golden_words(112, 1)
+    wrong_word = _golden_words(1, 2)[1]
+
+    sess = LiveRecitationSession(session_id="g2", ayat=ayat, surah_name_ar="الإخلاص", mode="normal")
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    sess.attach_golden_session(gsess)
+    try:
+        # First chunk hears word 0 correctly then a wrong word for slot 1.
+        gsess.hear_phonemes(words[0] + wrong_word, final=True)
+        alerts: list[dict] = []
+        sess._sync_slots_from_golden(alerts)
+        slot = sess.slots[1]
+        assert alerts == [], "first mismatch observation must not beep"
+        assert slot.status == "uncertain"
+        assert slot.color == "yellow"
+        assert slot.alert_played is False
+
+        # Second chunk still mismatched: commit red + exactly one alert.
+        gsess.hear_phonemes(words[2], final=True)
+        alerts2: list[dict] = []
+        sess._sync_slots_from_golden(alerts2)
+        slot = sess.slots[1]
+        assert slot.status in ("error", "missing")
+        assert slot.color == "red"
+        assert slot.alert_played is True
+        assert any(a.get("word_index") == 1 for a in alerts2)
+
+        # Third chunk must not repeat the alert for the already-confirmed slot.
+        gsess.hear_phonemes(words[3], final=True)
+        alerts3: list[dict] = []
+        sess._sync_slots_from_golden(alerts3)
+        assert not any(a.get("word_index") == 1 for a in alerts3)
+    finally:
+        gsess.close()
+
+
+def test_golden_live_self_correction_before_second_chunk_stays_amber_free():
+    """Golden path: a single-chunk mismatch resolved on next sync clears amber with no red/beep."""
+    ayat = CORPUS.get_ayat(112, 1, 1)
+    words = _golden_words(112, 1)
+    wrong_word = _golden_words(1, 2)[1]
+
+    sess = LiveRecitationSession(session_id="g2sc", ayat=ayat, surah_name_ar="الإخلاص", mode="normal")
+    gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
+    sess.attach_golden_session(gsess)
+    try:
+        gsess.hear_phonemes(words[0] + wrong_word, final=True)
+        alerts: list[dict] = []
+        sess._sync_slots_from_golden(alerts)
+        assert alerts == []
+        assert sess.slots[1].status == "uncertain"
+        assert sess._golden_mismatch_seen.get(1) == 1
+
+        # Simulate the next sync reporting the slot recitation correct (self-correction
+        # before a second mismatched chunk): pending amber must clear, no alert.
+        original_map = gsess.map_to_tanzil_slots
+        gsess.map_to_tanzil_slots = lambda: [
+            {
+                "slot_index": i,
+                "golden_status": "correct",
+                "reason": None,
+                "heard": words[i],
+                "forced_kind": None,
+                "near_twin_swaps": [],
+                "self_corrected": i == 1,
+            }
+            for i in range(4)
+        ]
+        try:
+            alerts2: list[dict] = []
+            sess._sync_slots_from_golden(alerts2)
+            assert alerts2 == []
+            assert sess.slots[1].status == "correct"
+            assert sess.slots[1].color == "green"
+            assert sess.slots[1].note_ar == "صححتها بنفسك"
+            assert 1 not in sess._golden_mismatch_seen
+        finally:
+            gsess.map_to_tanzil_slots = original_map
+    finally:
+        gsess.close()

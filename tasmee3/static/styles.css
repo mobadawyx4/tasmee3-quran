@@ -3891,88 +3891,173 @@ body.quran-sheet-open {
   color: var(--accent-soft, #7ee0bc);
 }
 
-/* Ayah tap bar & «المكتبة» QuranEnc Tafsir Sheet */
-.quran-ayah-tap-bar {
-  position: fixed;
-  bottom: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 60;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: 999px;
-  background: var(--surface, #ffffff);
-  color: var(--text, #1c2421);
-  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.1));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+/* Ayah tap actions sheet, notes & saved sheet */
+.quran-ayah-tap-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
 }
 
-.quran-ayah-tap-label {
-  font-size: 0.88rem;
-  font-weight: 600;
+.quran-ayah-tap-actions .btn {
+  width: 100%;
+  min-height: 46px;
   white-space: nowrap;
+  font-size: 0.86rem;
+  padding: 8px 10px;
 }
 
-.tafsir-ayah-card {
-  padding: 0.85rem 1rem;
+.quran-ayah-tap-actions #btn-ayah-tasmee {
+  grid-column: 1 / -1;
+}
+
+.quran-note-ref {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent, #1b6b52);
+}
+
+.quran-note-ayah {
+  font-family: var(--font-quran, "Amiri Quran", serif);
+  font-size: 1.25rem;
+  line-height: 2;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
   border-radius: 12px;
   background: var(--surface-soft, rgba(27, 107, 82, 0.06));
   border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.08));
-  margin-bottom: 0.85rem;
 }
 
-.tafsir-ayah-ref {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--accent, #1b6b52);
-  margin-bottom: 0.35rem;
+.quran-note-input {
+  width: 100%;
+  min-height: 110px;
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.14));
+  background: var(--surface, #ffffff);
+  color: var(--text, #1c2421);
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.7;
+  resize: vertical;
 }
 
-.tafsir-ayah-text {
-  font-family: var(--font-quran, "Amiri Quran", serif);
-  font-size: 1.3rem;
-  line-height: 2;
-  margin: 0;
-}
-
-.tafsir-source-meta {
-  font-size: 0.8rem;
-  color: var(--text-muted, #5a605d);
-  margin-bottom: 0.6rem;
-}
-
-.tafsir-body-text {
-  font-size: 1rem;
-  line-height: 1.85;
-  white-space: pre-wrap;
-  margin-bottom: 0.85rem;
-}
-
-.tafsir-footnotes {
-  margin-bottom: 0.85rem;
-  padding: 0.6rem 0.8rem;
-  border-radius: 10px;
-  background: var(--surface-soft, rgba(0, 0, 0, 0.04));
-  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.08));
-}
-
-.tafsir-footnotes summary {
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.88rem;
-}
-
-.tafsir-footnotes-text {
-  margin-top: 0.5rem;
-  font-size: 0.9rem;
-  line-height: 1.75;
-  white-space: pre-wrap;
-}
-
-.tafsir-actions {
+.quran-note-actions {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
+}
+
+.quran-note-actions .btn {
+  min-height: 44px;
+}
+
+.quran-saved-tabs {
+  margin-bottom: 0.25rem;
+}
+
+.quran-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.quran-saved-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: right;
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.1));
+  background: var(--surface-soft, rgba(27, 107, 82, 0.05));
+  color: inherit;
+  cursor: pointer;
+}
+
+.quran-saved-item-ref {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent, #1b6b52);
+}
+
+.quran-saved-item-text {
+  font-family: var(--font-quran, "Amiri Quran", serif);
+  font-size: 1.05rem;
+  line-height: 1.9;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.quran-saved-item-note {
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: var(--text-muted, #5a605d);
+  white-space: pre-wrap;
+}
+
+.quran-saved-empty {
+  text-align: center;
+  color: var(--text-muted, #5a605d);
+  font-size: 0.9rem;
+  padding: 1rem 0.5rem;
+}
+
+.notif-diagnostics {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(154, 118, 54, 0.22);
+  background: rgba(154, 118, 54, 0.06);
+  font-family: inherit;
+  font-size: 0.78rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-muted, #5a605d);
+}
+
+/* Reminder health screen rows */
+.health-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(139, 105, 20, 0.12);
+}
+.health-row:last-of-type { border-bottom: none; }
+.health-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.health-title { font-weight: 600; }
+.health-status { font-size: 0.86rem; line-height: 1.5; }
+.health-status.is-ok { color: #2f7d4f; }
+.health-status.is-warn { color: #b45309; }
+.health-row .btn { flex-shrink: 0; }
+[data-theme="dark"] .health-status.is-ok { color: #7fd6a0; }
+[data-theme="dark"] .health-status.is-warn { color: #f3b35b; }
+
+/* ---------- Privacy wipe panel ---------- */
+.setting-block-privacy .privacy-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 0.88rem;
+}
+.setting-block-privacy .privacy-counts {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.setting-block-privacy .privacy-confirm-box {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(196, 50, 45, 0.35);
+  border-radius: 12px;
+  background: var(--red-soft);
 }

@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from tasmee3.config import DEFAULT_UNCERTAIN_THRESHOLD, get_db_path
+from tasmee3.config import DEFAULT_UNCERTAIN_THRESHOLD, get_db_path, get_saved_recordings_dir
 
 _HHMM_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 TOTAL_MUSHAF_PAGES = 604
@@ -169,6 +169,27 @@ class LocalStorage:
                     completed INTEGER NOT NULL DEFAULT 0,
                     completed_at TEXT,
                     created_at TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS quran_favorites (
+                    surah INTEGER NOT NULL,
+                    ayah INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (surah, ayah)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS quran_notes (
+                    surah INTEGER NOT NULL,
+                    ayah INTEGER NOT NULL,
+                    note TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (surah, ayah)
                 )
                 """
             )
@@ -422,6 +443,114 @@ class LocalStorage:
             cur = conn.execute("DELETE FROM sessions")
             conn.commit()
             return int(cur.rowcount)
+
+    # ---------- Privacy: local data usage & full wipe ----------
+    def _recordings_dir_usage(self) -> tuple[int, int]:
+        rec_dir = get_saved_recordings_dir()
+        total = 0
+        count = 0
+        if rec_dir.exists():
+            for path in rec_dir.rglob("*"):
+                try:
+                    if path.is_file():
+                        total += path.stat().st_size
+                        count += 1
+                except OSError:
+                    continue
+        return total, count
+
+    def get_user_data_usage(self) -> dict[str, Any]:
+        """Return sizes and row counts of all local user data for the privacy screen."""
+        db_bytes = 0
+        try:
+            if self._db_path.exists():
+                db_bytes = self._db_path.stat().st_size
+        except OSError:
+            db_bytes = 0
+        recordings_bytes, recordings_count = self._recordings_dir_usage()
+        with self._lock, self._connect() as conn:
+            def _count(table: str) -> int:
+                try:
+                    return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+                except sqlite3.Error:
+                    return 0
+
+            counts = {
+                "sessions": _count("sessions"),
+                "mistakes": _count("mistakes"),
+                "false_alarm_reports": _count("false_alarm_reports"),
+                "adhkar_days": _count("adhkar_daily_progress"),
+                "quran_days": _count("quran_daily_progress"),
+                "quran_favorites": _count("quran_favorites"),
+                "quran_notes": _count("quran_notes"),
+            }
+        return {
+            "total_bytes": db_bytes + recordings_bytes,
+            "db_bytes": db_bytes,
+            "recordings_bytes": recordings_bytes,
+            "recordings_count": recordings_count,
+            "counts": counts,
+        }
+
+    def wipe_all_user_data(self) -> dict[str, Any]:
+        """Erase all local user content: history, mistakes, reports, Quran/Adhkar progress, recordings.
+
+        App settings (strictness, reminders, reciter, mic calibration) are intentionally preserved.
+        """
+        before = self.get_user_data_usage()
+        deleted_files = 0
+        rec_dir = get_saved_recordings_dir()
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT saved_audio_path FROM sessions WHERE saved_audio_path IS NOT NULL"
+            ).fetchall()
+            audio_paths = {str(r["saved_audio_path"]) for r in rows if r["saved_audio_path"]}
+            # Also remove any stray recordings not referenced by a session row.
+            if rec_dir.exists():
+                for path in rec_dir.rglob("*"):
+                    try:
+                        if path.is_file():
+                            audio_paths.add(str(path))
+                    except OSError:
+                        continue
+            for path_str in audio_paths:
+                try:
+                    Path(path_str).unlink(missing_ok=True)
+                    deleted_files += 1
+                except OSError:
+                    pass
+
+            tables = (
+                "sessions",
+                "mistakes",
+                "false_alarm_reports",
+                "adhkar_daily_progress",
+                "quran_daily_progress",
+                "quran_bookmark",
+                "quran_khatmah",
+                "quran_favorites",
+                "quran_notes",
+            )
+            cleared: dict[str, int] = {}
+            for table in tables:
+                try:
+                    cur = conn.execute(f"DELETE FROM {table}")
+                    cleared[table] = int(cur.rowcount)
+                except sqlite3.Error:
+                    cleared[table] = 0
+            conn.commit()
+            try:
+                conn.execute("VACUUM")
+            except sqlite3.Error:
+                pass
+        after = self.get_user_data_usage()
+        return {
+            "wiped": True,
+            "deleted_files": deleted_files,
+            "cleared": cleared,
+            "freed_bytes": max(0, int(before["total_bytes"]) - int(after["total_bytes"])),
+            "usage": after,
+        }
 
     # ---------- Mistakes Log («أخطائي») ----------
     def record_mistakes(
@@ -870,6 +999,71 @@ class LocalStorage:
             "ayah": int(ayah),
             "has_bookmark": True,
             "updated_at": now,
+        }
+
+    def set_quran_favorite(self, surah: int, ayah: int, favorite: bool = True) -> bool:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            if favorite:
+                conn.execute(
+                    """
+                    INSERT INTO quran_favorites (surah, ayah, created_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(surah, ayah) DO UPDATE SET created_at = excluded.created_at
+                    """,
+                    (int(surah), int(ayah), now),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM quran_favorites WHERE surah = ? AND ayah = ?",
+                    (int(surah), int(ayah)),
+                )
+            conn.commit()
+        return bool(favorite)
+
+    def is_quran_favorite(self, surah: int, ayah: int) -> bool:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM quran_favorites WHERE surah = ? AND ayah = ?",
+                (int(surah), int(ayah)),
+            ).fetchone()
+        return row is not None
+
+    def set_quran_note(self, surah: int, ayah: int, note: str) -> Optional[str]:
+        text = str(note or "").strip()
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            if not text:
+                conn.execute(
+                    "DELETE FROM quran_notes WHERE surah = ? AND ayah = ?",
+                    (int(surah), int(ayah)),
+                )
+                conn.commit()
+                return None
+            conn.execute(
+                """
+                INSERT INTO quran_notes (surah, ayah, note, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(surah, ayah) DO UPDATE SET
+                    note = excluded.note,
+                    updated_at = excluded.updated_at
+                """,
+                (int(surah), int(ayah), text, now),
+            )
+            conn.commit()
+        return text
+
+    def get_quran_saved(self) -> dict[str, list[dict[str, Any]]]:
+        with self._lock, self._connect() as conn:
+            fav_rows = conn.execute(
+                "SELECT surah, ayah, created_at FROM quran_favorites ORDER BY created_at DESC"
+            ).fetchall()
+            note_rows = conn.execute(
+                "SELECT surah, ayah, note, updated_at FROM quran_notes ORDER BY updated_at DESC"
+            ).fetchall()
+        return {
+            "favorites": [dict(r) for r in fav_rows],
+            "notes": [dict(r) for r in note_rows],
         }
 
     def mark_quran_page_read(

@@ -128,6 +128,18 @@ class QuranKhatmahNewRequest(BaseModel):
     goal_days: Optional[int] = None
 
 
+class QuranFavoriteRequest(BaseModel):
+    surah: int = Field(..., ge=1, le=114)
+    ayah: int = Field(..., ge=1)
+    favorite: bool = True
+
+
+class QuranNoteRequest(BaseModel):
+    surah: int = Field(..., ge=1, le=114)
+    ayah: int = Field(..., ge=1)
+    note: str = Field("", max_length=4000)
+
+
 class LiveStartRequest(BaseModel):
     surah: int = Field(..., ge=1, le=114)
     start_ayah: int = Field(..., ge=1)
@@ -1082,6 +1094,17 @@ def create_app(
         removed = db.clear_sessions()
         return {"deleted_count": removed}
 
+    # ---------- Privacy: local data summary & full wipe ----------
+    @app.get("/api/privacy/storage")
+    def privacy_storage() -> dict[str, Any]:
+        """Return local storage usage and record counts for the privacy panel."""
+        return db.get_user_data_usage()
+
+    @app.post("/api/privacy/wipe")
+    def privacy_wipe() -> dict[str, Any]:
+        """Erase history, mistakes, reports, progress, and saved recordings after confirmation."""
+        return db.wipe_all_user_data()
+
     # ---------- Adhkar («الأذكار») & Daily Wird Endpoints ----------
     @app.get("/api/adhkar/categories")
     def adhkar_list_categories(day: Optional[str] = Query(None)) -> dict[str, Any]:
@@ -1181,7 +1204,64 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=404, detail="رقم صفحة المصحف غير صالح.") from exc
 
-    # ---------- QuranEnc Tafsir & English Meaning Endpoints ----------
+    def _enrich_saved_item(item: dict[str, Any]) -> dict[str, Any]:
+        surah_num = int(item["surah"])
+        ayah_num = int(item["ayah"])
+        out = dict(item)
+        try:
+            surah_obj = quran.get_surah(surah_num)
+            ayat = quran.get_ayat(surah_num, ayah_num, ayah_num)
+            page_num = quran.get_ayah_page(surah_num, ayah_num)
+        except ValueError:
+            return out
+        out["surah_name_ar"] = surah_obj.name_ar
+        out["ayah_text"] = ayat[0].text
+        out["page"] = page_num
+        return out
+
+    def _build_quran_saved_payload() -> dict[str, Any]:
+        raw = db.get_quran_saved()
+        return {
+            "favorites": [_enrich_saved_item(x) for x in raw["favorites"]],
+            "notes": [_enrich_saved_item(x) for x in raw["notes"]],
+        }
+
+    @app.get("/api/quran/saved")
+    def quran_get_saved() -> dict[str, Any]:
+        return _build_quran_saved_payload()
+
+    @app.post("/api/quran/favorite")
+    def quran_set_favorite(req: QuranFavoriteRequest) -> dict[str, Any]:
+        try:
+            quran.get_ayat(req.surah, req.ayah, req.ayah)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="السورة أو الآية غير موجودة.") from exc
+        is_fav = db.set_quran_favorite(req.surah, req.ayah, favorite=req.favorite)
+        payload = _build_quran_saved_payload()
+        payload["favorite"] = is_fav
+        return payload
+
+    @app.put("/api/quran/note")
+    def quran_set_note(req: QuranNoteRequest) -> dict[str, Any]:
+        try:
+            quran.get_ayat(req.surah, req.ayah, req.ayah)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="السورة أو الآية غير موجودة.") from exc
+        saved_note = db.set_quran_note(req.surah, req.ayah, req.note)
+        payload = _build_quran_saved_payload()
+        payload["note"] = saved_note
+        return payload
+
+    @app.delete("/api/quran/note/{surah}/{ayah}")
+    def quran_delete_note(surah: int, ayah: int) -> dict[str, Any]:
+        try:
+            quran.get_ayat(surah, ayah, ayah)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="السورة أو الآية غير موجودة.") from exc
+        db.set_quran_note(surah, ayah, "")
+        return _build_quran_saved_payload()
+
+    # ---------- QuranEnc Tafsir & English Meaning Endpoints (temporarily disabled) ----------
     tafsir_store = TafsirStore(cache_dir=db._db_path.parent)
 
     @app.get("/api/tafsir/status")
@@ -1190,6 +1270,13 @@ def create_app(
 
     @app.get("/api/tafsir/{surah}/{ayah}")
     def tafsir_for_ayah(surah: int, ayah: int) -> dict[str, Any]:
+        from tasmee3.tafsir import TAFSIR_UI_ENABLED
+
+        if not TAFSIR_UI_ENABLED:
+            raise HTTPException(
+                status_code=404,
+                detail="مكتبة التفسير معطّلة مؤقتاً في هذا الإصدار.",
+            )
         try:
             ayat = quran.get_ayat(surah, ayah, ayah)
         except ValueError as exc:

@@ -26,6 +26,9 @@ ENGLISH_NAME = "Rowwad Translation Center"
 ENGLISH_VERSION = "v1.0.22"
 
 SOURCE_ATTRIBUTION = "المصدر: QuranEnc.com"
+# The library UI is intentionally hidden in this release pending fixes. The
+# storage/API path is kept intact for a clean re-enable later.
+TAFSIR_UI_ENABLED = False
 
 
 class TafsirStore:
@@ -84,7 +87,8 @@ class TafsirStore:
     def status(self) -> dict[str, Any]:
         p = self.resolve_db_path()
         return {
-            "available": p is not None,
+            "available": bool(p is not None and TAFSIR_UI_ENABLED),
+            "ui_enabled": TAFSIR_UI_ENABLED,
             "size_bytes": p.stat().st_size if p and p.exists() else 0,
             "source": SOURCE_ATTRIBUTION,
             "arabic": {"key": ARABIC_KEY, "name": ARABIC_NAME, "version": ARABIC_VERSION},

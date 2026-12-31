@@ -62,8 +62,7 @@ const VIEWS = [
   { id: "view-reader", key: "reader" },
   { id: "view-adhkar", key: "adhkar" },
   { id: "view-quran", key: "quran" },
-  { id: "view-mistakes", key: "mistakes" },
-  { id: "view-history", key: "history" },
+  { id: "view-log", key: "log" },
   { id: "view-settings", key: "settings" },
 ];
 
@@ -576,8 +575,7 @@ async function gotoView(page, viewKey) {
       if (visible('view-reader')) return 'reader';
       if (visible('view-adhkar')) return 'adhkar';
       if (visible('view-quran')) return 'quran';
-      if (visible('view-mistakes')) return 'mistakes';
-      if (visible('view-history')) return 'history';
+      if (visible('view-log')) return 'log';
       if (visible('view-settings')) return 'settings';
       return 'none';
     })()`);
@@ -597,11 +595,18 @@ async function gotoView(page, viewKey) {
         }
         return;
       }
-      if (vis('view-mistakes')) { q('#view-mistakes .btn-back-prev').click(); return; }
-      if (vis('view-history')) { q('#view-history .btn-back-prev').click(); return; }
+      if (vis('view-log')) { q('#view-log .btn-back-prev').click(); return; }
       if (vis('view-settings')) { q('#view-settings .btn-back-prev').click(); return; }
     })()`);
     await sleep(120);
+  }
+  let logSubTab = null;
+  if (viewKey === "history") {
+    viewKey = "log";
+    logSubTab = "sessions";
+  } else if (viewKey === "mistakes") {
+    viewKey = "log";
+    logSubTab = "mistakes";
   }
   if (viewKey === "home") return;
 
@@ -614,12 +619,17 @@ async function gotoView(page, viewKey) {
   const btnMap = {
     adhkar: "btn-home-adhkar",
     quran: "btn-home-quran",
-    mistakes: "btn-home-mistakes",
-    history: "btn-home-history",
+    log: "btn-home-log",
     settings: "btn-home-settings",
   };
   await page.evaluate(`document.getElementById(${JSON.stringify(btnMap[viewKey])}).click()`);
-  await page.waitFor(`(() => { const el = document.getElementById(${JSON.stringify("view-" + (viewKey === "adhkar" ? "adhkar" : viewKey))}); return el && !el.classList.contains('hidden'); })()`, 30000, 120);
+  await page.waitFor(`(() => { const el = document.getElementById(${JSON.stringify("view-" + viewKey)}); return el && !el.classList.contains('hidden'); })()`, 30000, 120);
+  if (logSubTab) {
+    const tabId = logSubTab === "mistakes" ? "btn-log-tab-mistakes" : "btn-log-tab-sessions";
+    await page.evaluate(`document.getElementById(${JSON.stringify(tabId)}).click()`);
+    const panelId = logSubTab === "mistakes" ? "log-panel-mistakes" : "log-panel-sessions";
+    await page.waitFor(`(() => { const el = document.getElementById(${JSON.stringify(panelId)}); return el && !el.classList.contains('hidden'); })()`, 5000, 120);
+  }
   await sleep(500);
 }
 
@@ -839,7 +849,7 @@ async function main() {
           if (nav.navLeft < -1 || nav.navRight > cfg.width + 1) navProblems.push("nav row outside viewport");
           if (nav.toolsRight > cfg.width + 1 || nav.toolsLeft < -1) navProblems.push("tools outside viewport");
           if (isGrid) {
-            if (nav.pills.length !== 4) navProblems.push(`grid should hold 4 pills, found ${nav.pills.length}`);
+            if (nav.pills.length !== 3) navProblems.push(`grid should hold 3 pills, found ${nav.pills.length}`);
             if (nav.navScrollWidth > nav.navClientWidth + 1.5) navProblems.push(`grid overflows x: ${nav.navScrollWidth}/${nav.navClientWidth}`);
             for (const p of nav.pills) {
               if (!p.visibleInNav || p.left < -1 || p.right > cfg.width + 1) navProblems.push(`grid pill outside viewport: ${p.text}`);
@@ -861,14 +871,14 @@ async function main() {
           }
           const visibleCount = nav.pills.filter((p) => p.visibleInNav).length;
           if (navProblems.length) recordFailure(`${scope} nav`, navProblems.join("; ") + ` | ${JSON.stringify(nav)}`);
-          else pass(`${scope} nav`, isGrid ? `grid 4/4 pills visible, equal row, height=${minH}` : `${visibleCount}/${nav.pills.length} pills visible, scrollable ${nav.navScrollWidth}/${nav.navClientWidth}, height=${minH}, reachable`);
+          else pass(`${scope} nav`, isGrid ? `grid 3/3 pills visible, equal row, height=${minH}` : `${visibleCount}/${nav.pills.length} pills visible, scrollable ${nav.navScrollWidth}/${nav.navClientWidth}, height=${minH}, reachable`);
         }
         if (!audit.rootOverflowX && !audit.outside.length && !audit.clipped.length && !audit.smallTargets.length && !(v.key === "home" && audit.nav && failures.some((f) => f.scope.startsWith(scope)))) {
           pass(scope, `w=${cfg.width} h=${cfg.height} scale=${cfg.scale} overflow=0`);
         }
 
         // screenshot policy
-        const fullPage = ["home", "adhkar", "mistakes", "history", "settings"].includes(v.key);
+        const fullPage = ["home", "adhkar", "log", "settings"].includes(v.key);
         if (cfg.kind === "portrait" && cfg.scale === 1) {
           await captureView(page, cfg.name, v.key, cfg, v.key, 1, { fullPage });
         } else if (cfg.kind === "font130") {
@@ -995,6 +1005,34 @@ async function main() {
       await auditState(page, cfg, "quran-wird", "view-quran");
       await page.evaluate(`document.querySelectorAll('#quran-wird-sheet [data-quran-sheet-close]').forEach((b) => b.click())`);
       await sleep(160);
+
+      // Ayah tap actions sheet (8 actions, no tafsir button)
+      await page.evaluate(`(() => {
+        const ayah = document.querySelector('#quran-page-surahs .quran-ayah');
+        if (ayah) ayah.click();
+      })()`);
+      await page.waitFor(`!document.getElementById('quran-ayah-tap-bar').classList.contains('hidden')`, 5000, 120);
+      await sleep(220);
+      await auditState(page, cfg, "quran-ayah-actions", "view-quran", {
+        requireVisible: "document.querySelectorAll('#quran-ayah-tap-bar .quran-ayah-tap-actions .btn').length === 8",
+      });
+      // Ayah note sheet
+      await page.evaluate(`document.getElementById('btn-ayah-note').click()`);
+      await page.waitFor(`!document.getElementById('quran-note-sheet').classList.contains('hidden')`, 8000, 120);
+      await sleep(220);
+      await auditState(page, cfg, "quran-ayah-note", "view-quran");
+      await page.evaluate(`document.querySelectorAll('#quran-note-sheet [data-quran-sheet-close]').forEach((b) => b.click())`);
+      await sleep(140);
+      await page.evaluate(`document.getElementById('btn-ayah-tap-close').click()`);
+      await sleep(140);
+
+      // Saved favorites/notes sheet (bottom nav)
+      await page.evaluate(`document.getElementById('btn-qnav-saved').click()`);
+      await page.waitFor(`!document.getElementById('quran-saved-sheet').classList.contains('hidden')`, 8000, 120);
+      await sleep(220);
+      await auditState(page, cfg, "quran-saved", "view-quran");
+      await page.evaluate(`document.querySelectorAll('#quran-saved-sheet [data-quran-sheet-close]').forEach((b) => b.click())`);
+      await sleep(140);
 
       // Reader drill mode from mistakes
       await gotoView(page, "mistakes");

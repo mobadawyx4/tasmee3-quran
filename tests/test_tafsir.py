@@ -112,10 +112,11 @@ def test_tafsir_api_endpoints(tmp_path: Path):
     assert st.status_code == 200
     body = st.json()
     assert body["source"] == SOURCE_ATTRIBUTION
+    assert body["ui_enabled"] is False
+    assert body["available"] is False
 
+    # The library UI is hidden in this release, so the read endpoint is
+    # cleanly disabled while the store/data path stays intact for re-enabling.
     r = client.get("/api/tafsir/1/1")
-    assert r.status_code == 200
-    data = r.json()
-    assert data["surah"] == 1 and data["ayah"] == 1
-    assert data["source"] == SOURCE_ATTRIBUTION
-    assert "ayah_text" in data and len(data["ayah_text"]) > 0
+    assert r.status_code == 404
+    assert "معطّلة" in r.json()["detail"]
