@@ -1993,6 +1993,19 @@
       if (w.expected && w.ayah != null) lastIdxByAyah[w.ayah] = idx;
     });
 
+    const noteGroups = {
+      errors: [],
+      hints: [],
+      review: [],
+    };
+    const seenNotes = new Set();
+    const pushNote = (group, dot, text) => {
+      const key = `${group}|${text}`;
+      if (seenNotes.has(key)) return;
+      seenNotes.add(key);
+      noteGroups[group].push({ dot, text });
+    };
+
     wordsList.forEach((w, idx) => {
       const span = document.createElement("span");
       span.setAttribute("role", "button");
@@ -2000,57 +2013,47 @@
 
       let cls = "mw ";
       let displayWord = w.expected || w.actual || "";
+      const ayahSuffix = w.ayah ? ` (آية ${toArabicDigits(w.ayah)})` : "";
 
       if (w.status === "missing") {
         cls += "mw-missing";
-        notes.push({ dot: "red", text: `كلمة ناقصة: «${w.expected}» (الآية ${toArabicDigits(w.ayah || rep.start_ayah)})` });
+        pushNote("errors", "red", `ناقصة: «${w.expected}»${ayahSuffix}`);
       } else if (w.status === "extra") {
         cls += "mw-extra";
         displayWord = w.actual || "";
-        notes.push({ dot: "red", text: `كلمة زائدة سُمعت: «${w.actual}»` });
+        pushNote("errors", "red", `زائدة: «${w.actual}»${ayahSuffix}`);
       } else if (w.status === "substituted") {
         cls += "mw-error";
-        notes.push({
-          dot: "red",
-          text: `كلمة مُبدَلة: الصحيح «${w.expected}»، سُمِع «${w.actual || "—"}» (الآية ${toArabicDigits(w.ayah || rep.start_ayah)})`,
-        });
+        pushNote(
+          "errors",
+          "red",
+          `مُبدَلة: الصحيح «${w.expected}»، المسموع «${w.actual || "—"}»${ayahSuffix}`
+        );
       } else if (w.status === "hinted") {
         cls += "mw-hinted";
-        notes.push({ dot: "gold", text: `تلميح: «${w.expected}» — لم تُقرأ من الذاكرة (خصم 0.35)` });
+        pushNote("hints", "gold", `تلميح: «${w.expected}»${ayahSuffix}`);
       } else if (w.status === "uncertain") {
         cls += "mw-amber";
-        notes.push({
-          dot: "amber",
-          text: `غير متأكد: «${displayWord}» — استمع مجدداً (ثقة ${Math.round((w.confidence || 0) * 100)}%)`,
-        });
+        pushNote("review", "amber", `«${displayWord}» — مراجعة هادئة${ayahSuffix}`);
       } else if (w.status === "diacritic_possible") {
         cls += "mw-amber";
         if (w.note_ar) {
-          notes.push({ dot: "amber", text: `«${w.expected}»: ${w.note_ar}` });
+          pushNote("review", "amber", `«${w.expected}» — ${w.note_ar}`);
         } else {
           const diffDesc = (w.diacritic_diffs || [])
-            .map((d) => `حرف «${d.letter}»: المتوقع ${d.expected_label_ar}، المسموع ${d.actual_label_ar}`)
-            .join("؛ ");
-          notes.push({ dot: "amber", text: `احتمال تشكيل في «${w.expected}»: ${diffDesc}` });
+            .map((d) => `${d.letter}: ${d.expected_label_ar}`)
+            .join("، ");
+          pushNote("review", "amber", `«${w.expected}» — احتمال تشكيل (${diffDesc || "راجع التشكيل"})${ayahSuffix}`);
         }
       } else {
         cls += "mw-correct";
         if (w.self_corrected || w.note_ar === "صححتها بنفسك") {
           cls += " mw-self-corrected";
-          notes.push({ dot: "green", text: `«${w.expected}» — صححتها بنفسك` });
         }
       }
 
       span.className = cls;
       span.textContent = displayWord;
-      if (w.self_corrected || w.note_ar === "صححتها بنفسك") {
-        const selfNote = document.createElement("span");
-        selfNote.className = "mw-self-note";
-        selfNote.textContent = "صححتها بنفسك";
-        span.appendChild(selfNote);
-        span.title = "صححتها بنفسك";
-        span.setAttribute("aria-label", `${displayWord} — صححتها بنفسك`);
-      }
       bindWordActivation(span, () =>
         openWordDetailWithAudio(els.wordDetailBox, w, w.status !== "correct")
       );
@@ -2070,12 +2073,24 @@
       }
     });
 
-    if (notes.length > 0) {
+    const renderedSections = [
+      { title: "تحتاج تصحيحاً", items: noteGroups.errors },
+      { title: "مراجعة هادئة", items: noteGroups.review },
+      { title: "تلميحات", items: noteGroups.hints },
+    ].filter((sec) => sec.items.length > 0);
+
+    if (renderedSections.length > 0) {
       els.notesPanel.classList.remove("hidden");
-      els.notesList.innerHTML = notes
+      els.notesList.innerHTML = renderedSections
         .map(
-          (n) =>
-            `<li class="note-row"><i class="note-dot note-dot-${n.dot}" aria-hidden="true"></i><span>${escapeHtml(n.text)}</span></li>`
+          (sec) =>
+            `<li class="note-group-title">${escapeHtml(sec.title)} (${toArabicDigits(sec.items.length)})</li>` +
+            sec.items
+              .map(
+                (n) =>
+                  `<li class="note-row"><i class="note-dot note-dot-${n.dot}" aria-hidden="true"></i><span>${escapeHtml(n.text)}</span></li>`
+              )
+              .join("")
         )
         .join("");
     } else {
@@ -2118,7 +2133,8 @@
     };
     const surahNum = w.surah || state.currentSurah;
     const ayahNum = w.ayah || state.startAyah;
-    const confStr = w.confidence != null ? ` • الثقة: ${Math.round(w.confidence * 100)}%` : "";
+    const confPct = w.confidence != null ? Math.round(Number(w.confidence) * 100) : 0;
+    const confStr = confPct > 0 ? ` • الثقة: ${toArabicDigits(confPct)}%` : "";
     let extraInfo = "";
     if (w.status === "diacritic_possible" && w.note_ar) {
       extraInfo = ` — ${w.note_ar}`;
@@ -4352,6 +4368,9 @@
     const bmPage = state.quranWird && state.quranWird.bookmark && state.quranWird.bookmark.page;
     closeQuranSheets();
     showView("quran", { skipQuranLoad: true });
+    if (els.viewQuran) {
+      els.viewQuran.classList.remove("is-controls-visible");
+    }
     refreshQuranDashboard();
     if (bmPage) {
       loadQuranPage(bmPage, { saveBookmark: false });
@@ -4391,7 +4410,7 @@
         .filter((s) => s.start_page)
         .map(
           (s) =>
-            `<button type="button" class="quran-surah-chip" data-page="${s.start_page}" data-surah="${s.number}" title="سورة ${escapeHtml(s.name_ar)} — صفحة ${toArabicDigits(s.start_page)}"><span class="quran-surah-chip-name">سورة ${escapeHtml(s.name_ar)}</span><span class="quran-surah-chip-page">صفحة ${toArabicDigits(s.start_page)}</span></button>`
+            `<button type="button" class="quran-surah-chip" data-page="${s.start_page}" data-surah="${s.number}" title="سورة ${escapeHtml(s.name_ar)} — ${toArabicDigits(s.ayah_count || 0)} آية — صفحة ${toArabicDigits(s.start_page)}"><span class="quran-surah-chip-num">${toArabicDigits(s.number)}</span><span class="quran-surah-chip-main"><span class="quran-surah-chip-name">سورة ${escapeHtml(s.name_ar)}</span><span class="quran-surah-chip-meta">${toArabicDigits(s.ayah_count || 0)} آية • ص ${toArabicDigits(s.start_page)}</span></span></button>`
         )
         .join("");
       if (els.quranJumpSurahCount) {
@@ -4919,6 +4938,20 @@
   if (els.btnQuranJumpOpen) {
     els.btnQuranJumpOpen.addEventListener("click", () => openQuranJumpSheet());
   }
+  if (els.quranTopbarTitle) {
+    els.quranTopbarTitle.setAttribute("role", "button");
+    els.quranTopbarTitle.setAttribute("tabindex", "0");
+    els.quranTopbarTitle.setAttribute("aria-haspopup", "dialog");
+    els.quranTopbarTitle.setAttribute("aria-controls", "quran-jump-sheet");
+    els.quranTopbarTitle.title = "اختر السورة (١١٤ سورة)";
+    els.quranTopbarTitle.addEventListener("click", () => openQuranJumpSheet());
+    els.quranTopbarTitle.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        openQuranJumpSheet();
+      }
+    });
+  }
   if (els.quranProgressTrigger) {
     els.quranProgressTrigger.addEventListener("click", () => openQuranWirdSheet());
   }
@@ -5309,8 +5342,9 @@
     });
   }
 
-  // Tap mushaf page (outside ayah/buttons) toggles immersive reading controls with auto-hide
+  // Tap anywhere on mushaf page (outside ayah/buttons) toggles top/bottom bars with smooth fade + auto-hide
   const viewQuranEl = $("view-quran");
+  const quranReaderStageEl = $("quran-reader-stage");
   let quranChromeTimer = null;
   function showQuranControlsTemporarily(show) {
     if (!viewQuranEl) return;
@@ -5323,7 +5357,9 @@
     scheduleQuranFit();
     if (show) {
       quranChromeTimer = setTimeout(() => {
-        if (viewQuranEl && !document.querySelector(".quran-sheet-backdrop:not(.hidden)")) {
+        const hasOpenSheet = Boolean(document.querySelector(".quran-sheet-backdrop:not(.hidden)"));
+        const hasOpenMenu = Boolean(quranMenuPopover && !quranMenuPopover.classList.contains("hidden"));
+        if (viewQuranEl && !hasOpenSheet && !hasOpenMenu) {
           viewQuranEl.classList.remove("is-controls-visible");
           fitQuranPageNow();
           scheduleQuranFit();
@@ -5331,11 +5367,21 @@
       }, 4500);
     }
   }
-  if (els.quranPageSheet) {
-    els.quranPageSheet.addEventListener("click", (ev) => {
+  const quranTapTarget = quranReaderStageEl || els.quranPageSheet;
+  if (quranTapTarget) {
+    quranTapTarget.addEventListener("click", (ev) => {
       if (ev.target.closest && ev.target.closest(".quran-ayah, button, a, input, select")) return;
       const isVis = viewQuranEl && viewQuranEl.classList.contains("is-controls-visible");
       showQuranControlsTemporarily(!isVis);
+    });
+  }
+  if (viewQuranEl) {
+    viewQuranEl.querySelectorAll(".quran-topbar, .quran-bottom-bar, .quran-bottom-nav").forEach((bar) => {
+      bar.addEventListener("pointerdown", () => {
+        if (viewQuranEl.classList.contains("is-controls-visible")) {
+          showQuranControlsTemporarily(true);
+        }
+      });
     });
   }
 

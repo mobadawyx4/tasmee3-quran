@@ -34,7 +34,7 @@ from tasmee3.engine.live import LiveSessionManager
 from tasmee3.engine.normalize import tokenize_reference_ayat
 from tasmee3.engine.similar_verse import SimilarVerseIndex, get_similar_verse_index
 from tasmee3.model_manager import ModelManager
-from tasmee3.quran_text import QuranCorpus, get_quran_corpus
+from tasmee3.quran_text import QuranCorpus, get_quran_corpus, strip_quran_annotation_marks
 from tasmee3.storage import LocalStorage
 from tasmee3.tafsir import TafsirStore
 
@@ -280,7 +280,7 @@ def create_app(
                     "show_bismillah": show_bismillah,
                     "bismillah": ayat[0].bismillah if show_bismillah else None,
                     "ayat": [
-                        {"surah": a.surah, "ayah": a.ayah, "text": a.text}
+                        {"surah": a.surah, "ayah": a.ayah, "text": strip_quran_annotation_marks(a.text)}
                         for a in ayat
                     ],
                 }
@@ -376,7 +376,7 @@ def create_app(
         return [
             {
                 "index": idx,
-                "text": rw.text,
+                "text": strip_quran_annotation_marks(rw.text),
                 "surah": rw.surah,
                 "ayah": rw.ayah,
                 "word_index_in_ayah": rw.word_index_in_ayah,
@@ -414,7 +414,7 @@ def create_app(
             ),
             "bismillah": ayat[0].bismillah if start_ayah == 1 else None,
             "ayat": [
-                {"surah": a.surah, "ayah": a.ayah, "text": a.text}
+                {"surah": a.surah, "ayah": a.ayah, "text": strip_quran_annotation_marks(a.text)}
                 for a in ayat
             ],
             "words": _serialize_ayat_words(ayat, start_word_offset),
@@ -1549,6 +1549,22 @@ def create_app(
     def list_false_alarm_reports(limit: int = 200):
         """Return local false-alarm reports for one-tap export/share."""
         return {"reports": db.list_false_alarm_reports(limit=limit)}
+
+    @app.get("/api/prayer-times")
+    def get_prayer_times(
+        city: str = "cairo",
+        method: str = "egypt",
+        lat: Optional[float] = None,
+        lng: Optional[float] = None,
+        tz: Optional[float] = None,
+    ):
+        """Opt-in local astronomical prayer times (no GPS / no location tracking)."""
+        from tasmee3.prayer_times import CITY_PRESETS, METHODS, calculate_prayer_times
+
+        data = calculate_prayer_times(city=city, method=method, lat=lat, lng=lng, tz=tz)
+        data["methods"] = METHODS
+        data["cities"] = CITY_PRESETS
+        return data
 
     @app.get("/api/false-alarms/exceptions")
     def list_false_alarm_exceptions(min_repeats: int = 3):

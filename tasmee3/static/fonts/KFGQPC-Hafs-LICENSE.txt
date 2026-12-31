@@ -1,0 +1,5 @@
+KFGQPC Uthmanic Script Hafs Font
+Copyright (c) King Fahd Glorious Quran Printing Complex (KFGQPC), Al-Madinah Al-Munawwarah, Saudi Arabia.
+Official portal: https://fonts.qurancomplex.gov.sa
+
+This font file (UthmanicHafs1Ver18.ttf) is distributed as-is without modification, subsetting, or renaming of internal font metadata, in accordance with KFGQPC licensing terms for Quranic text display.

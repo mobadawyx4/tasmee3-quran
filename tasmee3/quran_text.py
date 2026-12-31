@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+import re
 import xml.etree.ElementTree as ET
+
+_QURAN_ANNOTATION_RE = re.compile(r"[\u06D6-\u06ED]+")
+
+
+def strip_quran_annotation_marks(text: str) -> str:
+    """Strip U+06D6-U+06ED Quranic annotation/waqf marks while preserving all tashkeel."""
+    return " ".join(_QURAN_ANNOTATION_RE.sub("", text).split())
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional

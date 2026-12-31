@@ -1,4 +1,29 @@
-/* Local offline Quranic font (SIL OFL 1.1) — zero external requests */
+/* Local offline Arabic fonts (Cairo SIL OFL 1.1 + KFGQPC Hafs Uthmanic) — zero external requests */
+@font-face {
+  font-family: "Cairo Local";
+  src: url("/static/fonts/Cairo-Variable.ttf") format("truetype");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Amiri Quran Marks";
+  src: url("/static/fonts/AmiriQuran-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+06D6-06ED;
+}
+
+@font-face {
+  font-family: "KFGQPC Hafs Uthmanic";
+  src: url("/static/fonts/UthmanicHafs1Ver18.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "Amiri Quran Local";
   src: url("/static/fonts/AmiriQuran-Regular.ttf") format("truetype");
@@ -86,8 +111,8 @@
 }
 
 :root {
-  --font-ui: "Noto Sans Arabic", "Segoe UI", "Tahoma", sans-serif;
-  --font-quran: "Amiri Quran Local", "Amiri Quran", "Amiri", serif;
+  --font-ui: "Cairo Local", "Cairo", "Segoe UI", "Tahoma", sans-serif;
+  --font-quran: "Amiri Quran Marks", "KFGQPC Hafs Uthmanic", "Amiri Quran Local", serif;
   --radius: 16px;
   --radius-sm: 11px;
 }
@@ -1099,6 +1124,19 @@ select:focus { border-color: var(--accent); }
   list-style: none;
   display: flex;
   flex-direction: column;
+}
+.note-group-title {
+  list-style: none;
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  margin: 10px 0 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--border);
+}
+.note-group-title:first-child {
+  margin-top: 2px;
 }
 .note-row {
   display: flex;
@@ -3793,10 +3831,10 @@ body.has-sheikh-player #view-quran {
   top: 0;
   inset-inline: 0;
   z-index: 50;
-  transform: translateY(0);
-  opacity: 1;
-  pointer-events: auto;
-  transition: transform 0.22s ease, opacity 0.22s ease;
+  transform: translateY(-105%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.24s ease, opacity 0.24s ease;
 }
 #view-quran .quran-bottom-bar {
   position: fixed;
@@ -3805,22 +3843,25 @@ body.has-sheikh-player #view-quran {
   transform: translateY(110%);
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.22s ease, opacity 0.22s ease;
+  transition: transform 0.24s ease, opacity 0.24s ease;
 }
 #view-quran .quran-bottom-nav {
   position: fixed;
   bottom: 0;
   inset-inline: 0;
   z-index: 49;
-  transform: translateY(0);
-  opacity: 1;
-  pointer-events: auto;
+  transform: translateY(105%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.24s ease, opacity 0.24s ease;
 }
 #view-quran .quran-bottom-bar {
   bottom: calc(60px + env(safe-area-inset-bottom));
   margin-top: 0;
 }
-#view-quran.is-controls-visible .quran-bottom-bar {
+#view-quran.is-controls-visible .quran-topbar,
+#view-quran.is-controls-visible .quran-bottom-bar,
+#view-quran.is-controls-visible .quran-bottom-nav {
   transform: translateY(0);
   opacity: 1;
   pointer-events: auto;
@@ -4484,4 +4525,92 @@ body.has-sheikh-player #view-quran {
     gap: 4px;
     font-size: 0.78rem;
   }
+}
+
+/* =========================================================================
+   MOBILE 360px POLISH — 44px Accessible Touch Targets & Zero Horizontal Clip
+   ========================================================================= */
+html,
+body {
+  overflow-x: clip;
+}
+
+@media (max-width: 640px) {
+  .icon-btn,
+  .quran-topbar-btn,
+  .quran-sheet-close {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .btn,
+  .nav-pill-btn,
+  .quran-mark-btn,
+  .quran-nav-item,
+  .quran-menu-item,
+  .chip {
+    min-height: 44px;
+  }
+
+  .quran-topbar-inner {
+    min-height: 52px;
+  }
+}
+
+/* Clickable Surah Title & Rich 114-Surah Picker Chips */
+#quran-topbar-title {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  min-height: 44px;
+  border-radius: 10px;
+  transition: background 0.16s ease;
+}
+#quran-topbar-title:hover,
+#quran-topbar-title:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+#quran-topbar-title::after {
+  content: "▾";
+  font-size: 0.72em;
+  color: var(--gold);
+}
+.quran-surah-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  text-align: start;
+}
+.quran-surah-chip-num {
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.quran-surah-chip.is-current .quran-surah-chip-num {
+  background: var(--accent);
+  color: #fff;
+}
+.quran-surah-chip-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.quran-surah-chip-meta {
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }

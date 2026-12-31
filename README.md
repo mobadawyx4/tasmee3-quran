@@ -6,9 +6,9 @@
 
 ## التحميل والتثبيت
 
-### أندرويد (موصى به — 36.5 MiB تقريباً، أندرويد 8+، 32-bit و64-bit)
+### أندرويد (موصى به — ~34.5 MiB، أندرويد 8+، 32-bit و64-bit)
 
-**[تحميل Tasmee3-Android.apk (أحدث إصدار v1.6.0)](https://github.com/mobadawyx4/tasmee3-quran/releases/latest/download/Tasmee3-Android.apk)**
+**[تحميل Tasmee3-Android.apk (أحدث إصدار v1.8.0)](https://github.com/mobadawyx4/tasmee3-quran/releases/latest/download/Tasmee3-Android.apk)** · **[سياسة الخصوصية](PRIVACY_POLICY.md)** · **[دليل اختبار المستخدمين الحقيقيين](docs/REAL_USER_TEST_GUIDE.md)**
 
 1. نزّل ملف `Tasmee3-Android.apk` على هاتفك.
 2. افتح الملف واسمح بالتثبيت من هذا المصدر عند الطلب.

@@ -49,11 +49,21 @@ function sha256(filePath) {
 }
 
 function main() {
-  const pkg = JSON.parse(fs.readFileSync(path.join(mobileDir, "package.json"), "utf8"));
+  const pkgPath = path.join(mobileDir, "package.json");
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
   const versionName = String(pkg.version || "");
-  const versionCode = Number((pkg.tasmee3 && pkg.tasmee3.androidVersionCode) || 1);
+  let versionCode = Number((pkg.tasmee3 && pkg.tasmee3.androidVersionCode) || 1);
   if (!versionName || !Number.isInteger(versionCode) || versionCode < 1) {
     throw new Error("package.json must contain a valid version and tasmee3.androidVersionCode.");
+  }
+  const skipCodeBump = process.argv.includes("--no-bump-code");
+  if (!skipCodeBump) {
+    versionCode += 1;
+    pkg.tasmee3 = pkg.tasmee3 || {};
+    pkg.tasmee3.androidVersionCode = versionCode;
+    pkg.tasmee3.iosBuildNumber = Math.max(Number(pkg.tasmee3.iosBuildNumber || 0), versionCode);
+    fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+    console.log(`[release] Auto-incremented versionCode -> ${versionCode} (use --no-bump-code to skip)`);
   }
 
   const keystoreProps = path.join(androidDir, "keystore.properties");
