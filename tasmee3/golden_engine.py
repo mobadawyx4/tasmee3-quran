@@ -1057,11 +1057,81 @@ class GoldenMitigatedSession:
 
     # ---- Core judging + Mitigations 2, 3, 5 ---------------------------------------------------
 
+    def _strip_preamble_phonemes(self, raw_text: str) -> str:
+        """Strip or ignore isti'adha (anywhere) and optional basmala (before non-Fatiha start).
+
+        Returns empty string if the entire utterance is preamble that should be ignored
+        without grading, marking, or counting.
+        """
+        cleaned = _clean_phonemes(raw_text)
+        if not cleaned:
+            return ""
+        skel = self._native.skeleton(cleaned)
+        if not skel:
+            return cleaned
+
+        # 1. Isti'adha: ignore before passage starts AND if repeated mid-session after pause.
+        if (
+            _skeleton_similarity(skel, _ISTIADHA_SKEL) >= 0.58
+            or (len(skel) >= 4 and skel in _ISTIADHA_SKEL)
+            or (
+                ("شطنرجم" in skel or "ءعذبله" in skel)
+                and len(skel) <= len(_ISTIADHA_SKEL) + 4
+            )
+        ):
+            return ""
+
+        # Isti'adha followed immediately by target words in the same utterance: strip prefix.
+        if len(skel) > len(_ISTIADHA_SKEL) + 2 and (
+            _skeleton_similarity(skel[: len(_ISTIADHA_SKEL)], _ISTIADHA_SKEL) >= 0.65
+            or "شطنرجم" in skel[:22]
+        ):
+            # Walk cleaned phonemes to find end of 'رجم' tail of الرجيم
+            tail_pos = skel.find("رجم", 0, 22)
+            if tail_pos >= 0:
+                target_skel_len = tail_pos + 3
+                cut = 0
+                for idx in range(1, len(cleaned) + 1):
+                    if len(self._native.skeleton(cleaned[:idx])) >= target_skel_len:
+                        cut = idx
+                        break
+                if cut > 0:
+                    cleaned = cleaned[cut:].lstrip()
+                    if not cleaned:
+                        return ""
+                    skel = self._native.skeleton(cleaned)
+
+        # 2. Optional basmala before target passage starts (non-Fatiha 1:1).
+        is_fatiha_start = self.surah == 1 and self.start_ayah == 1 and self.start_word_offset == 0
+        if not is_fatiha_start and self._count_judged(self._committed) == 0:
+            if _skeleton_similarity(skel, _BASMALA_SKEL) >= 0.68 or (
+                len(skel) >= 5 and skel in _BASMALA_SKEL
+            ):
+                return ""
+            if len(skel) > len(_BASMALA_SKEL) + 2 and (
+                _skeleton_similarity(skel[: len(_BASMALA_SKEL)], _BASMALA_SKEL) >= 0.68
+            ):
+                target_skel_len = len(_BASMALA_SKEL)
+                cut = 0
+                for idx in range(1, len(cleaned) + 1):
+                    if len(self._native.skeleton(cleaned[:idx])) >= target_skel_len:
+                        cut = idx
+                        break
+                if cut > 0:
+                    cleaned = cleaned[cut:].lstrip()
+                    if not cleaned:
+                        return ""
+
+        return cleaned
+
     def _judge_hypothesis(self, text: str, *, final: bool, tail: bool) -> bool:
         if self.done:
             return False
+        stripped = self._strip_preamble_phonemes(text)
+        if not stripped:
+            return False
         s_copy = self._lib.tsm_session_copy(self._committed)
-        cps, n = _to_cps(text)
+        cps, n = _to_cps(stripped)
         outcome = self._lib.tsm_lane_judge(self._lane, s_copy, self.surah, cps, n, final, tail)
         if outcome != _TSM_OUTCOME_GRADED:
             self._lib.tsm_session_free(s_copy)
@@ -1356,7 +1426,7 @@ class GoldenMitigatedSession:
         return True
 
     def _process_final(self, raw_text: str) -> bool:
-        cleaned = _clean_phonemes(raw_text)
+        cleaned = self._strip_preamble_phonemes(raw_text)
         if not cleaned:
             return False
 

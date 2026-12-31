@@ -496,3 +496,85 @@ def test_calm_adjacent_wrong_words_cluster_still_red():
         assert rep.counts["uncertain"] == 0
     finally:
         gsess.close()
+
+
+_ISTIADHA_PHONEMES = "ءَعُوذُبِللَّاهِمِنَششَّيطَانِررَّجِيم"
+
+
+def test_istiadha_before_fatiha_ignored_zero_red():
+    """Isti'adha before Al-Fatiha 1:1-7 must be ignored with 0 red and no preamble in heard text."""
+    ayat = CORPUS.get_ayat(1, 1, 7)
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", alert_sensitivity="calm"
+    )
+    try:
+        gsess.hear_phonemes(_ISTIADHA_PHONEMES, final=True)
+        # No words should have been judged or marked during preamble
+        assert gsess._count_judged(gsess._committed) == 0
+        for a in range(1, 8):
+            gsess.hear_phonemes(_golden_ayah(1, a), final=True)
+        rep = gsess.build_report()
+        assert rep.counts["missing"] == 0
+        assert rep.counts["substituted"] == 0
+        assert rep.counts["extra"] == 0
+        assert "شيطان" not in (rep.transcribed_text or "")
+    finally:
+        gsess.close()
+
+
+def test_basmala_and_istiadha_before_non_fatiha_ignored_zero_red():
+    """Isti'adha + optional basmala before Al-Ikhlas 112:1-4 must be ignored with 0 red."""
+    ayat = CORPUS.get_ayat(112, 1, 4)
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", alert_sensitivity="calm"
+    )
+    try:
+        gsess.hear_phonemes(_ISTIADHA_PHONEMES, final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 1), final=True)  # optional basmala
+        assert gsess._count_judged(gsess._committed) == 0
+        for a in range(1, 5):
+            gsess.hear_phonemes(_golden_ayah(112, a), final=True)
+        rep = gsess.build_report()
+        assert rep.counts["missing"] == 0
+        assert rep.counts["substituted"] == 0
+        assert rep.counts["extra"] == 0
+    finally:
+        gsess.close()
+
+
+def test_repeated_istiadha_mid_session_ignored_no_penalty():
+    """Repeated isti'adha mid-session after a pause must be ignored with 0 penalty."""
+    ayat = CORPUS.get_ayat(1, 1, 4)
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", alert_sensitivity="calm"
+    )
+    try:
+        gsess.hear_phonemes(_golden_ayah(1, 1), final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 2), final=True)
+        gsess.hear_phonemes(_ISTIADHA_PHONEMES, final=True)  # mid-session pause + isti'adha
+        gsess.hear_phonemes(_golden_ayah(1, 3), final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 4), final=True)
+        rep = gsess.build_report()
+        assert rep.counts["missing"] == 0
+        assert rep.counts["substituted"] == 0
+        assert rep.counts["extra"] == 0
+    finally:
+        gsess.close()
+
+
+def test_deliberate_mistake_after_istiadha_preamble_still_caught():
+    """A deliberate mistake after isti'adha preamble must still be caught."""
+    ayat = CORPUS.get_ayat(1, 1, 4)
+    gsess = GoldenMitigatedSession(
+        native=NATIVE, model_handle=None, ayat=ayat, mode="normal", alert_sensitivity="calm"
+    )
+    try:
+        gsess.hear_phonemes(_ISTIADHA_PHONEMES, final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 1), final=True)
+        gsess.hear_phonemes(_golden_ayah(1, 2), final=True)
+        # Deliberately skip Ayah 3 and recite Ayah 4
+        gsess.hear_phonemes(_golden_ayah(1, 4), final=True)
+        rep = gsess.build_report()
+        assert rep.counts["missing"] >= 2
+    finally:
+        gsess.close()
