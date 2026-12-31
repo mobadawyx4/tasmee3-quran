@@ -381,6 +381,7 @@ class GoldenNative:
         self._sig("tsm_engine_feed", None, c_void_p, POINTER(c_float), c_size_t)
         self._sig("tsm_engine_end", None, c_void_p)
         self._sig("tsm_engine_reset_ayah", None, c_void_p)
+        self._sig("tsm_engine_expect", None, c_void_p, POINTER(_Span), c_int)
         self._sig("tsm_engine_poll", c_bool, c_void_p, POINTER(_Event))
         self._sig("tsm_policy_pcm16_to_float", None, POINTER(c_int16), c_int, POINTER(c_float))
         self._sig("tsm_table_parse", c_void_p, c_char_p, c_size_t)
@@ -802,6 +803,7 @@ class GoldenMitigatedSession:
         self._pending_partial: str = ""
         self._settle: int = -1
         self._last_reset: int = 0
+        self._expecting_ayah: int = -1
         self.error: Optional[str] = None
         self.level: float = 0.0
         self.speech: bool = False
@@ -926,6 +928,8 @@ class GoldenMitigatedSession:
             raise MemoryError("tsm_engine_new failed")
         self._engine = eng
         self._lib.tsm_lane_reset(self._lane)
+        self._expecting_ayah = -1
+        self._update_engine_expect()
         # Mitigation 1: ALWAYS prepend 1.0 s of internal silence before first real audio
         if not self._lead_fed:
             self._lead_fed = True
@@ -934,6 +938,30 @@ class GoldenMitigatedSession:
             for _ in range(n_lead_chunks):
                 self._lib.tsm_engine_feed(self._engine, zeros, CHUNK_SAMPLES)
                 self._drain_events()
+
+    def _update_engine_expect(self) -> None:
+        """Inform Golden's decoder of the current ayah and its neighbours (prev, cur, +1, +2).
+
+        Matches Golden's reference tsm_checker.c: only breaks acoustic ties where the
+        model's own scores make the expected letters nearly as likely; true mistakes
+        and omissions are still written as heard.
+        """
+        if self._engine is None or self._committed is None:
+            return
+        cur_idx = self._current_ayah_index()
+        if not (0 <= cur_idx < len(self.ayat)):
+            return
+        ayah_num = self.ayat[cur_idx].ayah
+        if ayah_num == self._expecting_ayah:
+            return
+        self._expecting_ayah = ayah_num
+        rows = (_Span * 4)()
+        n = 0
+        tbl = self._native.table()
+        for a in range(ayah_num - 1, ayah_num + 3):
+            if a >= 1 and self._lib.tsm_table_get(tbl, self.surah, a, ctypes.byref(rows[n])):
+                n += 1
+        self._lib.tsm_engine_expect(self._engine, rows, n)
 
     def _poll_engine_events(self) -> list[tuple[str, str, float, bool, str]]:
         out: list[tuple[str, str, float, bool, str]] = []
@@ -1079,6 +1107,7 @@ class GoldenMitigatedSession:
             self._lib.tsm_session_free(self._committed)
             self._committed = s_copy
             self.done = complete
+            self._update_engine_expect()
         else:
             self._lib.tsm_session_free(s_copy)
 
@@ -1314,6 +1343,7 @@ class GoldenMitigatedSession:
         self._lib.tsm_session_complete_crossed_ayahs(self._committed, cur_a_idx, target_idx)
         self._lib.tsm_session_seed_cursor(self._committed, target_idx)
         self._lib.tsm_lane_reset(self._lane)
+        self._update_engine_expect()
         self._stalled_resync_count += 1
 
         # Grade the matching portion on target_idx
@@ -1565,12 +1595,21 @@ class GoldenMitigatedSession:
         for entry in mapped:
             if entry["golden_status"] != "wrong" or entry["forced_kind"] is not None:
                 continue
-            if not entry.get("heard"):
+            heard_txt = entry.get("heard") or ""
+            if not heard_txt:
                 continue
             idx = int(entry["slot_index"])
-            if (idx - 1) in red_indices or (idx + 1) in red_indices:
+            if (idx - 1) not in red_indices and (idx + 1) not in red_indices:
+                isolated.add(idx)
                 continue
-            isolated.add(idx)
+            # Even in a cluster, if the heard skeleton closely matches the expected
+            # word (acoustic/alignment ambiguity), keep it amber rather than red.
+            ref_obj = entry.get("ref")
+            if ref_obj is not None:
+                exp_skel = self._native.skeleton(ref_obj.text)
+                heard_skel = self._native.skeleton(heard_txt)
+                if exp_skel and heard_skel and _skeleton_similarity(exp_skel, heard_skel) >= 0.65:
+                    isolated.add(idx)
         return isolated
 
     def build_report(

@@ -1637,14 +1637,20 @@
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            sampleRate: 16000,
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       const audioCtx = new AudioCtx();
       const source = audioCtx.createMediaStreamSource(stream);
@@ -1657,18 +1663,26 @@
       state.inputSampleRate = audioCtx.sampleRate || 48000;
       state.recordedChunks = [];
 
-      const SILENCE_RMS = 0.014;
-      // Golden Tasmee Engine is natively streaming (100 ms chunks): send short non-overlapping
-      // chunks (~0.8 s) so word-by-word reveal is nearly immediate while still sending trailing
-      // quiet chunks after speech so Golden's silence gate closes cleanly.
+      const SILENCE_RMS = 0.012;
+      // Golden Tasmee Engine is natively streaming (100 ms chunks): stream continuous
+      // 0.8 s chunks (including quiet pauses) so Golden's own adaptive voice gate and
+      // pause detector never starve or trigger false stalls.
       const LIVE_CHUNK_SEC = 0.8;
-      let trailingQuietChunksSent = 0;
+      const rawGain = Number(state.settings && state.settings.mic_gain);
+      const micGain = Number.isFinite(rawGain) ? Math.min(4.0, Math.max(0.5, rawGain)) : 1.0;
 
       processor.onaudioprocess = (ev) => {
         if (!state.isRecording) return;
         const input = ev.inputBuffer.getChannelData(0);
         const copy = new Float32Array(input.length);
-        copy.set(input);
+        if (Math.abs(micGain - 1.0) > 0.01) {
+          for (let i = 0; i < input.length; i++) {
+            const v = input[i] * micGain;
+            copy[i] = v > 1.0 ? 1.0 : v < -1.0 ? -1.0 : v;
+          }
+        } else {
+          copy.set(input);
+        }
 
         let sum = 0;
         for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i];
@@ -1686,30 +1700,18 @@
 
           if (chunkSec >= LIVE_CHUNK_SEC) {
             const rawChunks = state.livePendingChunks;
-            const peak = state.liveChunkPeakRms;
             const trailingSilenceSec = silenceSec;
             state.livePendingChunks = [];
             state.livePendingSamples = 0;
             state.liveSilenceSamples = 0;
             state.liveChunkPeakRms = 0;
 
-            if (peak >= 0.012) {
-              trailingQuietChunksSent = 0;
-              const endsMidSpeech = trailingSilenceSec < 0.2;
-              enqueueLiveChunk(
-                encodeWav16kMono(rawChunks, state.inputSampleRate),
-                0.0,
-                endsMidSpeech
-              );
-            } else if (trailingQuietChunksSent < 3) {
-              // Feed up to ~2.4 s of trailing quiet so Golden's 1 s pause gate closes the take
-              trailingQuietChunksSent += 1;
-              enqueueLiveChunk(
-                encodeWav16kMono(rawChunks, state.inputSampleRate),
-                0.0,
-                false
-              );
-            }
+            const endsMidSpeech = trailingSilenceSec < 0.2;
+            enqueueLiveChunk(
+              encodeWav16kMono(rawChunks, state.inputSampleRate),
+              0.0,
+              endsMidSpeech
+            );
           }
         } else {
           state.recordedChunks.push(copy);
@@ -2835,7 +2837,19 @@
       let stream = null;
       let ctx = null;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              channelCount: 1,
+              sampleRate: 16000,
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          });
+        } catch (_) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
         ctx = new (window.AudioContext || window.webkitAudioContext)();
         const src = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
@@ -6002,6 +6016,7 @@
       navigator.mediaSession.setActionHandler("play", () => sheikhAudio.play().catch(() => {}));
       navigator.mediaSession.setActionHandler("pause", () => sheikhAudio.pause());
       navigator.mediaSession.setActionHandler("stop", () => stopSheikhPlayer());
+      navigator.mediaSession.setActionHandler("previoustrack", () => playPrevSheikhAyah());
       navigator.mediaSession.setActionHandler("nexttrack", () => playNextSheikhAyah());
     } catch (_) {}
   }
@@ -6012,6 +6027,22 @@
     sheikhAudio.removeAttribute("src");
     highlightPlayingAyah(0, 0);
     if (els.sheikhPlayerBar) els.sheikhPlayerBar.classList.add("hidden");
+    document.body.classList.remove("has-sheikh-player");
+  }
+
+  function playPrevSheikhAyah() {
+    let prevSurah = sheikhState.surah;
+    let prevAyah = sheikhState.ayah - 1;
+    if (prevAyah < 1) {
+      if (prevSurah > 1) {
+        prevSurah -= 1;
+        const prevObj = (state.surahs || []).find((x) => Number(x.number) === prevSurah);
+        prevAyah = prevObj ? Number(prevObj.ayah_count) : 1;
+      } else {
+        prevAyah = 1;
+      }
+    }
+    playSheikhAyah(prevSurah, prevAyah, { continuous: sheikhState.continuous });
   }
 
   function playNextSheikhAyah() {
@@ -6049,6 +6080,7 @@
     const sObj = (state.surahs || []).find((x) => Number(x.number) === sheikhState.surah);
     const sName = sObj ? sObj.name_ar : `سورة ${sheikhState.surah}`;
     if (els.sheikhPlayerBar) els.sheikhPlayerBar.classList.remove("hidden");
+    document.body.classList.add("has-sheikh-player");
     if (els.sheikhReciterLabel) els.sheikhReciterLabel.textContent = reciterNameAr(rec);
     bumpPlayerVisibility();
     if (els.sheikhPlayerTitle) {
@@ -6119,6 +6151,18 @@
     els.btnSheikhPlayPause.addEventListener("click", () => {
       if (sheikhAudio.paused) sheikhAudio.play().catch(() => {});
       else sheikhAudio.pause();
+    });
+  }
+  const btnSheikhPrev = $("btn-sheikh-prev");
+  if (btnSheikhPrev) {
+    btnSheikhPrev.addEventListener("click", () => {
+      if (sheikhState.active) playPrevSheikhAyah();
+    });
+  }
+  const btnSheikhNext = $("btn-sheikh-next");
+  if (btnSheikhNext) {
+    btnSheikhNext.addEventListener("click", () => {
+      if (sheikhState.active) playNextSheikhAyah();
     });
   }
   if (els.btnSheikhStop) {

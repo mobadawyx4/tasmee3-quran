@@ -1196,14 +1196,16 @@
 
   <div id="sheikh-player-bar" class="sheikh-player-bar hidden" role="region" aria-label="مشغل التلاوة">
     <div class="sheikh-player-main">
-      <button id="btn-sheikh-play-pause" class="sheikh-play-btn" type="button" aria-label="تشغيل أو إيقاف مؤقت">⏸</button>
+      <button id="btn-sheikh-prev" class="sheikh-nav-btn" type="button" aria-label="الآية السابقة" title="الآية السابقة">⏮</button>
+      <button id="btn-sheikh-play-pause" class="sheikh-play-btn" type="button" aria-label="تشغيل أو إيقاف مؤقت" title="تشغيل / إيقاف">⏸</button>
+      <button id="btn-sheikh-next" class="sheikh-nav-btn" type="button" aria-label="الآية التالية" title="الآية التالية">⏭</button>
       <div id="sheikh-waveform" class="sheikh-waveform" aria-hidden="true">
         <span></span><span></span><span></span><span></span><span></span><span></span>
       </div>
       <div class="sheikh-player-info">
         <div class="sheikh-player-title-row">
           <strong id="sheikh-player-title">الاستماع للشيخ</strong>
-          <button id="btn-sheikh-reciter-picker" class="sheikh-reciter-trigger" type="button" aria-haspopup="dialog" aria-controls="reciter-picker-sheet">
+          <button id="btn-sheikh-reciter-picker" class="sheikh-reciter-trigger" type="button" aria-haspopup="dialog" aria-controls="reciter-picker-sheet" title="اختر القارئ">
             <span id="sheikh-reciter-label">مشاري راشد العفاسي</span>
             <span aria-hidden="true">▾</span>
           </button>
@@ -1213,19 +1215,19 @@
     </div>
     <div class="sheikh-player-controls">
       <button id="btn-sheikh-continuous" class="btn btn-ghost btn-sm" type="button" title="تشغيل متواصل">متواصل</button>
-      <select id="sheikh-repeat-select" class="sheikh-select" aria-label="تكرار الآية">
-        <option value="1">×١</option>
-        <option value="3">×٣</option>
-        <option value="5">×٥</option>
-        <option value="10">×١٠</option>
-        <option value="0">∞</option>
+      <select id="sheikh-repeat-select" class="sheikh-select" aria-label="تكرار الآية" title="تكرار الآية">
+        <option value="1">تكرار ×١</option>
+        <option value="3">تكرار ×٣</option>
+        <option value="5">تكرار ×٥</option>
+        <option value="10">تكرار ×١٠</option>
+        <option value="0">تكرار ∞</option>
       </select>
-      <select id="sheikh-speed-select" class="sheikh-select" aria-label="سرعة التلاوة">
+      <select id="sheikh-speed-select" class="sheikh-select" aria-label="سرعة التلاوة" title="سرعة التلاوة">
         <option value="0.75">0.75×</option>
         <option value="1" selected>1×</option>
         <option value="1.25">1.25×</option>
       </select>
-      <button id="btn-sheikh-stop" class="icon-btn-xs" type="button" aria-label="إيقاف">✕</button>
+      <button id="btn-sheikh-stop" class="icon-btn-xs sheikh-close-btn" type="button" aria-label="إغلاق المشغل" title="إغلاق">✕</button>
     </div>
   </div>
 

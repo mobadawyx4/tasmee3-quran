@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T14:27:10.296559+00:00",
+  "generated_at": "2026-12-31T15:27:20.306067+00:00",
   "algorithm": {
     "mode": "normal",
     "chunk_seconds": 0.8,
@@ -42,12 +42,12 @@
           },
           "latency_ms": {
             "requests": 60,
-            "mean_ms": 27.16,
-            "p50_ms": 20.66,
-            "p95_ms": 53.11,
-            "max_ms": 59.58,
-            "finish_ms": 880.76,
-            "total_ms": 2510.85
+            "mean_ms": 36.69,
+            "p50_ms": 31.1,
+            "p95_ms": 66.38,
+            "max_ms": 112.73,
+            "finish_ms": 1715.75,
+            "total_ms": 3917.59
           }
         },
         {
@@ -72,12 +72,12 @@
           },
           "latency_ms": {
             "requests": 58,
-            "mean_ms": 22.71,
-            "p50_ms": 17.41,
-            "p95_ms": 47.15,
-            "max_ms": 50.87,
-            "finish_ms": 31.34,
-            "total_ms": 1349.02
+            "mean_ms": 45.01,
+            "p50_ms": 35.81,
+            "p95_ms": 87.65,
+            "max_ms": 111.09,
+            "finish_ms": 60.02,
+            "total_ms": 2670.94
           }
         },
         {
@@ -102,12 +102,12 @@
           },
           "latency_ms": {
             "requests": 100,
-            "mean_ms": 21.77,
-            "p50_ms": 17.58,
-            "p95_ms": 33.18,
-            "max_ms": 62.32,
-            "finish_ms": 1.02,
-            "total_ms": 2178.8
+            "mean_ms": 84.25,
+            "p50_ms": 56.48,
+            "p95_ms": 257.58,
+            "max_ms": 349.76,
+            "finish_ms": 2.29,
+            "total_ms": 8428.39
           }
         },
         {
@@ -132,12 +132,12 @@
           },
           "latency_ms": {
             "requests": 65,
-            "mean_ms": 27.81,
-            "p50_ms": 25.33,
-            "p95_ms": 47.47,
-            "max_ms": 54.87,
-            "finish_ms": 42.99,
-            "total_ms": 1850.88
+            "mean_ms": 123.43,
+            "p50_ms": 61.94,
+            "p95_ms": 401.52,
+            "max_ms": 583.12,
+            "finish_ms": 79.29,
+            "total_ms": 8103.23
           }
         },
         {
@@ -162,12 +162,12 @@
           },
           "latency_ms": {
             "requests": 68,
-            "mean_ms": 22.65,
-            "p50_ms": 17.39,
-            "p95_ms": 48.06,
-            "max_ms": 74.56,
-            "finish_ms": 30.99,
-            "total_ms": 1571.71
+            "mean_ms": 37.98,
+            "p50_ms": 30.97,
+            "p95_ms": 72.75,
+            "max_ms": 85.98,
+            "finish_ms": 52.68,
+            "total_ms": 2636.12
           }
         },
         {
@@ -192,12 +192,12 @@
           },
           "latency_ms": {
             "requests": 37,
-            "mean_ms": 21.68,
-            "p50_ms": 17.62,
-            "p95_ms": 33.3,
-            "max_ms": 40.35,
-            "finish_ms": 0.27,
-            "total_ms": 802.71
+            "mean_ms": 36.18,
+            "p50_ms": 28.38,
+            "p95_ms": 67.23,
+            "max_ms": 80.75,
+            "finish_ms": 0.94,
+            "total_ms": 1339.79
           }
         },
         {
@@ -222,12 +222,12 @@
           },
           "latency_ms": {
             "requests": 29,
-            "mean_ms": 21.16,
-            "p50_ms": 16.23,
-            "p95_ms": 43.55,
-            "max_ms": 49.05,
-            "finish_ms": 0.27,
-            "total_ms": 614.02
+            "mean_ms": 36.69,
+            "p50_ms": 26.96,
+            "p95_ms": 70.07,
+            "max_ms": 91.03,
+            "finish_ms": 0.3,
+            "total_ms": 1064.47
           }
         },
         {
@@ -252,12 +252,12 @@
           },
           "latency_ms": {
             "requests": 56,
-            "mean_ms": 22.93,
-            "p50_ms": 17.56,
-            "p95_ms": 45.83,
-            "max_ms": 90.77,
-            "finish_ms": 0.46,
-            "total_ms": 1285.1
+            "mean_ms": 38.06,
+            "p50_ms": 28.04,
+            "p95_ms": 71.28,
+            "max_ms": 148.05,
+            "finish_ms": 0.61,
+            "total_ms": 2132.53
           }
         },
         {
@@ -282,12 +282,12 @@
           },
           "latency_ms": {
             "requests": 48,
-            "mean_ms": 21.58,
-            "p50_ms": 17.96,
-            "p95_ms": 33.24,
-            "max_ms": 49.32,
-            "finish_ms": 0.41,
-            "total_ms": 1036.71
+            "mean_ms": 32.27,
+            "p50_ms": 25.36,
+            "p95_ms": 52.46,
+            "max_ms": 76.8,
+            "finish_ms": 0.51,
+            "total_ms": 1549.68
           }
         },
         {
@@ -312,12 +312,12 @@
           },
           "latency_ms": {
             "requests": 17,
-            "mean_ms": 25.65,
-            "p50_ms": 17.46,
-            "p95_ms": 47.11,
-            "max_ms": 93.96,
-            "finish_ms": 31.54,
-            "total_ms": 467.72
+            "mean_ms": 41.06,
+            "p50_ms": 36.3,
+            "p95_ms": 72.19,
+            "max_ms": 143.24,
+            "finish_ms": 44.2,
+            "total_ms": 742.35
           }
         },
         {
@@ -342,12 +342,12 @@
           },
           "latency_ms": {
             "requests": 46,
-            "mean_ms": 22.84,
-            "p50_ms": 17.75,
-            "p95_ms": 48.48,
-            "max_ms": 65.81,
-            "finish_ms": 32.25,
-            "total_ms": 1083.11
+            "mean_ms": 31.53,
+            "p50_ms": 23.95,
+            "p95_ms": 60.9,
+            "max_ms": 94.2,
+            "finish_ms": 44.42,
+            "total_ms": 1495.1
           }
         },
         {
@@ -372,12 +372,12 @@
           },
           "latency_ms": {
             "requests": 51,
-            "mean_ms": 24.68,
-            "p50_ms": 18.78,
-            "p95_ms": 48.52,
-            "max_ms": 69.23,
-            "finish_ms": 0.37,
-            "total_ms": 1259.14
+            "mean_ms": 33.89,
+            "p50_ms": 25.51,
+            "p95_ms": 71.86,
+            "max_ms": 95.41,
+            "finish_ms": 0.53,
+            "total_ms": 1729.08
           }
         }
       ]
@@ -407,12 +407,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 21.28,
-            "p50_ms": 16.98,
-            "p95_ms": 33.47,
-            "max_ms": 48.38,
-            "finish_ms": 33.73,
-            "total_ms": 480.67
+            "mean_ms": 32.38,
+            "p50_ms": 26.66,
+            "p95_ms": 49.67,
+            "max_ms": 71.45,
+            "finish_ms": 52.45,
+            "total_ms": 732.6
           }
         },
         {
@@ -428,12 +428,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 14,
-            "mean_ms": 19.63,
-            "p50_ms": 17.73,
-            "p95_ms": 31.77,
-            "max_ms": 32.77,
-            "finish_ms": 46.47,
-            "total_ms": 321.41
+            "mean_ms": 29.81,
+            "p50_ms": 26.96,
+            "p95_ms": 47.02,
+            "max_ms": 47.56,
+            "finish_ms": 66.31,
+            "total_ms": 483.77
           }
         },
         {
@@ -449,12 +449,12 @@
           "words_to_resync": 3,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 21.69,
-            "p50_ms": 17.18,
-            "p95_ms": 47.97,
-            "max_ms": 48.61,
-            "finish_ms": 11.42,
-            "total_ms": 467.03
+            "mean_ms": 32.54,
+            "p50_ms": 25.42,
+            "p95_ms": 69.0,
+            "max_ms": 69.85,
+            "finish_ms": 18.57,
+            "total_ms": 702.02
           }
         },
         {
@@ -470,12 +470,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 46,
-            "mean_ms": 23.28,
-            "p50_ms": 17.45,
-            "p95_ms": 49.93,
-            "max_ms": 99.53,
-            "finish_ms": 45.27,
-            "total_ms": 1116.46
+            "mean_ms": 34.36,
+            "p50_ms": 26.17,
+            "p95_ms": 64.1,
+            "max_ms": 143.71,
+            "finish_ms": 61.16,
+            "total_ms": 1641.97
           }
         },
         {
@@ -489,12 +489,12 @@
           "words_to_resync": 0,
           "latency_ms": {
             "requests": 20,
-            "mean_ms": 25.12,
-            "p50_ms": 16.81,
-            "p95_ms": 51.77,
-            "max_ms": 97.09,
-            "finish_ms": 32.79,
-            "total_ms": 535.31
+            "mean_ms": 36.93,
+            "p50_ms": 24.42,
+            "p95_ms": 72.78,
+            "max_ms": 141.87,
+            "finish_ms": 44.92,
+            "total_ms": 783.62
           }
         },
         {
@@ -508,12 +508,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 32,
-            "mean_ms": 24.45,
-            "p50_ms": 18.69,
-            "p95_ms": 43.45,
-            "max_ms": 60.59,
-            "finish_ms": 0.31,
-            "total_ms": 782.91
+            "mean_ms": 34.18,
+            "p50_ms": 24.98,
+            "p95_ms": 67.56,
+            "max_ms": 69.54,
+            "finish_ms": 0.36,
+            "total_ms": 1094.22
           }
         },
         {
@@ -529,12 +529,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 21.22,
-            "p50_ms": 16.02,
-            "p95_ms": 33.43,
-            "max_ms": 66.07,
-            "finish_ms": 53.68,
-            "total_ms": 499.33
+            "mean_ms": 32.8,
+            "p50_ms": 25.27,
+            "p95_ms": 50.45,
+            "max_ms": 101.77,
+            "finish_ms": 85.72,
+            "total_ms": 774.85
           }
         },
         {
@@ -550,12 +550,12 @@
           "words_to_resync": 2,
           "latency_ms": {
             "requests": 21,
-            "mean_ms": 21.03,
-            "p50_ms": 16.04,
-            "p95_ms": 34.18,
-            "max_ms": 34.65,
-            "finish_ms": 45.87,
-            "total_ms": 487.69
+            "mean_ms": 33.12,
+            "p50_ms": 26.5,
+            "p95_ms": 51.43,
+            "max_ms": 62.37,
+            "finish_ms": 57.27,
+            "total_ms": 752.85
           }
         }
       ]
@@ -592,12 +592,12 @@
           },
           "latency_ms": {
             "requests": 51,
-            "mean_ms": 22.41,
-            "p50_ms": 17.65,
-            "p95_ms": 36.53,
-            "max_ms": 48.08,
-            "finish_ms": 16.27,
-            "total_ms": 1159.27
+            "mean_ms": 37.03,
+            "p50_ms": 33.6,
+            "p95_ms": 66.01,
+            "max_ms": 73.34,
+            "finish_ms": 21.97,
+            "total_ms": 1910.77
           }
         },
         {
@@ -623,12 +623,12 @@
           },
           "latency_ms": {
             "requests": 49,
-            "mean_ms": 19.31,
-            "p50_ms": 15.36,
-            "p95_ms": 30.98,
-            "max_ms": 45.77,
-            "finish_ms": 15.49,
-            "total_ms": 961.87
+            "mean_ms": 30.61,
+            "p50_ms": 25.43,
+            "p95_ms": 51.37,
+            "max_ms": 71.84,
+            "finish_ms": 27.44,
+            "total_ms": 1527.69
           }
         },
         {
@@ -654,12 +654,12 @@
           },
           "latency_ms": {
             "requests": 45,
-            "mean_ms": 22.01,
-            "p50_ms": 16.56,
-            "p95_ms": 45.42,
-            "max_ms": 47.53,
-            "finish_ms": 33.69,
-            "total_ms": 1024.39
+            "mean_ms": 35.73,
+            "p50_ms": 26.36,
+            "p95_ms": 72.16,
+            "max_ms": 96.92,
+            "finish_ms": 56.3,
+            "total_ms": 1664.32
           }
         },
         {
@@ -685,12 +685,12 @@
           },
           "latency_ms": {
             "requests": 38,
-            "mean_ms": 20.6,
-            "p50_ms": 16.48,
-            "p95_ms": 31.44,
-            "max_ms": 61.07,
-            "finish_ms": 31.72,
-            "total_ms": 814.65
+            "mean_ms": 33.06,
+            "p50_ms": 25.39,
+            "p95_ms": 50.72,
+            "max_ms": 100.49,
+            "finish_ms": 46.7,
+            "total_ms": 1303.22
           }
         },
         {
@@ -716,12 +716,12 @@
           },
           "latency_ms": {
             "requests": 53,
-            "mean_ms": 21.35,
-            "p50_ms": 16.67,
-            "p95_ms": 33.38,
-            "max_ms": 61.07,
-            "finish_ms": 17.56,
-            "total_ms": 1149.46
+            "mean_ms": 33.57,
+            "p50_ms": 25.86,
+            "p95_ms": 58.54,
+            "max_ms": 72.77,
+            "finish_ms": 27.9,
+            "total_ms": 1807.23
           }
         },
         {
@@ -747,12 +747,12 @@
           },
           "latency_ms": {
             "requests": 24,
-            "mean_ms": 19.32,
-            "p50_ms": 14.68,
-            "p95_ms": 30.58,
-            "max_ms": 43.66,
-            "finish_ms": 15.69,
-            "total_ms": 479.4
+            "mean_ms": 32.51,
+            "p50_ms": 25.56,
+            "p95_ms": 53.45,
+            "max_ms": 73.7,
+            "finish_ms": 24.66,
+            "total_ms": 805.11
           }
         },
         {
@@ -778,12 +778,12 @@
           },
           "latency_ms": {
             "requests": 60,
-            "mean_ms": 20.05,
-            "p50_ms": 16.1,
-            "p95_ms": 31.28,
-            "max_ms": 44.38,
-            "finish_ms": 0.48,
-            "total_ms": 1203.79
+            "mean_ms": 36.17,
+            "p50_ms": 27.56,
+            "p95_ms": 69.36,
+            "max_ms": 71.42,
+            "finish_ms": 1.93,
+            "total_ms": 2172.77
           }
         },
         {
@@ -809,12 +809,12 @@
           },
           "latency_ms": {
             "requests": 51,
-            "mean_ms": 20.16,
-            "p50_ms": 14.85,
-            "p95_ms": 42.36,
-            "max_ms": 56.51,
-            "finish_ms": 0.34,
-            "total_ms": 1028.59
+            "mean_ms": 33.56,
+            "p50_ms": 24.83,
+            "p95_ms": 70.66,
+            "max_ms": 91.06,
+            "finish_ms": 0.61,
+            "total_ms": 1712.39
           }
         },
         {
@@ -840,12 +840,12 @@
           },
           "latency_ms": {
             "requests": 17,
-            "mean_ms": 23.57,
-            "p50_ms": 15.89,
-            "p95_ms": 41.58,
-            "max_ms": 88.08,
-            "finish_ms": 0.36,
-            "total_ms": 401.09
+            "mean_ms": 38.2,
+            "p50_ms": 25.25,
+            "p95_ms": 67.88,
+            "max_ms": 145.2,
+            "finish_ms": 0.53,
+            "total_ms": 650.04
           }
         }
       ]
@@ -983,8 +983,8 @@
     },
     "latency": {
       "requests": 1219,
-      "mean_ms": 22.53,
-      "max_p95_ms": 53.11
+      "mean_ms": 44.07,
+      "max_p95_ms": 401.52
     }
   }
 }

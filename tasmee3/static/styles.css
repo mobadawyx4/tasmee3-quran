@@ -3228,8 +3228,18 @@ body.quran-sheet-open {
 }
 
 .quran-ayah.is-playing {
-  background: rgba(154, 118, 54, 0.24);
+  background: rgba(154, 118, 54, 0.16);
   border-radius: 6px;
+  padding: 1px 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+:root[data-theme="dark"] .quran-ayah.is-playing {
+  background: rgba(212, 175, 55, 0.18);
+}
+
+body.has-sheikh-player #view-quran {
+  padding-bottom: calc(136px + env(safe-area-inset-bottom));
 }
 
 /* Reciter picker trigger, auto-hide player bar, and searchable sheet */
@@ -3637,18 +3647,39 @@ body.quran-sheet-open {
   flex: 1 1 200px;
 }
 .sheikh-play-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   border: none;
   background: var(--accent);
   color: #fff;
-  font-size: 0.9rem;
+  font-size: 1rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
+}
+.sheikh-nav-btn,
+.sheikh-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.sheikh-player-controls .btn,
+.sheikh-player-controls .sheikh-select {
+  min-height: 44px;
 }
 .sheikh-play-btn:hover {
   background: var(--accent-hover);

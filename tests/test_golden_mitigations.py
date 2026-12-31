@@ -316,7 +316,13 @@ def test_golden_live_mismatch_first_chunk_amber_no_alert_then_second_red_once():
     words = _golden_words(112, 1)
     wrong_word = _golden_words(1, 2)[1]
 
-    sess = LiveRecitationSession(session_id="g2", ayat=ayat, surah_name_ar="الإخلاص", mode="normal")
+    sess = LiveRecitationSession(
+        session_id="g2",
+        ayat=ayat,
+        surah_name_ar="الإخلاص",
+        mode="normal",
+        alert_sensitivity="normal",
+    )
     gsess = GoldenMitigatedSession(native=NATIVE, model_handle=None, ayat=ayat, mode="normal")
     sess.attach_golden_session(gsess)
     try:

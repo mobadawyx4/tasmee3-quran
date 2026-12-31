@@ -738,11 +738,22 @@ def create_app(
             start_word_offset=req.start_word_offset,
         )
         if hasattr(asr, "create_golden_session"):
-            gsess = asr.create_golden_session(
-                ayat,
-                mode=effective_mode,
-                start_word_offset=req.start_word_offset,
-            )
+            sens = settings.get("alert_sensitivity", "calm")
+            try:
+                gsess = asr.create_golden_session(
+                    ayat,
+                    mode=effective_mode,
+                    start_word_offset=req.start_word_offset,
+                    alert_sensitivity=sens,
+                )
+            except TypeError:
+                gsess = asr.create_golden_session(
+                    ayat,
+                    mode=effective_mode,
+                    start_word_offset=req.start_word_offset,
+                )
+                if hasattr(gsess, "alert_sensitivity"):
+                    gsess.alert_sensitivity = sens
             sess.attach_golden_session(gsess)
         return {
             "live_session_id": sess.session_id,

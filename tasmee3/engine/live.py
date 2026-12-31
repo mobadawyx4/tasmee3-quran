@@ -382,6 +382,14 @@ class LiveRecitationSession:
         total = len(self.slots)
         first_unjudged: Optional[int] = None
         last_confirmed: Optional[int] = None
+        # Track the furthest slot index that Golden has already judged correct/harakat
+        # so mismatches are only confirmed RED after following words advance past them.
+        furthest_correct_idx = -1
+        for entry in mapped:
+            if entry["golden_status"] in ("correct", "harakat"):
+                e_idx = int(entry["slot_index"])
+                if e_idx > furthest_correct_idx:
+                    furthest_correct_idx = e_idx
 
         for entry in mapped:
             idx = entry["slot_index"]
@@ -425,8 +433,15 @@ class LiveRecitationSession:
                     slot.diacritic_diffs = ()
                     continue
                 seen_count = self._golden_mismatch_seen.get(idx, 0) + 1
-                if confirm_mismatches and seen_count < 2:
-                    # First observation: ambiguous amber, never red, never beeps.
+                confirmed_by_following = furthest_correct_idx > idx
+                ready_for_red = (
+                    (confirmed_by_following and seen_count >= 2)
+                    or (self.alert_sensitivity != "calm" and seen_count >= 2)
+                    or seen_count >= 4
+                )
+                if confirm_mismatches and not ready_for_red:
+                    # Wait for following words to confirm (or ~3.2 s persistence) before
+                    # committing red; show amber without beep in the meantime.
                     self._golden_mismatch_seen[idx] = seen_count
                     slot.status = "uncertain"
                     slot.layer1_status = "pending"
