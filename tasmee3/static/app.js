@@ -135,8 +135,12 @@
     viewReader: $("view-reader"),
     viewAdhkar: $("view-adhkar"),
     viewQuran: $("view-quran"),
-    viewMistakes: $("view-mistakes"),
-    viewHistory: $("view-history"),
+    viewLog: $("view-log"),
+    btnLogTabSessions: $("btn-log-tab-sessions"),
+    btnLogTabMistakes: $("btn-log-tab-mistakes"),
+    logPanelSessions: $("log-panel-sessions"),
+    logPanelMistakes: $("log-panel-mistakes"),
+    logMistakesTabBadge: $("log-mistakes-tab-badge"),
     viewSettings: $("view-settings"),
     themeBtns: document.querySelectorAll(".btn-theme-toggle"),
     themeSlots: document.querySelectorAll(".theme-icon-slot"),
@@ -152,9 +156,8 @@
     // Home
     btnHomeQuran: $("btn-home-quran"),
     btnHomeAdhkar: $("btn-home-adhkar"),
-    btnHomeMistakes: $("btn-home-mistakes"),
+    btnHomeLog: $("btn-home-log"),
     homeMistakesBadge: $("home-mistakes-badge"),
-    btnHomeHistory: $("btn-home-history"),
     btnHomeSettings: $("btn-home-settings"),
     homeSurahSearch: $("home-surah-search"),
     homeSurahDropdown: $("home-surah-dropdown"),
@@ -439,13 +442,21 @@
     ) {
       state.prevView = state.currentView;
     }
+    // Map legacy "history" / "mistakes" targets onto unified "log" view («سجلي»)
+    let logSubTab = null;
+    if (target === "history") {
+      target = "log";
+      logSubTab = "sessions";
+    } else if (target === "mistakes") {
+      target = "log";
+      logSubTab = "mistakes";
+    }
     state.currentView = target;
     els.viewHome.classList.toggle("hidden", target !== "home");
     els.viewReader.classList.toggle("hidden", target !== "reader");
     els.viewAdhkar.classList.toggle("hidden", target !== "adhkar");
     els.viewQuran.classList.toggle("hidden", target !== "quran");
-    els.viewMistakes.classList.toggle("hidden", target !== "mistakes");
-    els.viewHistory.classList.toggle("hidden", target !== "history");
+    if (els.viewLog) els.viewLog.classList.toggle("hidden", target !== "log");
     els.viewSettings.classList.toggle("hidden", target !== "settings");
     closeRangePopover();
     document.body.classList.toggle("quran-open", target === "quran");
@@ -472,14 +483,32 @@
           loadQuranWird();
         }
       }
-    } else if (target === "mistakes") {
+    } else if (target === "log") {
+      setLogTab(logSubTab || state.logActiveTab || "sessions");
+    }
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function setLogTab(tab) {
+    const active = tab === "mistakes" ? "mistakes" : "sessions";
+    state.logActiveTab = active;
+    if (els.btnLogTabSessions) {
+      els.btnLogTabSessions.classList.toggle("is-active", active === "sessions");
+      els.btnLogTabSessions.setAttribute("aria-selected", active === "sessions" ? "true" : "false");
+    }
+    if (els.btnLogTabMistakes) {
+      els.btnLogTabMistakes.classList.toggle("is-active", active === "mistakes");
+      els.btnLogTabMistakes.setAttribute("aria-selected", active === "mistakes" ? "true" : "false");
+    }
+    if (els.logPanelSessions) els.logPanelSessions.classList.toggle("hidden", active !== "sessions");
+    if (els.logPanelMistakes) els.logPanelMistakes.classList.toggle("hidden", active !== "mistakes");
+    if (active === "mistakes") {
       if (state.mistakesData) renderMistakesList();
       loadMistakes();
-    } else if (target === "history") {
+    } else {
       if (state.recentHistory && state.recentHistory.length) renderHistoryList(state.recentHistory);
       loadHistory();
     }
-    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   els.btnHomeQuran.addEventListener("click", () => openQuranView());
@@ -487,8 +516,9 @@
     setAdhkarSubView("categories");
     showView("adhkar");
   });
-  els.btnHomeMistakes.addEventListener("click", () => showView("mistakes"));
-  els.btnHomeHistory.addEventListener("click", () => showView("history"));
+  if (els.btnHomeLog) els.btnHomeLog.addEventListener("click", () => showView("log"));
+  if (els.btnLogTabSessions) els.btnLogTabSessions.addEventListener("click", () => setLogTab("sessions"));
+  if (els.btnLogTabMistakes) els.btnLogTabMistakes.addEventListener("click", () => setLogTab("mistakes"));
   els.btnHomeSettings.addEventListener("click", () => showView("settings"));
   els.btnAdhkarSettings.addEventListener("click", () => showView("settings"));
   els.btnQuranBack.addEventListener("click", () => showView(state.prevView || "home", { pushPrev: false }));
@@ -675,10 +705,16 @@
     const m = state.mistakesData;
     const totalUnique = m ? m.total_unique_mistakes || 0 : 0;
     if (totalUnique > 0) {
-      els.homeMistakesBadge.textContent = toArabicDigits(totalUnique);
+      const badgeTxt = toArabicDigits(totalUnique);
+      els.homeMistakesBadge.textContent = badgeTxt;
       els.homeMistakesBadge.classList.remove("hidden");
+      if (els.logMistakesTabBadge) {
+        els.logMistakesTabBadge.textContent = badgeTxt;
+        els.logMistakesTabBadge.classList.remove("hidden");
+      }
     } else {
       els.homeMistakesBadge.classList.add("hidden");
+      if (els.logMistakesTabBadge) els.logMistakesTabBadge.classList.add("hidden");
     }
 
     refreshHomeWirdCard();

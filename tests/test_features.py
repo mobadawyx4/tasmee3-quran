@@ -143,12 +143,12 @@ def test_three_strictness_levels_diacritics_and_live_stop_behavior():
     o2 = s_strict.process_chunk_words(_tw("رَبِّ الْعَالَمِينَ"))
     assert o2.pointer == 1
 
-    # In NORMAL (عادي) / LIGHT (خفيف), a wrong word underlines red and does NOT block the pointer!
+    # In NORMAL (عادي) / LIGHT (خفيف), a wrong word waits for 2 confirming words (P0-1) then underlines red without blocking!
     s_normal = LiveRecitationSession(
         session_id="normal-live", ayat=CORPUS.get_ayat(1, 2, 2), surah_name_ar="الفاتحة", mode="normal"
     )
     n1 = s_normal.process_chunk_words(_tw("الْحَمْدُ كَذَا"))
-    assert n1.pointer == 2 and n1.words[1]["status"] == "error"
+    assert n1.words[1]["status"] == "hidden" and n1.should_alert is False
     n2 = s_normal.process_chunk_words(_tw("رَبِّ الْعَالَمِينَ"))
     assert n2.pointer == 4
     assert n2.words[1]["status"] == "error"  # Still recorded red!

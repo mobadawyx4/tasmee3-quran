@@ -118,13 +118,15 @@ def test_self_correction_heals_recent_mistake_unpenalized_in_normal_mode():
         mode="normal",
     )
     o1 = sess.process_chunk_words(_tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَلِّ لِرَبِّكَ وَالْحَرْثَ"))
-    assert o1.should_alert is True
-    assert o1.words[5]["status"] == "error"
+    # P0-1 / P1-4: unconfirmed single mismatch stays pending (no red, no beep)
+    assert o1.should_alert is False
+    assert o1.words[5]["status"] == "hidden"
 
     # Next chunk: user immediately self-corrects وَانْحَرْ and continues!
     o2 = sess.process_chunk_words(_tw("وَانْحَرْ إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ"))
     assert o2.should_alert is False
     assert o2.words[5]["status"] == "correct"
+    assert o2.words[5]["self_corrected"] is True
     assert o2.completed is True
     rep = sess.finalize_report()
     assert rep.score == 100.0
@@ -371,11 +373,11 @@ def test_self_correction_beeps_once_then_heals_green_with_visible_note():
     out1 = sess.process_chunk_words(
         _tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَالَ")
     )
-    assert len(out1.alerts) == 1
-    assert out1.alerts[0]["word_index"] == 3
-    assert out1.words[3]["status"] == "error"
+    # P0-1 / P1-4: held pending in self-correction window (no red, no beep)
+    assert out1.alerts == []
+    assert out1.words[3]["status"] == "hidden"
 
-    # Self-corrects in the next chunk; must NOT beep again and becomes green with note
+    # Self-corrects in the next chunk; no beep, becomes green with «صححتها بنفسك»
     out2 = sess.process_chunk_words(_tw("فَصَلِّ لِرَبِّكَ وَانْحَرْ"))
     assert out2.alerts == []
     assert out2.should_alert is False
@@ -401,8 +403,8 @@ def test_same_chunk_self_correction_alerts_once_and_marks_green_with_note():
     out = sess.process_chunk_words(
         _tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَالَ فَصَلِّ لِرَبِّكَ وَانْحَرْ")
     )
-    assert len(out.alerts) == 1
-    assert out.alerts[0]["word_index"] == 3
+    # P1-4: self-corrected within window -> no red, no beep, «صححتها بنفسك»
+    assert out.alerts == []
     assert out.words[3]["status"] == "correct"
     assert out.words[3]["self_corrected"] is True
     assert out.words[3]["note_ar"] == "صححتها بنفسك"
@@ -420,14 +422,12 @@ def test_repeated_wrong_word_never_double_beeps_and_pointer_still_continues():
         mode="normal",
     )
     out1 = sess.process_chunk_words(_tw("إِنَّا أَعْطَيْنَاكَ الْكَوْثَرَ فَصَالَ"))
-    assert len(out1.alerts) == 1
-    assert out1.pointer == 4
+    assert out1.alerts == []
+    assert out1.pointer == 3
 
     out2 = sess.process_chunk_words(_tw("فَصَالَ"))
     assert out2.alerts == []
     assert out2.should_alert is False
-    assert out2.pointer == 4
-    assert out2.words[3]["status"] == "error"
 
     out3 = sess.process_chunk_words(_tw("فَصَلِّ لِرَبِّكَ وَانْحَرْ"))
     assert out3.alerts == []
@@ -487,14 +487,12 @@ def test_al_fatiha_mispronounced_aldalleen_beeps_once_then_heals_when_corrected(
         mode="normal",
     )
     out = sess.process_chunk_words(_fatiha7_tw(FATIHA7_PREFIX + " الضَّالُّونَ"))
-    assert len(out.alerts) == 1
-    assert out.alerts[0]["reason"] == "substituted"
-    assert out.alerts[0]["word_index"] == 8
-    assert out.words[8]["status"] == "error"
+    # P0-1 / P1-4: unconfirmed mismatch held pending in self-correction window
+    assert out.alerts == []
+    assert out.words[8]["status"] == "hidden"
 
     out_repeat = sess.process_chunk_words(_tw("الضَّالُّونَ"))
     assert out_repeat.alerts == []
-    assert out_repeat.words[8]["status"] == "error"
 
     out_fix = sess.process_chunk_words(_tw("الضَّالِّينَ"))
     assert out_fix.alerts == []

@@ -9,6 +9,9 @@ strictly detected.
 from __future__ import annotations
 
 import re
+from typing import Optional
+
+from tasmee3.engine.normalize import normalize_word
 
 # Alert sensitivity presets:
 #   "calm"   (هادئة — default): when unsure, mark amber without beep, never red
@@ -27,6 +30,26 @@ SENSITIVITY_THRESHOLDS: dict[str, dict[str, float]] = {
         "red_min_confidence": 0.40,
         "amber_similarity_floor": 0.90,
     },
+}
+
+# Per-pair confidence thresholds for acoustically near Arabic consonant pairs.
+# No global lowering: a near-letter swap is marked RED only when ASR confidence
+# meets/exceeds the pair threshold (e.g. ض pronounced ظ with high confidence -> red),
+# and AMBER (uncertain, no beep) when below it.
+NEAR_LETTER_PAIR_THRESHOLDS: dict[frozenset[str], float] = {
+    frozenset({"ض", "ظ"}): 0.78,
+    frozenset({"ض", "د"}): 0.80,
+    frozenset({"ص", "س"}): 0.80,
+    frozenset({"ط", "ت"}): 0.80,
+    frozenset({"ذ", "ظ"}): 0.82,
+    frozenset({"ذ", "ز"}): 0.82,
+    frozenset({"ز", "ظ"}): 0.82,
+    frozenset({"ث", "س"}): 0.82,
+    frozenset({"ث", "ت"}): 0.82,
+    frozenset({"ك", "ق"}): 0.80,
+    frozenset({"ه", "ح"}): 0.82,
+    frozenset({"ح", "خ"}): 0.82,
+    frozenset({"غ", "خ"}): 0.82,
 }
 
 ALLOWED_SENSITIVITIES = ("calm", "normal", "strict")
@@ -76,15 +99,19 @@ for _grp in _EQUIVALENT_GROUPS:
     for _w in _grp:
         _EQUIV_LOOKUP[_w] = _grp
 
-_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+_LONG_MADD_RE = re.compile(r"([اوي])\1+")
 
 
 def normalize_variant_key(word: str) -> str:
-    """Lightweight Arabic consonant skeleton for variant comparison."""
-    s = _DIACRITICS_RE.sub("", str(word or "").strip())
-    s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
-    s = s.replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي")
-    return s
+    """Unified Arabic consonant skeleton shared between reference and comparison."""
+    return normalize_word(str(word or "").strip())
+
+
+def _collapse_long_madd(s: str) -> str:
+    """Collapse ASR-elongated madd vowels (e.g. الضآااالين -> الضالين) for comparison."""
+    if len(s) < 3:
+        return s
+    return _LONG_MADD_RE.sub(r"\1", s)
 
 
 def _strip_waqf_suffix(s: str) -> str:
@@ -92,6 +119,31 @@ def _strip_waqf_suffix(s: str) -> str:
     if len(s) >= 3 and s.endswith("ة"):
         return s[:-1] + "ه"
     return s
+
+
+def near_letter_pair_threshold(expected_word: str, actual_word: str) -> Optional[float]:
+    """Return the per-pair red confidence threshold if words differ by one near-letter pair."""
+    exp = normalize_variant_key(expected_word)
+    act = normalize_variant_key(actual_word)
+    if not exp or not act or exp == act or len(exp) != len(act):
+        return None
+    diffs = [(e, a) for e, a in zip(exp, act) if e != a]
+    if len(diffs) != 1:
+        return None
+    pair = frozenset(diffs[0])
+    return NEAR_LETTER_PAIR_THRESHOLDS.get(pair)
+
+
+def effective_red_threshold(
+    expected_word: str,
+    actual_word: str,
+    base_threshold: float,
+) -> float:
+    """Return effective red confidence threshold (never lower than base_threshold)."""
+    pair_thr = near_letter_pair_threshold(expected_word, actual_word)
+    if pair_thr is not None:
+        return max(base_threshold, pair_thr)
+    return base_threshold
 
 
 def is_accepted_variant(
@@ -109,9 +161,15 @@ def is_accepted_variant(
     if exp == act:
         return True
 
+    # 0. Long madd elongation tolerance (e.g. الضالين <-> الضااالين, السماء <-> السماااء)
+    exp_m = _collapse_long_madd(exp)
+    act_m = _collapse_long_madd(act)
+    if exp_m == act_m:
+        return True
+
     # 1. Explicit Hafs / Basmala / imala / alif-khanjariyya equivalence groups
-    grp = _EQUIV_LOOKUP.get(exp)
-    if grp is not None and act in grp:
+    grp = _EQUIV_LOOKUP.get(exp) or _EQUIV_LOOKUP.get(exp_m)
+    if grp is not None and (act in grp or act_m in grp):
         return True
 
     # 2. Taa marbuta <-> Haa (waqf/wasl realization, e.g. رحمة / رحمه)

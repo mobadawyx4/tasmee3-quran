@@ -64,14 +64,10 @@
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M12 7v4"/><path d="M10 9h4"/></svg>
           <span>الأذكار</span>
         </button>
-        <button id="btn-home-mistakes" class="nav-pill-btn" type="button" title="أخطائي">
-          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
-          <span>أخطائي</span>
-          <span id="home-mistakes-badge" class="nav-badge hidden">0</span>
-        </button>
-        <button id="btn-home-history" class="nav-pill-btn" type="button" title="السجل">
+        <button id="btn-home-log" class="nav-pill-btn" type="button" title="سجلي">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
-          <span>السجل</span>
+          <span>سجلي</span>
+          <span id="home-mistakes-badge" class="nav-badge hidden">0</span>
         </button>
       </div>
       <div class="home-topbar-tools">
@@ -780,16 +776,16 @@
   </section>
 
   <!-- ===================================================================
-       VIEW 3: MISTAKES («أخطائي»)
+       VIEW 3: MY LOG («سجلي» — merged «جلساتي» + «أخطائي»)
        =================================================================== -->
-  <section id="view-mistakes" class="app-view hidden" aria-label="أخطائي">
+  <section id="view-log" class="app-view hidden" aria-label="سجلي">
     <header class="subpage-topbar">
       <div class="subpage-topbar-inner">
         <button class="back-link-btn btn-back-prev" type="button">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           <span>العودة</span>
         </button>
-        <h2 class="subpage-title">أخطائي</h2>
+        <h2 class="subpage-title">سجلي</h2>
         <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
           <span class="theme-icon-slot" aria-hidden="true"></span>
         </button>
@@ -797,41 +793,35 @@
     </header>
 
     <main class="subpage-column">
-      <div class="subpage-head-row">
-        <p class="subpage-desc">الكلمات التي أخطأت فيها أو استعنت بتلميح لها مجمّعة حسب السورة والآية على جهازك فقط.</p>
-        <div class="subpage-actions">
-          <button id="btn-drill-mistakes" class="btn btn-primary btn-sm" type="button">تدرّب على أخطائي</button>
-          <button id="btn-clear-mistakes" class="btn btn-ghost-danger btn-sm" type="button">مسح</button>
+      <div class="log-segmented-tabs" role="tablist" aria-label="أقسام سجلي">
+        <button id="btn-log-tab-sessions" class="log-seg-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="log-panel-sessions">
+          <span>جلساتي</span>
+        </button>
+        <button id="btn-log-tab-mistakes" class="log-seg-btn" type="button" role="tab" aria-selected="false" aria-controls="log-panel-mistakes">
+          <span>أخطائي</span>
+          <span id="log-mistakes-tab-badge" class="nav-badge hidden">0</span>
+        </button>
+      </div>
+
+      <div id="log-panel-sessions" class="log-tab-panel" role="tabpanel" aria-labelledby="btn-log-tab-sessions">
+        <div class="subpage-head-row">
+          <p class="subpage-desc">محاولاتك السابقة محفوظة محلياً على جهازك فقط.</p>
+          <button id="btn-clear-history" class="btn btn-ghost-danger btn-sm" type="button">مسح السجل</button>
         </div>
+        <div id="history-list" class="subpage-list"></div>
       </div>
-      <div id="mistakes-summary" class="stats-strip hidden"></div>
-      <div id="mistakes-list" class="subpage-list"></div>
-    </main>
-  </section>
 
-  <!-- ===================================================================
-       VIEW 4: HISTORY («السجل»)
-       =================================================================== -->
-  <section id="view-history" class="app-view hidden" aria-label="سجل التسميع">
-    <header class="subpage-topbar">
-      <div class="subpage-topbar-inner">
-        <button class="back-link-btn btn-back-prev" type="button">
-          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-          <span>العودة</span>
-        </button>
-        <h2 class="subpage-title">سجل التسميع</h2>
-        <button class="icon-btn btn-theme-toggle" type="button" aria-label="تبديل المظهر">
-          <span class="theme-icon-slot" aria-hidden="true"></span>
-        </button>
+      <div id="log-panel-mistakes" class="log-tab-panel hidden" role="tabpanel" aria-labelledby="btn-log-tab-mistakes">
+        <div class="subpage-head-row">
+          <p class="subpage-desc">الكلمات التي أخطأت فيها أو استعنت بتلميح لها مجمّعة حسب السورة والآية على جهازك فقط.</p>
+          <div class="subpage-actions">
+            <button id="btn-drill-mistakes" class="btn btn-primary btn-sm" type="button">تدرّب على أخطائي</button>
+            <button id="btn-clear-mistakes" class="btn btn-ghost-danger btn-sm" type="button">مسح</button>
+          </div>
+        </div>
+        <div id="mistakes-summary" class="stats-strip hidden"></div>
+        <div id="mistakes-list" class="subpage-list"></div>
       </div>
-    </header>
-
-    <main class="subpage-column">
-      <div class="subpage-head-row">
-        <p class="subpage-desc">محاولاتك السابقة محفوظة محلياً على جهازك فقط.</p>
-        <button id="btn-clear-history" class="btn btn-ghost-danger btn-sm" type="button">مسح السجل</button>
-      </div>
-      <div id="history-list" class="subpage-list"></div>
     </main>
   </section>
 

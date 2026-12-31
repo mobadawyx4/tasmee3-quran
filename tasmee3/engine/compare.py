@@ -19,12 +19,18 @@ from tasmee3.engine.normalize import (
 )
 from tasmee3.engine.variants import (
     DEFAULT_SENSITIVITY,
+    effective_red_threshold,
     get_sensitivity_config,
     is_accepted_variant,
 )
 from tasmee3.quran_text import Ayah
 
 ISTIADHA_WORDS = ("أعوذ", "بالله", "من", "الشيطان", "الرجيم")
+ISTIADHA_LONG_WORDS = ("أعوذ", "بالله", "السميع", "العليم", "من", "الشيطان", "الرجيم")
+ISTIADHA_VARIANTS: tuple[tuple[str, ...], ...] = (
+    ISTIADHA_LONG_WORDS,
+    ISTIADHA_WORDS,
+)
 BASMALA_WORDS = ("بسم", "الله", "الرحمن", "الرحيم")
 
 # Near-twin letter pairs matching Golden Quran's `near_twin` table (tsm_align.c).
@@ -155,8 +161,37 @@ def _starts_with_phrase(actual_words: list[ActualWord], phrase: tuple[str, ...])
         return False
     return all(
         words_match(expected_tok, actual_words[idx].text)
+        or is_accepted_variant(expected_tok, actual_words[idx].text, is_basmala=True)
         for idx, expected_tok in enumerate(phrase)
     )
+
+
+def strip_istiadha_basmala_prefixes(
+    actual_words: list[ActualWord],
+    *,
+    allow_basmala: bool = True,
+) -> tuple[list[ActualWord], bool, bool]:
+    """Strip leading Isti'adha (short/long variants) and optional Basmala prefixes.
+
+    Returns ``(remaining_words, stripped_istiadha, stripped_basmala)``.
+    """
+    words = list(actual_words)
+    stripped_istiadha = False
+    stripped_basmala = False
+    changed = True
+    while changed and words:
+        changed = False
+        for variant in ISTIADHA_VARIANTS:
+            if _starts_with_phrase(words, variant):
+                words = words[len(variant) :]
+                stripped_istiadha = True
+                changed = True
+                break
+        if allow_basmala and _starts_with_phrase(words, BASMALA_WORDS):
+            words = words[len(BASMALA_WORDS) :]
+            stripped_basmala = True
+            changed = True
+    return words, stripped_istiadha, stripped_basmala
 
 
 def _collapse_repetitions_and_restarts(
@@ -315,22 +350,22 @@ def compare_recitation(
     else:
         raw_transcribed = ""
 
-    # 1. Gracefully strip optional leading Isti'adha (أعوذ بالله من الشيطان الرجيم)
-    stripped_istiadha = False
-    if _starts_with_phrase(actual_words, ISTIADHA_WORDS):
-        actual_words = actual_words[len(ISTIADHA_WORDS) :]
-        stripped_istiadha = True
+    # 1. Gracefully strip optional leading Isti'adha (short/long variants) & Basmala
+    allow_strip_basmala = (
+        surah_num != 9
+        and not (surah_num == 1 and start_ayah == 1 and start_word_offset == 0)
+    )
+    actual_words, stripped_istiadha, stripped_basmala = strip_istiadha_basmala_prefixes(
+        actual_words,
+        allow_basmala=allow_strip_basmala,
+    )
 
-    # 2. Basmala handling at surah starts
+    # 2. Basmala metadata at surah starts
     leading_basmala = "not_applicable"
     if surah_num == 1 and start_ayah == 1:
         leading_basmala = "required"
     elif start_ayah == 1 and surah_num != 9 and ayat[0].bismillah:
-        if _starts_with_phrase(actual_words, BASMALA_WORDS):
-            actual_words = actual_words[len(BASMALA_WORDS) :]
-            leading_basmala = "recited"
-        else:
-            leading_basmala = "omitted"
+        leading_basmala = "recited" if stripped_basmala else "omitted"
 
     # 2b. Collapse memorization repetitions (word/phrase/ayah repeats & restarts)
     actual_words, self_corrected_actual_indices = _collapse_repetitions_and_restarts(
@@ -536,9 +571,14 @@ def compare_recitation(
                 continue
 
             sens_cfg = get_sensitivity_config(alert_sensitivity)
+            red_thr = effective_red_threshold(
+                exp_str or "",
+                act_str or "",
+                sens_cfg["red_min_confidence"],
+            )
             calm_amber = (
                 word_conf is not None
-                and word_conf < sens_cfg["red_min_confidence"]
+                and word_conf < red_thr
             )
             if low_conf or calm_amber:
                 counts["uncertain"] += 1

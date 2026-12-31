@@ -52,16 +52,19 @@ from tasmee3.engine.compare import (
     _compute_score,
     _starts_with_phrase,
     compare_recitation,
+    strip_istiadha_basmala_prefixes,
 )
 from tasmee3.engine.diacritics import DiacriticDiff, compare_word_diacritics
 from tasmee3.engine.normalize import (
     ReferenceWord,
+    normalize_word,
     tokenize_plain_text,
     tokenize_reference_ayat,
     words_match,
 )
 from tasmee3.engine.variants import (
     DEFAULT_SENSITIVITY,
+    effective_red_threshold,
     get_sensitivity_config,
     is_accepted_variant,
 )
@@ -120,6 +123,16 @@ class ExtraWordRecord:
     confidence: Optional[float]
     low_confidence: bool
     ayah: Optional[int]
+
+
+@dataclass
+class PendingMismatch:
+    """Unconfirmed mismatch hypothesis waiting for 2-3 confirming words or self-correction."""
+
+    slot_index: int
+    spoken_words: list[ActualWord]
+    created_at: float
+    ayah: int
 
 
 @dataclass
@@ -253,6 +266,12 @@ class LiveRecitationSession:
         self._last_progress_wall: float = self.created_at
         self._golden_session: Any = None
         self._golden_similar_slip: Optional[dict[str, Any]] = None
+        # P0-1 / P1-4: Pending mismatch hypothesis buffer & self-correction window
+        self._pending: Optional[PendingMismatch] = None
+        self.self_correction_window_s: float = 1.5
+        self.confirm_words_needed: int = 2
+        # P0-3: Recognized-word history [(slot_index, norm_word, timestamp), ...]
+        self._recognized_history: list[tuple[int, str, float]] = []
         self.lock = threading.Lock()
 
     MAX_FULL_AUDIO_SAMPLES = 5 * 60 * AUDIO_SAMPLE_RATE  # 5-minute RAM cap
@@ -884,6 +903,42 @@ class LiveRecitationSession:
             slot.color = "green"
             slot.note_ar = None
         self.last_confirmed_index = slot_idx
+        self._recognized_history.append(
+            (slot_idx, normalize_word(slot.ref.text), time.monotonic())
+        )
+        if len(self._recognized_history) > 32:
+            self._recognized_history = self._recognized_history[-32:]
+
+    def _slot_matches_word(self, slot_idx: int, actual_text: str) -> bool:
+        """Unified reference/comparison match including accepted Hafs & long-madd variants."""
+        if not (0 <= slot_idx < len(self.slots)):
+            return False
+        slot = self.slots[slot_idx]
+        if words_match(slot.ref.text, actual_text):
+            return True
+        return is_accepted_variant(
+            slot.ref.text,
+            actual_text,
+            is_ayah_end=slot.ref.is_ayah_end,
+            is_basmala=(self.surah == 1 and slot.ref.ayah == 1),
+        )
+
+    def _is_low_conf_for_slot(
+        self,
+        slot_idx: int,
+        actual_text: str,
+        confidence: Optional[float],
+    ) -> bool:
+        if confidence is None:
+            return False
+        if 0 <= slot_idx < len(self.slots):
+            thr = effective_red_threshold(
+                self.slots[slot_idx].ref.text,
+                actual_text,
+                self.confidence_threshold,
+            )
+            return confidence < thr
+        return confidence < self.confidence_threshold
 
     def _trim_recovery_prefix(self, incoming: list[ActualWord]) -> list[ActualWord]:
         """Drop already-processed context from a recovery-window transcription.
@@ -1027,7 +1082,9 @@ class LiveRecitationSession:
 
         # 4. Waqf/Ibtida pause & resume tolerance: repeating the last 1-2 already-recited words
         #    to reconnect after a pause is natural — never extra, never penalized, in all modes.
-        if self.pointer > 0 and incoming:
+        #    Skip when a pending mismatch is active so next-ayah words (e.g. اللَّهُ الصَّمَدُ)
+        #    are not mistakenly stripped as a pause-repeat of an earlier word.
+        if self.pointer > 0 and incoming and self._pending is None:
             for back in (2, 1):
                 if self.pointer >= back and len(incoming) >= back:
                     if all(
@@ -1193,19 +1250,254 @@ class LiveRecitationSession:
                     )
             i += 1
 
+    def _detect_and_apply_repetition(self, incoming: list[ActualWord]) -> list[ActualWord]:
+        """P0-3: Detect word repetition (within last 5-8 recognized words) and ayah restart
+        (2-3 words from ayah start) without penalty, while never misreading natural repeated
+        words in the Quranic text itself as repetition."""
+        total = len(self.slots)
+        if not incoming or self.pointer <= 0:
+            return incoming
+
+        # Never treat as repetition if the incoming word matches the current expected slot
+        # (handles natural repeated words / refrains in Quranic text).
+        if self.pointer < total and self._slot_matches_word(self.pointer, incoming[0].text):
+            return incoming
+
+        # 1. Ayah restart (2-3 words from start of current or previous ayah)
+        if len(incoming) >= 2:
+            cur_ayah = self.ref_words[min(self.pointer, total - 1)].ayah
+            ayah_starts: list[int] = []
+            for idx in range(self.pointer - 1, -1, -1):
+                if self.ref_words[idx].ayah < cur_ayah - 1:
+                    break
+                if idx == 0 or self.ref_words[idx].ayah != self.ref_words[idx - 1].ayah:
+                    ayah_starts.append(idx)
+            check_len = min(3, len(incoming))
+            for a_start in ayah_starts:
+                if a_start + check_len <= total and all(
+                    self._slot_matches_word(a_start + k, incoming[k].text)
+                    for k in range(check_len)
+                ):
+                    self._pending = None
+                    self.pointer = a_start
+                    return incoming
+
+        # 2. Recent recognized-word repetition (last 5-8 recognized words)
+        recent = self._recognized_history[-8:]
+        for hist_idx, _norm, _ts in reversed(recent):
+            if hist_idx >= self.pointer:
+                continue
+            if not self._slot_matches_word(hist_idx, incoming[0].text):
+                continue
+            # Single repeated word OR mid-ayah restart continuing from hist_idx
+            if len(incoming) == 1 or (
+                hist_idx + 1 < total and self._slot_matches_word(hist_idx + 1, incoming[1].text)
+            ):
+                self._pending = None
+                self.pointer = hist_idx
+                return incoming
+
+        return incoming
+
+    def _commit_substitution_slot(
+        self,
+        slot_idx: int,
+        word: ActualWord,
+        alerts: list[dict[str, Any]],
+    ) -> None:
+        """Commit a confirmed substitution at `slot_idx` respecting variants and per-pair thresholds."""
+        if not (0 <= slot_idx < len(self.slots)):
+            return
+        slot = self.slots[slot_idx]
+        if self._slot_matches_word(slot_idx, word.text):
+            self._mark_slot_matched(slot_idx, word.text, word.confidence)
+            return
+        low_conf = self._is_low_conf_for_slot(slot_idx, word.text, word.confidence)
+        if low_conf:
+            if slot.status not in ("error", "hinted"):
+                slot.status = "uncertain"
+                slot.layer1_status = "substituted"
+                slot.color = "yellow"
+                slot.actual = word.text
+                slot.confidence = word.confidence
+                slot.low_confidence = True
+                slot.note_ar = "غير متأكد — استمع مجدداً"
+        elif not slot.hinted:
+            slot.status = "error"
+            slot.layer1_status = "substituted"
+            slot.color = "red"
+            slot.actual = word.text
+            slot.confidence = word.confidence
+            slot.low_confidence = False
+            slot.note_ar = "كلمة مُبدَلة"
+            if not slot.alert_played:
+                slot.alert_played = True
+                self._record_alert(
+                    alerts,
+                    reason="substituted",
+                    word_index=slot.index,
+                    expected=slot.ref.text,
+                    actual=word.text,
+                )
+
+    def _commit_missing_slot(
+        self,
+        slot_idx: int,
+        alerts: list[dict[str, Any]],
+    ) -> None:
+        if not (0 <= slot_idx < len(self.slots)):
+            return
+        slot = self.slots[slot_idx]
+        if slot.status in ("uncertain", "hinted", "error"):
+            return
+        slot.status = "missing"
+        slot.layer1_status = "missing"
+        slot.color = "red"
+        slot.actual = None
+        slot.note_ar = "كلمة ناقصة"
+        if not slot.alert_played:
+            slot.alert_played = True
+            self._record_alert(
+                alerts,
+                reason="missing",
+                word_index=slot.index,
+                expected=slot.ref.text,
+            )
+
+    def _try_resolve_pending(
+        self,
+        incoming: list[ActualWord],
+        alerts: list[dict[str, Any]],
+        now: float,
+    ) -> list[ActualWord]:
+        """P0-1 & P1-4: Resolve an active pending mismatch using incoming words or time window."""
+        if self._pending is None:
+            return incoming
+
+        p = self._pending
+        p_idx = p.slot_index
+        total = len(self.slots)
+
+        # P1-4: Self-correction within 1-2 words / ~1.5s window -> green «صححتها بنفسك», NO red, NO beep
+        in_sc_window = (
+            len(p.spoken_words) <= 2
+            and (now - p.created_at) <= self.self_correction_window_s
+        )
+        if in_sc_window and incoming and self._slot_matches_word(p_idx, incoming[0].text):
+            self._mark_slot_matched(
+                p_idx,
+                incoming[0].text,
+                incoming[0].confidence,
+                self_corrected=True,
+            )
+            self.pointer = min(total, p_idx + 1)
+            self._pending = None
+            return incoming[1:]
+
+        combined = list(p.spoken_words) + list(incoming)
+        need = self.confirm_words_needed
+
+        # Hypothesis 1: Substitution at p_idx (combined[1:] matches slots[p_idx+1:])
+        avail_after = len(combined) - 1
+        req_sub = 1 if (p_idx + 1 >= total - 1 or self.slots[p_idx].ref.is_ayah_end) else need
+        if avail_after >= req_sub and p_idx + 1 + req_sub <= total:
+            if all(
+                self._slot_matches_word(p_idx + 1 + k, combined[1 + k].text)
+                for k in range(req_sub)
+            ):
+                self._commit_substitution_slot(p_idx, combined[0], alerts)
+                self._pending = None
+                self.pointer = min(total, p_idx + 1)
+                return combined[1:]
+
+        # Hypothesis 2: Skip / missing 1-2 words at p_idx (combined[0:] matches slots[p_idx+skip:])
+        for skip in (1, 2):
+            req_skip = 1 if (p_idx + skip >= total - 1) else need
+            if len(combined) >= req_skip and p_idx + skip + req_skip <= total:
+                if all(
+                    self._slot_matches_word(p_idx + skip + k, combined[k].text)
+                    for k in range(req_skip)
+                ):
+                    for m_i in range(p_idx, p_idx + skip):
+                        self._commit_missing_slot(m_i, alerts)
+                    self._pending = None
+                    self.pointer = min(total, p_idx + skip)
+                    return combined
+
+        # Hypothesis 3: Insertion / extra word before p_idx (combined[1:] matches slots[p_idx:])
+        if avail_after >= need and p_idx + need <= total:
+            if all(
+                self._slot_matches_word(p_idx + k, combined[1 + k].text)
+                for k in range(need)
+            ):
+                if in_sc_window:
+                    # Within self-correction window, repeating the right word after a slip is self-correction
+                    self._mark_slot_matched(
+                        p_idx,
+                        combined[1].text,
+                        combined[1].confidence,
+                        self_corrected=True,
+                    )
+                    self._pending = None
+                    self.pointer = min(total, p_idx + 1)
+                    return combined[2:]
+                w0 = combined[0]
+                low_c = (w0.confidence is not None) and (w0.confidence < self.confidence_threshold)
+                self.extra_words.append(
+                    ExtraWordRecord(
+                        before_index=p_idx,
+                        text=w0.text,
+                        confidence=w0.confidence,
+                        low_confidence=low_c,
+                        ayah=self.slots[p_idx].ref.ayah,
+                    )
+                )
+                if not low_c:
+                    key = f"extra:{p_idx}:{w0.text}"
+                    if key not in self._extra_alert_keys:
+                        self._extra_alert_keys.add(key)
+                        self._record_alert(alerts, reason="extra", word_index=p_idx, actual=w0.text, key=key)
+                self._pending = None
+                self.pointer = p_idx
+                return combined[1:]
+
+        # Not yet confirmed: keep pending if < 3 words and still inside settle window
+        if len(combined) < 3 and (now - p.created_at) < self.self_correction_window_s:
+            p.spoken_words = combined
+            return []
+
+        # Settled / 3+ words accumulated: commit via DP from p_idx
+        self._pending = None
+        self.pointer = p_idx
+        self._commit_dp_alignment(combined, alerts)
+        return []
+
+    def _flush_pending_locked(self, alerts: list[dict[str, Any]]) -> None:
+        """Flush any unconfirmed pending mismatch at session end."""
+        if self._pending is None:
+            return
+        p = self._pending
+        self._pending = None
+        self.pointer = p.slot_index
+        self._commit_dp_alignment(p.spoken_words, alerts)
+
     def _process_flowing_dp_chunk(
         self,
         incoming: list[ActualWord],
         alerts: list[dict[str, Any]],
     ) -> None:
-        """Non-blocking globally-optimal DP window aligner for 'light' (خفيف) & 'normal' (عادي) modes.
+        """Non-blocking pending-hypothesis + DP window aligner for 'light' & 'normal' modes.
 
-        Marks mistakes with red underline + single alert beep per mistake and KEEPS GOING without
-        stopping the user; reveals all matching words green immediately; preserves unreached words hidden.
+        - P0-1: Mismatches create pending hypotheses; committed only when next 2-3 words
+          confirm (or window settles), preventing cascades and resyncing within 2-3 words.
+        - P0-2: Unified normalization + accepted variants + per-pair near-letter thresholds.
+        - P0-3: Recent-word & ayah-restart repetition without penalty.
+        - P1-4: Self-correction within 1-2 words / ~1.5s heals as «صححتها بنفسك» with no red/beep.
         """
         total = len(self.slots)
+        now = self.updated_at
 
-        if self.pointer >= total:
+        if self.pointer >= total and self._pending is None:
             for w in incoming:
                 low_conf = (w.confidence is not None) and (w.confidence < self.confidence_threshold)
                 self.extra_words.append(ExtraWordRecord(total, w.text, w.confidence, low_conf, self.end_ayah))
@@ -1216,26 +1508,124 @@ class LiveRecitationSession:
                         self._record_alert(alerts, reason="extra", word_index=total, actual=w.text, key=key)
             return
 
-        # 0. Check if user is repeating the previous ayah (memorization repeat):
-        # if incoming (2+ words) matches an already-passed ayah cleanly, move pointer back
-        # and re-listen without marking extra/wrong or penalizing score.
-        if len(incoming) >= 2 and self.pointer > 0:
-            cur_ayah = self.ref_words[min(self.pointer, total - 1)].ayah
-            prev_start = self.pointer
-            for idx in range(self.pointer - 1, -1, -1):
-                if self.ref_words[idx].ayah >= cur_ayah - 1:
-                    prev_start = idx
-                else:
-                    break
-            if prev_start < self.pointer:
-                check_len = min(4, len(incoming))
-                for cand in range(prev_start, self.pointer - check_len + 1):
-                    if all(
-                        words_match(self.ref_words[cand + k].text, incoming[k].text)
-                        for k in range(check_len)
-                    ):
-                        self.pointer = cand
-                        break
+        # 0. P0-1 / P1-4: Resolve any active pending mismatch first so next-ayah
+        #    confirming words are never misread as repetition of an earlier word.
+        if self._pending is not None:
+            incoming = self._try_resolve_pending(incoming, alerts, now)
+            if not incoming:
+                return
+
+        # 1. P0-3: Repetition & ayah-restart detection
+        incoming = self._detect_and_apply_repetition(incoming)
+        if not incoming:
+            return
+
+        # 2. Consume leading exact/variant matches immediately (instant green reveal)
+        idx = 0
+        while idx < len(incoming) and self.pointer < total:
+            if self._slot_matches_word(self.pointer, incoming[idx].text):
+                self._mark_slot_matched(self.pointer, incoming[idx].text, incoming[idx].confidence)
+                self.pointer += 1
+                idx += 1
+            elif (
+                idx + 1 < len(incoming)
+                and _pair_matches_single(incoming[idx].text, incoming[idx + 1].text, self.slots[self.pointer].ref.text)
+            ):
+                confs = [c for c in (incoming[idx].confidence, incoming[idx + 1].confidence) if c is not None]
+                self._mark_slot_matched(
+                    self.pointer,
+                    f"{incoming[idx].text} {incoming[idx + 1].text}",
+                    round(min(confs), 4) if confs else None,
+                )
+                self.pointer += 1
+                idx += 2
+            elif (
+                self.pointer + 1 < total
+                and _pair_matches_single(
+                    self.slots[self.pointer].ref.text,
+                    self.slots[self.pointer + 1].ref.text,
+                    incoming[idx].text,
+                )
+            ):
+                self._mark_slot_matched(self.pointer, incoming[idx].text, incoming[idx].confidence)
+                self._mark_slot_matched(self.pointer + 1, incoming[idx].text, incoming[idx].confidence)
+                self.pointer += 2
+                idx += 1
+            else:
+                break
+
+        remaining = incoming[idx:]
+        if not remaining:
+            return
+
+        if self.pointer >= total:
+            for w in remaining:
+                low_conf = (w.confidence is not None) and (w.confidence < self.confidence_threshold)
+                self.extra_words.append(ExtraWordRecord(total, w.text, w.confidence, low_conf, self.end_ayah))
+                if not low_conf:
+                    key = f"extra:{total}:{w.text}"
+                    if key not in self._extra_alert_keys:
+                        self._extra_alert_keys.add(key)
+                        self._record_alert(alerts, reason="extra", word_index=total, actual=w.text, key=key)
+            return
+
+        # 3. Same-chunk immediate self-correction (P1-4): [wrong, correct_same_word, ...]
+        if len(remaining) >= 2 and self._slot_matches_word(self.pointer, remaining[1].text):
+            self._mark_slot_matched(
+                self.pointer,
+                remaining[1].text,
+                remaining[1].confidence,
+                self_corrected=True,
+            )
+            self.pointer += 1
+            if len(remaining) > 2:
+                self._process_flowing_dp_chunk(remaining[2:], alerts)
+            return
+
+        # 3b. Immediate silent amber for low-confidence single mismatch (never red, never beeps)
+        if (
+            len(remaining) == 1
+            and remaining[0].confidence is not None
+            and self._is_low_conf_for_slot(self.pointer, remaining[0].text, remaining[0].confidence)
+        ):
+            self._commit_substitution_slot(self.pointer, remaining[0], alerts)
+            self.pointer += 1
+            return
+
+        # 3c. Confirmed skip at the very end of the passage (no more words can follow)
+        if (
+            len(remaining) == 1
+            and self.pointer + 1 == total - 1
+            and self._slot_matches_word(self.pointer + 1, remaining[0].text)
+        ):
+            self._commit_missing_slot(self.pointer, alerts)
+            self._mark_slot_matched(self.pointer + 1, remaining[0].text, remaining[0].confidence)
+            self.pointer = total
+            return
+
+        # 4. P0-1: If fewer than 3 words remain after a mismatch, buffer as pending hypothesis
+        #    (no red, no beep until next 2-3 words confirm or window settles).
+        if len(remaining) < 3:
+            self._pending = PendingMismatch(
+                slot_index=self.pointer,
+                spoken_words=list(remaining),
+                created_at=now,
+                ayah=self.slots[self.pointer].ref.ayah,
+            )
+            return
+
+        # 5. 3+ words available: commit via DP alignment
+        self._commit_dp_alignment(remaining, alerts)
+
+    def _commit_dp_alignment(
+        self,
+        incoming: list[ActualWord],
+        alerts: list[dict[str, Any]],
+    ) -> None:
+        """Globally-optimal DP window aligner with +2 ayah resync and per-pair thresholds."""
+        total = len(self.slots)
+        if not incoming or self.pointer >= total:
+            return
 
         # Find the best prefix of ref_words[pointer : window_end] that aligns with `incoming`.
         # We run DP on a generous lookahead window, then trim trailing unconsumed `missing` ops
@@ -1360,14 +1750,6 @@ class LiveRecitationSession:
                             word_conf,
                             self_corrected=True,
                         )
-                        self.slots[slot_idx].alert_played = True
-                        self._record_alert(
-                            alerts,
-                            reason="substituted",
-                            word_index=slot_idx,
-                            expected=self.slots[slot_idx].ref.text,
-                            actual=wrong_word.text,
-                        )
                     else:
                         self._mark_slot_matched(slot_idx, act_str or "", word_conf)
                     max_consumed_rel = max(max_consumed_rel, r_i)
@@ -1395,8 +1777,14 @@ class LiveRecitationSession:
 
             elif op.op == "substitute":
                 for r_i in exp_rel:
-                    slot = self.slots[base + r_i]
-                    if low_conf:
+                    slot_idx = base + r_i
+                    slot = self.slots[slot_idx]
+                    if act_str and self._slot_matches_word(slot_idx, act_str):
+                        self._mark_slot_matched(slot_idx, act_str, word_conf)
+                        max_consumed_rel = max(max_consumed_rel, r_i)
+                        continue
+                    slot_low_conf = self._is_low_conf_for_slot(slot_idx, act_str or "", word_conf)
+                    if slot_low_conf:
                         if slot.status not in ("error", "hinted"):
                             slot.status = "uncertain"
                             slot.layer1_status = "substituted"
@@ -1504,20 +1892,33 @@ class LiveRecitationSession:
             raw_incoming_tail = [w.text for w in incoming[-4:]]
             self.last_spoken_word = incoming[-1].text
 
-            # 1. Start-of-session Isti'adha & optional Basmala handling
-            if not self._has_received_words and self.pointer == 0 and self.start_word_offset == 0:
-                if _starts_with_phrase(incoming, ISTIADHA_WORDS):
-                    incoming = incoming[len(ISTIADHA_WORDS) :]
-                    self.stripped_istiadha = True
-                if (
-                    self.start_ayah == 1
-                    and self.surah != 1
-                    and self.surah != 9
-                    and self.ayat[0].bismillah
-                    and _starts_with_phrase(incoming, BASMALA_WORDS)
-                ):
-                    incoming = incoming[len(BASMALA_WORDS) :]
-                    self.leading_basmala = "recited"
+            # 1. Ignore Isti'adha (short/long variants) & optional Basmala prefixes at session
+            #    start OR when repeated mid-session before restarting an ayah/surah.
+            #    Pointer waits for the first expected word (no wrong/extra, no beep, no score loss).
+            allow_strip_basmala = (
+                self.surah != 9
+                and not (
+                    self.surah == 1
+                    and self.start_ayah == 1
+                    and self.start_word_offset == 0
+                    and self.pointer == 0
+                )
+            )
+            incoming, did_istiadha, did_basmala = strip_istiadha_basmala_prefixes(
+                incoming,
+                allow_basmala=allow_strip_basmala,
+            )
+            if did_istiadha:
+                self.stripped_istiadha = True
+            if (
+                did_basmala
+                and not self._has_received_words
+                and self.start_ayah == 1
+                and self.surah != 1
+                and self.surah != 9
+                and self.ayat[0].bismillah
+            ):
+                self.leading_basmala = "recited"
             self._has_received_words = True
 
             # 2. Recovery context cleanup + defer a possibly truncated trailing token
@@ -1700,6 +2101,7 @@ class LiveRecitationSession:
         alerts: list[dict[str, Any]] = []
         if self.finished:
             return alerts
+        self._flush_pending_locked(alerts)
         for slot in self.slots:
             if (
                 slot.status == "hidden"
@@ -1732,6 +2134,7 @@ class LiveRecitationSession:
 
     def _finalize_report_locked(self) -> ComparisonReport:
         if True:
+            self._flush_pending_locked([])
             self.finished = True
             self.updated_at = time.monotonic()
 
