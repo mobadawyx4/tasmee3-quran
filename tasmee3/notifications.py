@@ -79,6 +79,13 @@ def _dt_to_ms(dt: datetime) -> int:
     return int(dt.timestamp() * 1000)
 
 
+_ARABIC_DIGITS_MAP = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+
+
+def _to_arabic_digits(n: int) -> str:
+    return str(n).translate(_ARABIC_DIGITS_MAP)
+
+
 def compute_notification_schedule(
     settings: Mapping[str, Any],
     *,
@@ -240,12 +247,13 @@ def compute_notification_schedule(
                     )
                 break
 
-    # Opt-in Fasting: Monday & Thursday (evening before, no spam)
+    # Opt-in Fasting: Monday & Thursday (day before: Sunday & Wednesday, default 18:00)
     if bool(settings.get("fasting_mon_thu_enabled", False)):
-        eve_h, eve_m = parse_hhmm(str(settings.get("fasting_eve_time", "20:00")), "20:00")
+        raw_mon_thu_time = settings.get("fasting_mon_thu_time") or settings.get("fasting_eve_time", "18:00")
+        eve_h, eve_m = parse_hhmm(str(raw_mon_thu_time), "18:00")
         for offset in range(0, 8):
             cand_date = (current + timedelta(days=offset)).date()
-            # Python weekday: Monday=0, Thursday=3
+            # Python weekday: Monday=0, Thursday=3 (reminder fires day before: Sun=6, Wed=2)
             if cand_date.weekday() in (0, 3):
                 eve_dt = current.replace(
                     year=cand_date.year, month=cand_date.month, day=cand_date.day,
@@ -267,13 +275,98 @@ def compute_notification_schedule(
                     )
                     break
 
+    # Opt-in Friday: Surah Al-Kahf reading reminder (Friday morning, default 09:00)
+    if bool(settings.get("friday_kahf_enabled", False)):
+        kh_h, kh_m = parse_hhmm(str(settings.get("friday_kahf_time", "09:00")), "09:00")
+        for offset in range(0, 8):
+            cand_date = (current + timedelta(days=offset)).date()
+            if cand_date.weekday() == 4:  # Friday
+                kh_dt = current.replace(
+                    year=cand_date.year, month=cand_date.month, day=cand_date.day,
+                    hour=kh_h, minute=kh_m, second=0, microsecond=0,
+                )
+                if kh_dt > current:
+                    reminders.append(
+                        ScheduledReminder(
+                            id=ID_FRIDAY_KAHF,
+                            key="friday_kahf",
+                            action=ACTION_FRIDAY_KAHF,
+                            title="قراءة سورة الكهف",
+                            body="جمعة مباركة — لا تنسَ قراءة سورة الكهف نورٌ ما بين الجمعتين.",
+                            trigger_at_ms=_dt_to_ms(kh_dt),
+                            trigger_iso=kh_dt.isoformat(),
+                            is_followup=False,
+                        )
+                    )
+                    break
+
+    # Opt-in Salawat on the Prophet (daily OR Friday only, adjustable count & time, no nagging repeats)
+    if bool(settings.get("friday_salawat_enabled", False)):
+        sl_h, sl_m = parse_hhmm(str(settings.get("friday_salawat_time", "14:00")), "14:00")
+        schedule_mode = str(settings.get("salawat_schedule", "friday")).strip().lower()
+        if schedule_mode not in ("daily", "friday"):
+            schedule_mode = "friday"
+        try:
+            target_count = max(1, min(100000, int(settings.get("salawat_target_count", 100))))
+        except (TypeError, ValueError):
+            target_count = 100
+        count_ar = _to_arabic_digits(target_count)
+        salawat_title = "صلِّ على النبي ﷺ"
+        salawat_body = f"صلِّ على النبي ﷺ — وردك اليوم {count_ar} مرة."
+
+        if schedule_mode == "daily":
+            sl_dt = _next_daily_trigger(
+                current,
+                f"{sl_h:02d}:{sl_m:02d}",
+                "14:00",
+                completed_today=False,
+            )
+            reminders.append(
+                ScheduledReminder(
+                    id=ID_FRIDAY_SALAWAT,
+                    key="salawat_daily",
+                    action=ACTION_FRIDAY_SALAWAT,
+                    title=salawat_title,
+                    body=salawat_body,
+                    trigger_at_ms=_dt_to_ms(sl_dt),
+                    trigger_iso=sl_dt.isoformat(),
+                    is_followup=False,
+                )
+            )
+        else:
+            for offset in range(0, 8):
+                cand_date = (current + timedelta(days=offset)).date()
+                if cand_date.weekday() == 4:  # Friday
+                    sl_dt = current.replace(
+                        year=cand_date.year, month=cand_date.month, day=cand_date.day,
+                        hour=sl_h, minute=sl_m, second=0, microsecond=0,
+                    )
+                    if sl_dt > current:
+                        reminders.append(
+                            ScheduledReminder(
+                                id=ID_FRIDAY_SALAWAT,
+                                key="friday_salawat",
+                                action=ACTION_FRIDAY_SALAWAT,
+                                title=salawat_title,
+                                body=salawat_body,
+                                trigger_at_ms=_dt_to_ms(sl_dt),
+                                trigger_iso=sl_dt.isoformat(),
+                                is_followup=False,
+                            )
+                        )
+                        break
+
     return reminders
 
 
 ID_FASTING_WHITE_EVE = 1105
 ID_FASTING_WHITE_MORNING = 1106
 ID_FASTING_MON_THU = 1107
+ID_FRIDAY_KAHF = 1108
+ID_FRIDAY_SALAWAT = 1109
 ACTION_FASTING = "fasting"
+ACTION_FRIDAY_KAHF = "friday_kahf"
+ACTION_FRIDAY_SALAWAT = "friday_salawat"
 
 
 def gregorian_to_hijri(year: int, month: int, day: int) -> tuple[int, int, int]:
@@ -316,11 +409,23 @@ def reschedule_after_reboot(
     for item in stored_reminders:
         trigger_ms = int(item.get("trigger_at_ms", 0))
         is_followup = bool(item.get("is_followup", False))
+        key = str(item.get("key") or "")
         if trigger_ms <= now_ms:
             if is_followup:
                 continue
-            days_behind = ((now_ms - trigger_ms) // day_ms) + 1
-            trigger_ms += days_behind * day_ms
+            if key in ("friday_kahf", "friday_salawat"):
+                week_ms = 7 * day_ms
+                weeks_behind = ((now_ms - trigger_ms) // week_ms) + 1
+                trigger_ms += weeks_behind * week_ms
+            elif key == "fasting_mon_thu":
+                # Roll forward to the next Sunday (6) or Wednesday (2)
+                dt = datetime.fromtimestamp(trigger_ms / 1000.0, tz=current.tzinfo)
+                while _dt_to_ms(dt) <= now_ms or dt.weekday() not in (2, 6):
+                    dt = dt + timedelta(days=1)
+                trigger_ms = _dt_to_ms(dt)
+            else:
+                days_behind = ((now_ms - trigger_ms) // day_ms) + 1
+                trigger_ms += days_behind * day_ms
         updated = dict(item)
         updated["trigger_at_ms"] = trigger_ms
         rescheduled.append(updated)

@@ -78,6 +78,14 @@ class SettingsPatch(BaseModel):
     quran_reminder_time: Optional[str] = None
     quran_followup_enabled: Optional[bool] = None
     quran_followup_delay_hours: Optional[int] = None
+    fasting_mon_thu_enabled: Optional[bool] = None
+    fasting_mon_thu_time: Optional[str] = None
+    friday_kahf_enabled: Optional[bool] = None
+    friday_kahf_time: Optional[str] = None
+    friday_salawat_enabled: Optional[bool] = None
+    friday_salawat_time: Optional[str] = None
+    salawat_schedule: Optional[str] = None
+    salawat_target_count: Optional[int] = None
 
 
 class FalseAlarmReportIn(BaseModel):
@@ -1510,7 +1518,15 @@ def create_app(
                     detail="يحتاج الاستماع الأول لهذه الآية إلى اتصال بالإنترنت، وبعدها تُحفظ تلقائياً للعمل دون إنترنت.",
                 ) from exc
 
-        return FileResponse(str(cached_path), media_type="audio/mpeg", filename=filename)
+        return FileResponse(
+            str(cached_path),
+            media_type="audio/mpeg",
+            filename=filename,
+            headers={
+                "Cache-Control": "no-store",
+                "X-Tasmee3-Reciter": rec["id"],
+            },
+        )
 
     @app.get("/api/licenses/{filename}", include_in_schema=False)
     def get_license_file(filename: str):

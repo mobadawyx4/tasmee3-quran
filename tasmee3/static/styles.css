@@ -4614,3 +4614,100 @@ body {
   font-size: 0.74rem;
   color: var(--text-muted);
 }
+
+/* ---------- Salawat Counter View ---------- */
+.salawat-subcontrols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 4px 0 8px;
+}
+.salawat-counter-card {
+  max-width: 520px;
+  margin: 16px auto;
+  padding: 28px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.salawat-phrase {
+  font-family: var(--font-quran, var(--font-ui));
+  font-size: 1.45rem;
+  line-height: 1.8;
+  color: var(--text-primary);
+  margin: 0;
+}
+.salawat-progress-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.salawat-progress-text {
+  font-size: 1.15rem;
+  color: var(--text-primary);
+}
+.salawat-progress-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border-subtle, rgba(0, 0, 0, 0.08));
+  overflow: hidden;
+}
+.salawat-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b6914, #c59b27);
+  transition: width 160ms ease;
+}
+.salawat-done-banner {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(46, 125, 50, 0.12);
+  color: #1b5e20;
+  font-weight: 700;
+  font-size: 0.98rem;
+}
+.salawat-tap-btn {
+  width: 210px;
+  height: 210px;
+  border-radius: 50%;
+  border: 3px solid rgba(139, 105, 20, 0.35);
+  background: radial-gradient(circle at 35% 30%, #f9f3e3, #eadcb8);
+  color: #4a3508;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(139, 105, 20, 0.18);
+  transition: transform 90ms ease, box-shadow 120ms ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.salawat-tap-btn:active {
+  transform: scale(0.95);
+  box-shadow: 0 4px 12px rgba(139, 105, 20, 0.22);
+}
+.salawat-tap-btn.is-done {
+  border-color: rgba(46, 125, 50, 0.55);
+  background: radial-gradient(circle at 35% 30%, #e8f5e9, #c8e6c9);
+  color: #1b5e20;
+}
+.salawat-tap-count {
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.salawat-tap-hint {
+  font-size: 0.88rem;
+  font-weight: 600;
+  opacity: 0.85;
+}

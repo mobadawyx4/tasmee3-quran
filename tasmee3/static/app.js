@@ -60,6 +60,14 @@
       quran_reminder_time: "18:00",
       quran_followup_enabled: true,
       quran_followup_delay_hours: 3,
+      fasting_mon_thu_enabled: false,
+      fasting_mon_thu_time: "18:00",
+      friday_kahf_enabled: false,
+      friday_kahf_time: "09:00",
+      friday_salawat_enabled: false,
+      friday_salawat_time: "14:00",
+      salawat_schedule: "friday",
+      salawat_target_count: 100,
     },
     quranWird: null,
     quranPage: null,
@@ -148,6 +156,20 @@
     viewAdhkar: $("view-adhkar"),
     viewQuran: $("view-quran"),
     viewLog: $("view-log"),
+    viewSalawat: $("view-salawat"),
+    btnBackSalawat: $("btn-back-salawat"),
+    btnSalawatReset: $("btn-salawat-reset"),
+    btnSalawatTap: $("btn-salawat-tap"),
+    salawatTapCount: $("salawat-tap-count"),
+    salawatProgressText: $("salawat-progress-text"),
+    salawatProgressPct: $("salawat-progress-pct"),
+    salawatProgressFill: $("salawat-progress-fill"),
+    salawatDoneBanner: $("salawat-done-banner"),
+    btnOpenSalawatCounter: $("btn-open-salawat-counter"),
+    settingSalawatSchedule: $("setting-salawat-schedule"),
+    settingSalawatCountPreset: $("setting-salawat-count-preset"),
+    salawatCustomCountWrap: $("salawat-custom-count-wrap"),
+    settingSalawatCustomCount: $("setting-salawat-custom-count"),
     btnLogTabSessions: $("btn-log-tab-sessions"),
     btnLogTabMistakes: $("btn-log-tab-mistakes"),
     logPanelSessions: $("log-panel-sessions"),
@@ -389,6 +411,12 @@
     settingAdhkarEveningReminder: $("setting-adhkar-evening-reminder"),
     settingAdhkarMorningTime: $("setting-adhkar-morning-time"),
     settingAdhkarEveningTime: $("setting-adhkar-evening-time"),
+    settingFastingMonThuReminder: $("setting-fasting-mon-thu-reminder"),
+    settingFastingMonThuTime: $("setting-fasting-mon-thu-time"),
+    settingFridayKahfReminder: $("setting-friday-kahf-reminder"),
+    settingFridayKahfTime: $("setting-friday-kahf-time"),
+    settingFridaySalawatReminder: $("setting-friday-salawat-reminder"),
+    settingFridaySalawatTime: $("setting-friday-salawat-time"),
     btnTestNotification: $("btn-test-notification"),
     btnNotifExactAlarm: $("btn-notif-exact-alarm"),
     btnNotifBattery: $("btn-notif-battery"),
@@ -502,7 +530,7 @@
 
   // ---------- View Routing ----------
   function showView(viewName, { pushPrev = true, skipQuranLoad = false } = {}) {
-    const valid = ["home", "reader", "adhkar", "quran", "log", "mistakes", "history", "settings"];
+    const valid = ["home", "reader", "adhkar", "quran", "log", "mistakes", "history", "salawat", "settings"];
     let target = valid.includes(viewName) ? viewName : "home";
     if (
       pushPrev &&
@@ -526,6 +554,7 @@
     els.viewAdhkar.classList.toggle("hidden", target !== "adhkar");
     els.viewQuran.classList.toggle("hidden", target !== "quran");
     if (els.viewLog) els.viewLog.classList.toggle("hidden", target !== "log");
+    if (els.viewSalawat) els.viewSalawat.classList.toggle("hidden", target !== "salawat");
     els.viewSettings.classList.toggle("hidden", target !== "settings");
     closeRangePopover();
     document.body.classList.toggle("quran-open", target === "quran");
@@ -2330,6 +2359,23 @@
     if (els.settingQuranFollowupDelay) els.settingQuranFollowupDelay.value = String(fDelay);
     if (els.settingAlertSensitivity) els.settingAlertSensitivity.value = s.alert_sensitivity || "calm";
     if (els.settingReciter) els.settingReciter.value = s.reciter || "alafasy";
+    if (els.sheikhReciterLabel) els.sheikhReciterLabel.textContent = reciterNameAr(s.reciter || "alafasy");
+    if (els.settingFastingMonThuReminder) els.settingFastingMonThuReminder.checked = Boolean(s.fasting_mon_thu_enabled);
+    if (els.settingFastingMonThuTime) els.settingFastingMonThuTime.value = s.fasting_mon_thu_time || "18:00";
+    if (els.settingFridayKahfReminder) els.settingFridayKahfReminder.checked = Boolean(s.friday_kahf_enabled);
+    if (els.settingFridayKahfTime) els.settingFridayKahfTime.value = s.friday_kahf_time || "09:00";
+    if (els.settingFridaySalawatReminder) els.settingFridaySalawatReminder.checked = Boolean(s.friday_salawat_enabled);
+    if (els.settingFridaySalawatTime) els.settingFridaySalawatTime.value = s.friday_salawat_time || "14:00";
+    if (els.settingSalawatSchedule) els.settingSalawatSchedule.value = s.salawat_schedule === "daily" ? "daily" : "friday";
+    const salawatCnt = Math.max(1, Math.min(100000, parseInt(s.salawat_target_count, 10) || 100));
+    const salawatPresets = ["10", "50", "100", "500", "1000"];
+    if (els.settingSalawatCountPreset) {
+      els.settingSalawatCountPreset.value = salawatPresets.includes(String(salawatCnt)) ? String(salawatCnt) : "custom";
+    }
+    if (els.settingSalawatCustomCount) els.settingSalawatCustomCount.value = String(salawatCnt);
+    if (els.salawatCustomCountWrap) {
+      els.salawatCustomCountWrap.classList.toggle("hidden", salawatPresets.includes(String(salawatCnt)));
+    }
     syncAdhkarReminderInputs();
     syncQuranSettingsInputs();
     syncQuranReminderInputs();
@@ -2636,6 +2682,56 @@
 
   bindReminderTimeInput(els.settingAdhkarMorningTime, "adhkar_morning_time", "06:00");
   bindReminderTimeInput(els.settingAdhkarEveningTime, "adhkar_evening_time", "17:00");
+
+  [
+    [els.settingFastingMonThuReminder, "fasting_mon_thu_enabled"],
+    [els.settingFridayKahfReminder, "friday_kahf_enabled"],
+    [els.settingFridaySalawatReminder, "friday_salawat_enabled"],
+  ].forEach(([cb, key]) => {
+    if (!cb) return;
+    cb.addEventListener("change", async () => {
+      if (cb.checked) {
+        await requestNotifPermissionInContext();
+      }
+      persistReminderSettings({ [key]: Boolean(cb.checked) });
+      await refreshNotifPermissionUI();
+    });
+  });
+
+  bindReminderTimeInput(els.settingFastingMonThuTime, "fasting_mon_thu_time", "18:00");
+  bindReminderTimeInput(els.settingFridayKahfTime, "friday_kahf_time", "09:00");
+  bindReminderTimeInput(els.settingFridaySalawatTime, "friday_salawat_time", "14:00");
+
+  function getSelectedSalawatTargetCount() {
+    const preset = els.settingSalawatCountPreset ? els.settingSalawatCountPreset.value : "100";
+    if (preset !== "custom") return Math.max(1, parseInt(preset, 10) || 100);
+    const custom = els.settingSalawatCustomCount ? parseInt(els.settingSalawatCustomCount.value, 10) : 100;
+    return Math.max(1, Math.min(100000, Number.isFinite(custom) ? custom : 100));
+  }
+
+  if (els.settingSalawatSchedule) {
+    els.settingSalawatSchedule.addEventListener("change", () => {
+      persistReminderSettings({
+        salawat_schedule: els.settingSalawatSchedule.value === "daily" ? "daily" : "friday",
+      });
+    });
+  }
+  if (els.settingSalawatCountPreset) {
+    els.settingSalawatCountPreset.addEventListener("change", () => {
+      const isCustom = els.settingSalawatCountPreset.value === "custom";
+      if (els.salawatCustomCountWrap) els.salawatCustomCountWrap.classList.toggle("hidden", !isCustom);
+      const cnt = getSelectedSalawatTargetCount();
+      if (els.settingSalawatCustomCount && !isCustom) els.settingSalawatCustomCount.value = String(cnt);
+      persistReminderSettings({ salawat_target_count: cnt });
+    });
+  }
+  if (els.settingSalawatCustomCount) {
+    els.settingSalawatCustomCount.addEventListener("change", () => {
+      const cnt = getSelectedSalawatTargetCount();
+      els.settingSalawatCustomCount.value = String(cnt);
+      persistReminderSettings({ salawat_target_count: cnt });
+    });
+  }
 
   function notifPermissionMessage() {
     if (!("Notification" in window)) {
@@ -3130,6 +3226,14 @@
       quran_reminder_time: els.settingQuranReminderTime.value || "18:00",
       quran_followup_enabled: followupDelay > 0,
       quran_followup_delay_hours: followupDelay,
+      fasting_mon_thu_enabled: Boolean(els.settingFastingMonThuReminder && els.settingFastingMonThuReminder.checked),
+      fasting_mon_thu_time: (els.settingFastingMonThuTime && els.settingFastingMonThuTime.value) || "18:00",
+      friday_kahf_enabled: Boolean(els.settingFridayKahfReminder && els.settingFridayKahfReminder.checked),
+      friday_kahf_time: (els.settingFridayKahfTime && els.settingFridayKahfTime.value) || "09:00",
+      friday_salawat_enabled: Boolean(els.settingFridaySalawatReminder && els.settingFridaySalawatReminder.checked),
+      friday_salawat_time: (els.settingFridaySalawatTime && els.settingFridaySalawatTime.value) || "14:00",
+      salawat_schedule: (els.settingSalawatSchedule && els.settingSalawatSchedule.value === "daily") ? "daily" : "friday",
+      salawat_target_count: getSelectedSalawatTargetCount(),
     };
     const res = await fetch("/api/settings", {
       method: "PATCH",
@@ -3855,7 +3959,150 @@
         });
       }
     }
+
+    // Opt-in Fasting: Monday & Thursday (day before: Sunday=0, Wednesday=3 in JS getDay())
+    if (Boolean(s.fasting_mon_thu_enabled)) {
+      const fTime = hhmm(s.fasting_mon_thu_time, "18:00");
+      const [fh, fm] = parseHHMM(fTime, "18:00");
+      for (let offset = 0; offset < 8; offset += 1) {
+        const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, fh, fm, 0, 0);
+        const dow = cand.getDay(); // 0=Sun (for Mon), 3=Wed (for Thu)
+        if ((dow === 0 || dow === 3) && cand.getTime() > now.getTime()) {
+          const dayAr = dow === 0 ? "الاثنين" : "الخميس";
+          reminders.push({
+            id: 1107,
+            key: "fasting_mon_thu",
+            action: "fasting",
+            title: `تذكير بصيام يوم ${dayAr}`,
+            body: `غداً ${dayAr} — صيام نافلة مبارك بإذن الله.`,
+            triggerAtMs: cand.getTime(),
+            time: fTime,
+            isFollowup: false,
+          });
+          break;
+        }
+      }
+    }
+
+    // Opt-in Friday: Surah Al-Kahf (Friday=5 in JS getDay())
+    if (Boolean(s.friday_kahf_enabled)) {
+      const kTime = hhmm(s.friday_kahf_time, "09:00");
+      const [kh, km] = parseHHMM(kTime, "09:00");
+      for (let offset = 0; offset < 8; offset += 1) {
+        const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, kh, km, 0, 0);
+        if (cand.getDay() === 5 && cand.getTime() > now.getTime()) {
+          reminders.push({
+            id: 1108,
+            key: "friday_kahf",
+            action: "friday_kahf",
+            title: "قراءة سورة الكهف",
+            body: "جمعة مباركة — لا تنسَ قراءة سورة الكهف نورٌ ما بين الجمعتين.",
+            triggerAtMs: cand.getTime(),
+            time: kTime,
+            isFollowup: false,
+          });
+          break;
+        }
+      }
+    }
+
+    // Opt-in Salawat on the Prophet (daily OR Friday only, adjustable count & time, no nagging repeats)
+    if (Boolean(s.friday_salawat_enabled)) {
+      const sTime = hhmm(s.friday_salawat_time, "14:00");
+      const [sh, sm] = parseHHMM(sTime, "14:00");
+      const sched = s.salawat_schedule === "daily" ? "daily" : "friday";
+      const targetCnt = Math.max(1, Math.min(100000, parseInt(s.salawat_target_count, 10) || 100));
+      const salawatTitle = "صلِّ على النبي ﷺ";
+      const salawatBody = `صلِّ على النبي ﷺ — وردك اليوم ${toArabicDigits(targetCnt)} مرة.`;
+      if (sched === "daily") {
+        const cand = nextDailyTriggerDate(now, sTime, "14:00", false);
+        reminders.push({
+          id: 1109,
+          key: "salawat_daily",
+          action: "friday_salawat",
+          repeatMode: "daily",
+          title: salawatTitle,
+          body: salawatBody,
+          triggerAtMs: cand.getTime(),
+          time: sTime,
+          isFollowup: false,
+        });
+      } else {
+        for (let offset = 0; offset < 8; offset += 1) {
+          const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, sh, sm, 0, 0);
+          if (cand.getDay() === 5 && cand.getTime() > now.getTime()) {
+            reminders.push({
+              id: 1109,
+              key: "friday_salawat",
+              action: "friday_salawat",
+              repeatMode: "friday",
+              title: salawatTitle,
+              body: salawatBody,
+              triggerAtMs: cand.getTime(),
+              time: sTime,
+              isFollowup: false,
+            });
+            break;
+          }
+        }
+      }
+    }
     return reminders;
+  }
+
+  function salawatTodayKey() {
+    return `tasmee3_salawat_count_${localDayStr(new Date())}`;
+  }
+
+  function getSalawatCountToday() {
+    try {
+      return Math.max(0, parseInt(localStorage.getItem(salawatTodayKey()) || "0", 10) || 0);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function setSalawatCountToday(val) {
+    try {
+      localStorage.setItem(salawatTodayKey(), String(Math.max(0, val)));
+    } catch (_) {}
+  }
+
+  function renderSalawatCounter() {
+    const target = Math.max(1, Math.min(100000, parseInt((state.settings && state.settings.salawat_target_count) || 100, 10) || 100));
+    const current = getSalawatCountToday();
+    const pct = Math.min(100, Math.round((current / target) * 100));
+    const done = current >= target;
+    if (els.salawatTapCount) els.salawatTapCount.textContent = toArabicDigits(current);
+    if (els.salawatProgressText) els.salawatProgressText.textContent = `${toArabicDigits(current)} / ${toArabicDigits(target)}`;
+    if (els.salawatProgressPct) els.salawatProgressPct.textContent = `${toArabicDigits(pct)}٪`;
+    if (els.salawatProgressFill) els.salawatProgressFill.style.width = `${pct}%`;
+    if (els.salawatDoneBanner) els.salawatDoneBanner.classList.toggle("hidden", !done);
+    if (els.btnSalawatTap) els.btnSalawatTap.classList.toggle("is-done", done);
+  }
+
+  function openSalawatView() {
+    renderSalawatCounter();
+    showView("salawat");
+  }
+
+  if (els.btnOpenSalawatCounter) {
+    els.btnOpenSalawatCounter.addEventListener("click", () => openSalawatView());
+  }
+  if (els.btnBackSalawat) {
+    els.btnBackSalawat.addEventListener("click", () => showView("home"));
+  }
+  if (els.btnSalawatTap) {
+    els.btnSalawatTap.addEventListener("click", () => {
+      setSalawatCountToday(getSalawatCountToday() + 1);
+      renderSalawatCounter();
+    });
+  }
+  if (els.btnSalawatReset) {
+    els.btnSalawatReset.addEventListener("click", () => {
+      setSalawatCountToday(0);
+      renderSalawatCounter();
+    });
   }
 
   function handleNotificationAction(action) {
@@ -3866,6 +4113,15 @@
       Promise.resolve(openAdhkarCategory("evening")).catch(() => {});
     } else if (action === "quran_wird") {
       openQuranView();
+    } else if (action === "friday_kahf") {
+      // Surah Al-Kahf (Surah 18) starts on Mushaf page 293
+      Promise.resolve(openQuranView()).then(() => {
+        if (typeof loadQuranPage === "function") {
+          loadQuranPage(293);
+        }
+      }).catch(() => {});
+    } else if (action === "friday_salawat") {
+      openSalawatView();
     }
   }
 
@@ -3988,6 +4244,45 @@
       }
     }
 
+    if (Boolean(s.fasting_mon_thu_enabled)) {
+      const dow = now.getDay(); // 0=Sun (for Mon), 3=Wed (for Thu)
+      if (dow === 0 || dow === 3) {
+        const dayAr = dow === 0 ? "الاثنين" : "الخميس";
+        slots.push({
+          key: "fasting_mon_thu",
+          time: s.fasting_mon_thu_time || "18:00",
+          done: false,
+          title: `تذكير بصيام يوم ${dayAr}`,
+          body: `غداً ${dayAr} — صيام نافلة مبارك بإذن الله.`,
+          action: "fasting",
+        });
+      }
+    }
+    if (Boolean(s.friday_kahf_enabled) && now.getDay() === 5) {
+      slots.push({
+        key: "friday_kahf",
+        time: s.friday_kahf_time || "09:00",
+        done: false,
+        title: "قراءة سورة الكهف",
+        body: "جمعة مباركة — لا تنسَ قراءة سورة الكهف نورٌ ما بين الجمعتين.",
+        action: "friday_kahf",
+      });
+    }
+    if (Boolean(s.friday_salawat_enabled)) {
+      const sched = s.salawat_schedule === "daily" ? "daily" : "friday";
+      if (sched === "daily" || now.getDay() === 5) {
+        const targetCnt = Math.max(1, Math.min(100000, parseInt(s.salawat_target_count, 10) || 100));
+        slots.push({
+          key: sched === "daily" ? "salawat_daily" : "friday_salawat",
+          time: s.friday_salawat_time || "14:00",
+          done: false,
+          title: "صلِّ على النبي ﷺ",
+          body: `صلِّ على النبي ﷺ — وردك اليوم ${toArabicDigits(targetCnt)} مرة.`,
+          action: "friday_salawat",
+        });
+      }
+    }
+
     for (const slot of slots) {
       if (slot.done || nowHHMM !== slot.time) continue;
       const lsKey = `tasmee3_reminded_${today}_${slot.key}`;
@@ -4038,7 +4333,10 @@
       s.adhkar_morning_reminder_enabled ||
       s.adhkar_evening_reminder_enabled ||
       s.adhkar_reminders_enabled ||
-      s.quran_reminder_enabled
+      s.quran_reminder_enabled ||
+      s.fasting_mon_thu_enabled ||
+      s.friday_kahf_enabled ||
+      s.friday_salawat_enabled
     );
     if (!anyOn) return;
     checkDesktopLocalReminders();
@@ -4305,10 +4603,17 @@
       }
       // On desktop/laptop, gently expand line-height to fill remaining vertical
       // whitespace so the mushaf page reads full-height without half-empty gaps.
-      if (isDesktop && fits() && host.scrollHeight < host.clientHeight * 0.94) {
+      // Note: host.scrollHeight is always >= host.clientHeight, so measure the
+      // actual rendered content bottom relative to host's top instead.
+      const measureContentHeight = () => {
+        const last = host.lastElementChild;
+        if (!last) return 0;
+        return last.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
+      };
+      if (isDesktop && fits() && measureContentHeight() < host.clientHeight * 0.93) {
         let lhLo = result.lineHeight;
-        let lhHi = 2.45;
-        for (let i = 0; i < 7; i += 1) {
+        let lhHi = 2.85;
+        for (let i = 0; i < 8; i += 1) {
           const lhMid = Number(((lhLo + lhHi) / 2).toFixed(3));
           host.style.setProperty("--quran-fit-line-height", String(lhMid));
           if (fits()) lhLo = lhMid;
@@ -5766,7 +6071,13 @@
     refreshNotifDiagnostics();
     const pending = state.pendingNotifAction;
     state.pendingNotifAction = null;
-    if (pending) handleNotificationAction(pending);
+    if (pending) {
+      handleNotificationAction(pending);
+    } else if (window.location.hash === "#salawat") {
+      openSalawatView();
+    } else if (window.location.hash === "#settings") {
+      showView("settings");
+    }
   }
 
   // Remove any credentials/state left by the retired online mode.
@@ -5959,6 +6270,8 @@
     { id: "ajamy", name_ar: "أحمد بن علي العجمي", style_ar: "مرتل" },
   ];
   const previewAudio = new Audio();
+  let previewObjectUrl = null;
+  let sheikhObjectUrl = null;
   let playerAutoHideTimer = null;
 
   function reciterNameAr(id) {
@@ -6059,8 +6372,18 @@
         const rid = previewBtn.dataset.reciterId;
         try {
           previewAudio.pause();
-          previewAudio.src = `/api/listen?surah=1&ayah=1&reciter=${encodeURIComponent(rid)}`;
-          await previewAudio.play();
+          const res = await fetch(`/api/listen?surah=1&ayah=1&reciter=${encodeURIComponent(rid)}`, {
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const blob = await res.blob();
+            if (previewObjectUrl) {
+              try { URL.revokeObjectURL(previewObjectUrl); } catch (_) {}
+            }
+            previewObjectUrl = URL.createObjectURL(blob);
+            previewAudio.src = previewObjectUrl;
+            await previewAudio.play();
+          }
         } catch (_) {}
         return;
       }
@@ -6198,7 +6521,7 @@
 
     const url = `/api/listen?surah=${sheikhState.surah}&ayah=${sheikhState.ayah}&reciter=${encodeURIComponent(rec)}`;
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) {
         let msg = "يحتاج الاستماع الأول لهذه الآية إلى اتصال بالإنترنت.";
         try {
@@ -6209,8 +6532,11 @@
         return;
       }
       const blob = await res.blob();
-      const objUrl = URL.createObjectURL(blob);
-      sheikhAudio.src = objUrl;
+      if (sheikhObjectUrl) {
+        try { URL.revokeObjectURL(sheikhObjectUrl); } catch (_) {}
+      }
+      sheikhObjectUrl = URL.createObjectURL(blob);
+      sheikhAudio.src = sheikhObjectUrl;
       sheikhAudio.playbackRate = sheikhState.speed;
       await sheikhAudio.play();
       if (els.btnSheikhPlayPause) els.btnSheikhPlayPause.textContent = "⏸";

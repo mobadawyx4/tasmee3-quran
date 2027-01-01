@@ -32,7 +32,32 @@
   const AUDIO_CACHE_LIMIT_BYTES = 160 * 1024 * 1024;
   const AUDIO_ERROR_DETAIL =
     "تعذر تشغيل التلاوة الصحيحة: يتطلب الاستماع للآية اتصالاً بالإنترنت في المرة الأولى فقط (الملفات الصوتية غير مضمّنة في البرنامج).";
-  const HUSARY_BASE_URL = "https://everyayah.com/data/Husary_128kbps/";
+  const DEFAULT_RECITER_ID = "alafasy";
+  const RECITER_FOLDERS = {
+    alafasy: "Alafasy_128kbps",
+    husary: "Husary_128kbps",
+    minshawy: "Minshawy_Murattal_128kbps",
+    abdulbasit: "Abdul_Basit_Murattal_192kbps",
+    ghamdi: "Ghamadi_40kbps",
+    shuraim: "Saood_ash-Shuraym_128kbps",
+    muaiqly: "MaherAlMuaiqly128kbps",
+    juhani: "Abdullaah_3awwaad_Al-Juhaynee_128kbps",
+    sudais: "Abdurrahmaan_As-Sudais_192kbps",
+    dussary: "Yasser_Ad-Dussary_128kbps",
+    qatami: "Nasser_Alqatami_128kbps",
+    ayyoub: "Muhammad_Ayyoub_128kbps",
+    shatri: "Abu_Bakr_Ash-Shaatree_128kbps",
+    rifai: "Hani_Rifai_192kbps",
+    hudhaify: "Hudhaify_128kbps",
+    ajamy: "ahmed_ibn_ali_al_ajamy_128kbps",
+  };
+  function resolveReciterInfo(rawId) {
+    const id = String(rawId || DEFAULT_RECITER_ID).trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(RECITER_FOLDERS, id)) {
+      return { id, folder: RECITER_FOLDERS[id] };
+    }
+    return { id: DEFAULT_RECITER_ID, folder: RECITER_FOLDERS[DEFAULT_RECITER_ID] };
+  }
   const UPDATE_API_URL =
     "https://api.github.com/repos/mobadawyx4/tasmee3-quran/releases/latest";
   const UPDATE_LATEST_PAGE_URL =
@@ -290,6 +315,16 @@
       req.onsuccess = () => {
         const cursor = req.result;
         if (cursor) {
+          const k = String(cursor.key || "");
+          // Evict legacy reciter-less cache keys ("surah:ayah") so stale Husary audio
+          // can never be served for another reciter.
+          if (/^\d+:\d+$/.test(k)) {
+            try {
+              cursor.delete();
+            } catch (_) {}
+            cursor.continue();
+            return;
+          }
           const val = cursor.value || {};
           entries.push({
             key: cursor.key,
@@ -1710,13 +1745,18 @@
       return jsonResponse(400, { detail: "رقم السورة أو الآية غير صالح." });
     }
 
-    const key = `${surah}:${ayah}`;
+    const rec = resolveReciterInfo(url.searchParams.get("reciter"));
+    const key = `${rec.id}:${surah}:${ayah}`;
     try {
       const cached = await idbGet("audio", key);
       if (cached && cached.data && cached.data.byteLength >= 512) {
         return new Response(cached.data, {
           status: 200,
-          headers: { "content-type": "audio/mpeg", "cache-control": "no-store" },
+          headers: {
+            "content-type": "audio/mpeg",
+            "cache-control": "no-store",
+            "x-tasmee3-reciter": rec.id,
+          },
         });
       }
     } catch (_) {}
@@ -1725,9 +1765,10 @@
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15000);
       const fileName = `${String(surah).padStart(3, "0")}${String(ayah).padStart(3, "0")}.mp3`;
+      const upstreamUrl = `https://everyayah.com/data/${rec.folder}/${fileName}`;
       let response;
       try {
-        response = await originalFetch(`${HUSARY_BASE_URL}${fileName}`, {
+        response = await originalFetch(upstreamUrl, {
           signal: controller.signal,
           cache: "no-store",
         });
@@ -1741,6 +1782,7 @@
       try {
         await idbPut("audio", key, {
           data: stored,
+          reciter: rec.id,
           savedAt: Date.now(),
           size: stored.byteLength,
         });
@@ -1748,7 +1790,11 @@
       } catch (_) {}
       return new Response(buffer.slice(0), {
         status: 200,
-        headers: { "content-type": "audio/mpeg", "cache-control": "no-store" },
+        headers: {
+          "content-type": "audio/mpeg",
+          "cache-control": "no-store",
+          "x-tasmee3-reciter": rec.id,
+        },
       });
     } catch (_) {
       return jsonResponse(503, { detail: AUDIO_ERROR_DETAIL });

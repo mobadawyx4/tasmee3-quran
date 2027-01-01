@@ -29,7 +29,10 @@ public final class ReminderScheduler {
     public static final String EXTRA_BODY = "tasmee3_notif_body";
     public static final String EXTRA_IS_FOLLOWUP = "tasmee3_notif_followup";
 
-    private static final int[] KNOWN_IDS = new int[]{1001, 1002, 1003, 1004, 1098};
+    private static final int[] KNOWN_IDS = new int[]{
+        1001, 1002, 1003, 1004, 1098,
+        1105, 1106, 1107, 1108, 1109
+    };
     private static final long DAY_MS = 24L * 60L * 60L * 1000L;
 
     private ReminderScheduler() {}
@@ -43,10 +46,10 @@ public final class ReminderScheduler {
 
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "تذكيرات الأذكار والورد",
+                "تذكيرات سمّع المحلية",
                 NotificationManager.IMPORTANCE_DEFAULT
             );
-            channel.setDescription("تذكيرات محلية لأذكار الصباح والمساء والورد القرآني اليومي");
+            channel.setDescription("تذكيرات محلية للأذكار والورد القرآني والصيام وسورة الكهف والصلاة على النبي ﷺ");
             channel.enableVibration(true);
             nm.createNotificationChannel(channel);
         }
@@ -109,16 +112,13 @@ public final class ReminderScheduler {
                 long triggerAtMs = item.optLong("triggerAtMs", 0L);
                 boolean isFollowup = item.optBoolean("isFollowup", false);
                 String localTime = item.optString("time", "");
+                String key = item.optString("key", "");
+                String repeatMode = item.optString("repeatMode", "");
                 if (triggerAtMs <= now) {
                     if (isFollowup) {
                         continue;
                     }
-                    if (!localTime.isEmpty()) {
-                        triggerAtMs = nextTriggerForLocalTime(localTime, now);
-                    } else {
-                        long daysBehind = ((now - triggerAtMs) / DAY_MS) + 1L;
-                        triggerAtMs += daysBehind * DAY_MS;
-                    }
+                    triggerAtMs = nextTriggerForItem(key, repeatMode, localTime, triggerAtMs, now);
                     item.put("triggerAtMs", triggerAtMs);
                 }
                 scheduleOne(context, item, triggerAtMs);
@@ -149,13 +149,9 @@ public final class ReminderScheduler {
                 }
                 long triggerAtMs = item.optLong("triggerAtMs", now);
                 String localTime = item.optString("time", "");
-                if (!localTime.isEmpty()) {
-                    triggerAtMs = nextTriggerForLocalTime(localTime, Math.max(now, triggerAtMs));
-                } else {
-                    while (triggerAtMs <= now) {
-                        triggerAtMs += DAY_MS;
-                    }
-                }
+                String key = item.optString("key", "");
+                String repeatMode = item.optString("repeatMode", "");
+                triggerAtMs = nextTriggerForItem(key, repeatMode, localTime, triggerAtMs, Math.max(now, triggerAtMs));
                 item.put("triggerAtMs", triggerAtMs);
                 scheduleOne(context, item, triggerAtMs);
                 changed = true;
@@ -167,6 +163,54 @@ public final class ReminderScheduler {
         } catch (Exception e) {
             Log.w(TAG, "Failed to roll forward daily reminder", e);
         }
+    }
+
+    private static long nextTriggerForItem(
+        String key,
+        String repeatMode,
+        String hhmm,
+        long prevTriggerMs,
+        long afterMs
+    ) {
+        boolean isFriday = "friday".equals(repeatMode)
+            || "friday_kahf".equals(key)
+            || "friday_salawat".equals(key);
+        boolean isMonThu = "mon_thu".equals(repeatMode)
+            || "fasting_mon_thu".equals(key);
+        if (hhmm != null && !hhmm.isEmpty()) {
+            try {
+                String[] parts = hhmm.split(":");
+                int hour = Integer.parseInt(parts[0].trim());
+                int minute = Integer.parseInt(parts[1].trim());
+                if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+                    Calendar cal = Calendar.getInstance();
+                    cal.setTimeInMillis(afterMs);
+                    cal.set(Calendar.HOUR_OF_DAY, hour);
+                    cal.set(Calendar.MINUTE, minute);
+                    cal.set(Calendar.SECOND, 0);
+                    cal.set(Calendar.MILLISECOND, 0);
+                    for (int guard = 0; guard < 14; guard++) {
+                        if (cal.getTimeInMillis() > afterMs) {
+                            int dow = cal.get(Calendar.DAY_OF_WEEK);
+                            if (isFriday) {
+                                if (dow == Calendar.FRIDAY) return cal.getTimeInMillis();
+                            } else if (isMonThu) {
+                                if (dow == Calendar.SUNDAY || dow == Calendar.WEDNESDAY) return cal.getTimeInMillis();
+                            } else {
+                                return cal.getTimeInMillis();
+                            }
+                        }
+                        cal.add(Calendar.DAY_OF_MONTH, 1);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        long step = isFriday ? (7L * DAY_MS) : DAY_MS;
+        long t = prevTriggerMs > 0 ? prevTriggerMs : afterMs;
+        while (t <= afterMs) {
+            t += step;
+        }
+        return t;
     }
 
     private static long nextTriggerForLocalTime(String hhmm, long afterMs) {

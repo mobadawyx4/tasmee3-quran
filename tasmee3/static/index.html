@@ -885,6 +885,34 @@
   </section>
 
   <!-- ===================================================================
+       VIEW 4B: SALAWAT COUNTER («الصلاة على النبي ﷺ»)
+       =================================================================== -->
+  <section id="view-salawat" class="app-view hidden" aria-label="عدّاد الصلاة على النبي">
+    <div class="view-header">
+      <button id="btn-back-salawat" class="btn btn-ghost" type="button">→ الرئيسية</button>
+      <h2>الصلاة على النبي ﷺ</h2>
+      <button id="btn-salawat-reset" class="btn btn-ghost btn-sm" type="button">إعادة ضبط</button>
+    </div>
+    <div class="card salawat-counter-card">
+      <p class="salawat-phrase">اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ</p>
+      <div class="salawat-progress-head">
+        <span id="salawat-progress-text" class="salawat-progress-text">٠ / ١٠٠</span>
+        <span id="salawat-progress-pct" class="salawat-progress-pct">٠٪</span>
+      </div>
+      <div class="salawat-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="salawat-progress-fill" class="salawat-progress-fill" style="width: 0%"></div>
+      </div>
+      <div id="salawat-done-banner" class="salawat-done-banner hidden" role="status">
+        تقبّل الله — أتممت ورد الصلاة على النبي ﷺ اليوم.
+      </div>
+      <button id="btn-salawat-tap" class="salawat-tap-btn" type="button" aria-label="تسبيحة صلاة على النبي">
+        <span id="salawat-tap-count" class="salawat-tap-count">٠</span>
+        <span class="salawat-tap-hint">اضغط للصلاة على النبي ﷺ</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===================================================================
        VIEW 5: SETTINGS («الإعدادات»)
        =================================================================== -->
   <section id="view-settings" class="app-view hidden" aria-label="الإعدادات">
@@ -1048,6 +1076,61 @@
               <input id="setting-adhkar-evening-time" type="time" value="17:00" aria-label="وقت أذكار المساء" />
               <input id="setting-adhkar-evening-reminder" type="checkbox" />
             </div>
+          </div>
+          <div class="setting-row setting-row-plain">
+            <div class="setting-copy">
+              <label for="setting-fasting-mon-thu-reminder" class="setting-title">تذكير صيام الاثنين والخميس</label>
+              <p class="setting-note">يُذكّرك مساء اليوم السابق (الأحد والأربعاء) — معطّل افتراضياً.</p>
+            </div>
+            <div class="reminder-inline-controls">
+              <input id="setting-fasting-mon-thu-time" type="time" value="18:00" aria-label="وقت تذكير صيام الاثنين والخميس" />
+              <input id="setting-fasting-mon-thu-reminder" type="checkbox" />
+            </div>
+          </div>
+          <div class="setting-row setting-row-plain">
+            <div class="setting-copy">
+              <label for="setting-friday-kahf-reminder" class="setting-title">تذكير سورة الكهف (يوم الجمعة)</label>
+              <p class="setting-note">صباح الجمعة — الضغط على الإشعار يفتح سورة الكهف في المصحف.</p>
+            </div>
+            <div class="reminder-inline-controls">
+              <input id="setting-friday-kahf-time" type="time" value="09:00" aria-label="وقت تذكير سورة الكهف" />
+              <input id="setting-friday-kahf-reminder" type="checkbox" />
+            </div>
+          </div>
+          <div class="setting-row setting-row-plain">
+            <div class="setting-copy">
+              <label for="setting-friday-salawat-reminder" class="setting-title">تذكير الصلاة على النبي ﷺ</label>
+              <p class="setting-note">تذكير بسيط ومحترم (مرة واحدة بلا إلحاح) — الضغط عليه يفتح عدّاد الصلاة على النبي ﷺ.</p>
+            </div>
+            <div class="reminder-inline-controls">
+              <input id="setting-friday-salawat-time" type="time" value="14:00" aria-label="وقت تذكير الصلاة على النبي" />
+              <input id="setting-friday-salawat-reminder" type="checkbox" />
+            </div>
+          </div>
+          <div id="salawat-subcontrols" class="reminder-times-row salawat-subcontrols">
+            <label class="time-field">
+              <span>التكرار</span>
+              <select id="setting-salawat-schedule">
+                <option value="friday">يوم الجمعة فقط</option>
+                <option value="daily">يومياً</option>
+              </select>
+            </label>
+            <label class="time-field">
+              <span>العدد المستهدف</span>
+              <select id="setting-salawat-count-preset">
+                <option value="10">١٠ مرات</option>
+                <option value="50">٥٠ مرة</option>
+                <option value="100" selected>١٠٠ مرة</option>
+                <option value="500">٥٠٠ مرة</option>
+                <option value="1000">١٠٠٠ مرة</option>
+                <option value="custom">عدد مخصص</option>
+              </select>
+            </label>
+            <label id="salawat-custom-count-wrap" class="time-field hidden">
+              <span>عدد مخصص</span>
+              <input id="setting-salawat-custom-count" type="number" min="1" max="100000" value="100" />
+            </label>
+            <button id="btn-open-salawat-counter" class="btn btn-ghost btn-sm" type="button">فتح العدّاد ﷺ</button>
           </div>
           <div class="reminder-actions-row">
             <button id="btn-test-notification" class="btn btn-ghost btn-sm" type="button">اختبار الإشعار</button>

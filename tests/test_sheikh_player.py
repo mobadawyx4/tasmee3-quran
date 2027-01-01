@@ -96,3 +96,68 @@ def test_mushaf_redesign_markup_and_styles():
         "sheikh-waveform",
     ):
         assert token in js, f"Missing {token} in app.js"
+
+
+def test_all_16_reciters_have_distinct_urls_and_mobile_bootstrap_mapping():
+    from tasmee3.reciter import RECITERS
+
+    assert len(RECITERS) == 16
+    urls = [everyayah_url(rid, 1, 1) for rid in RECITERS]
+    assert len(set(urls)) == 16, "Every reciter must map to a distinct EveryAyah URL"
+
+    root = Path(__file__).resolve().parents[1]
+    bootstrap = (root / "mobile" / "src" / "www" / "bootstrap.js").read_text(encoding="utf-8")
+    assert "HUSARY_BASE_URL" not in bootstrap, "Hardcoded HUSARY_BASE_URL must be removed"
+    assert "${rec.id}:${surah}:${ayah}" in bootstrap, "Mobile audio cache key must include reciter"
+    for rid, info in RECITERS.items():
+        assert f'{rid}: "{info["folder"]}"' in bootstrap, f"Missing {rid} folder in mobile bootstrap"
+
+
+def test_api_listen_serves_distinct_reciters_and_separate_cache(tmp_path: Path, monkeypatch):
+    import hashlib
+    import httpx
+    from fastapi.testclient import TestClient
+    from tasmee3.api.app import create_app
+
+    cache_dir = tmp_path / "recitations" / "Husary_128kbps"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("tasmee3.api.app.get_recitation_cache_dir", lambda: cache_dir)
+
+    seen_urls: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, url: str):
+            self.content = (f"MP3-DATA-FOR-{url}-" + ("x" * 1024)).encode("utf-8")
+
+        def raise_for_status(self):
+            return None
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url: str):
+            seen_urls.append(url)
+            return _FakeResp(url)
+
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+
+    storage = LocalStorage(db_path=tmp_path / "h.db")
+    app = create_app(storage=storage)
+    client = TestClient(app)
+
+    hashes: dict[str, str] = {}
+    for rid in ("alafasy", "husary", "minshawy", "abdulbasit"):
+        res = client.get(f"/api/listen?surah=1&ayah=1&reciter={rid}")
+        assert res.status_code == 200
+        assert res.headers.get("x-tasmee3-reciter") == rid
+        hashes[rid] = hashlib.sha256(res.content).hexdigest()
+
+    assert len(set(hashes.values())) == 4, "Each reciter must return distinct audio bytes"
+    assert len(set(seen_urls)) == 4, "Each reciter must fetch its own EveryAyah URL"

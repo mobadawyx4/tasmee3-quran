@@ -39,6 +39,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "quran_reminder_time": "18:00",
     "quran_followup_enabled": True,
     "quran_followup_delay_hours": 3,
+    "fasting_mon_thu_enabled": False,
+    "fasting_mon_thu_time": "18:00",
+    "friday_kahf_enabled": False,
+    "friday_kahf_time": "09:00",
+    "friday_salawat_enabled": False,
+    "friday_salawat_time": "14:00",
+    "salawat_schedule": "friday",  # "friday" | "daily"
+    "salawat_target_count": 100,
 }
 
 
@@ -293,6 +301,36 @@ class LocalStorage:
             if not _HHMM_RE.match(t_val):
                 raise ValueError("adhkar_evening_time must be in HH:MM 24-hour format.")
             cleaned["adhkar_evening_time"] = t_val
+        for bool_key in (
+            "fasting_mon_thu_enabled",
+            "friday_kahf_enabled",
+            "friday_salawat_enabled",
+        ):
+            if bool_key in updates:
+                cleaned[bool_key] = bool(updates[bool_key])
+        for time_key in (
+            "fasting_mon_thu_time",
+            "friday_kahf_time",
+            "friday_salawat_time",
+        ):
+            if time_key in updates:
+                t_val = str(updates[time_key]).strip()
+                if not _HHMM_RE.match(t_val):
+                    raise ValueError(f"{time_key} must be in HH:MM 24-hour format.")
+                cleaned[time_key] = t_val
+        if "salawat_schedule" in updates:
+            s_sched = str(updates["salawat_schedule"]).strip().lower()
+            if s_sched not in ("friday", "daily"):
+                raise ValueError("salawat_schedule must be 'friday' or 'daily'.")
+            cleaned["salawat_schedule"] = s_sched
+        if "salawat_target_count" in updates:
+            try:
+                s_cnt = int(updates["salawat_target_count"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("salawat_target_count must be an integer.") from exc
+            if s_cnt < 1 or s_cnt > 100000:
+                raise ValueError("salawat_target_count must be between 1 and 100000.")
+            cleaned["salawat_target_count"] = s_cnt
         if "quran_wird_mode" in updates:
             q_mode = str(updates["quran_wird_mode"]).strip()
             if q_mode not in ("pages", "khatmah"):
