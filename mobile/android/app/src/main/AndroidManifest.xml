@@ -19,6 +19,7 @@
     <!-- Audio recording, background playback and offline local audio and cached recitation -->
     <!-- Audio recording, background playback and offline local audio and cached recitation -->
     <!-- Audio recording, background playback and offline local audio and cached recitation -->
+    <!-- Audio recording, background playback and offline local audio and cached recitation -->
     <application
         android:enableOnBackInvokedCallback="true"
         android:largeHeap="true"

@@ -65,7 +65,11 @@
   const UPDATE_ASSET_NAME = "Tasmee3-Android.apk";
   const UPDATE_DOWNLOAD_BASE =
     "https://github.com/mobadawyx4/tasmee3-quran/releases/download";
+  const UPDATE_RAW_PACKAGE_URL =
+    "https://raw.githubusercontent.com/mobadawyx4/tasmee3-quran/main/mobile/package.json";
   const UPDATE_DISMISSED_KEY = "tasmee3_dismissed_update_version";
+  const UPDATE_AUTO_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+  const UPDATE_RETRY_AFTER_ERROR_MS = 60 * 1000;
   const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
 
   const originalFetch = window.fetch.bind(window);
@@ -573,6 +577,8 @@
     appInfo: null,
     latest: null,
     inFlight: null,
+    lastCheckedAt: 0,
+    lastCheckSucceeded: false,
     statusEl: null,
     buttonEl: null,
     banner: null,
@@ -621,8 +627,12 @@
       try {
         const info = await App.getInfo();
         if (info && (info.version || info.build)) {
-          updateState.appInfo = info;
-          return info;
+          const normalized = {
+            version: String(info.version || "").trim() || MOBILE_VERSION,
+            build: String(info.build || "").trim(),
+          };
+          updateState.appInfo = normalized;
+          return normalized;
         }
       } catch (_) {}
     }
@@ -647,32 +657,55 @@
     return true;
   }
 
-  async function fetchLatestReleaseFallback() {
+  function buildFallbackReleaseFromTag(rawTag, htmlUrl) {
+    const cleaned = String(rawTag || "").trim().replace(/^v/i, "");
+    if (!cleaned || !/^\d+(?:\.\d+)+$/.test(cleaned)) {
+      throw new Error("Invalid fallback release tag");
+    }
+    const tag = `v${cleaned}`;
+    return {
+      tag_name: tag,
+      html_url: htmlUrl || `https://github.com/mobadawyx4/tasmee3-quran/releases/tag/${encodeURIComponent(tag)}`,
+      body: "",
+      assets: [
+        {
+          name: UPDATE_ASSET_NAME,
+          browser_download_url: `${UPDATE_DOWNLOAD_BASE}/${encodeURIComponent(tag)}/${UPDATE_ASSET_NAME}`,
+          size: 0,
+        },
+      ],
+    };
+  }
+
+  async function fetchLatestReleaseViaNativeRedirect() {
+    const CapacitorHttp = getPlugin("CapacitorHttp");
+    if (!CapacitorHttp || typeof CapacitorHttp.get !== "function") {
+      throw new Error("CapacitorHttp unavailable");
+    }
+    const response = await CapacitorHttp.get({
+      url: UPDATE_LATEST_PAGE_URL,
+      readTimeout: 10000,
+      connectTimeout: 10000,
+    });
+    const finalUrl = String((response && response.url) || "");
+    const m = finalUrl.match(/\/releases\/tag\/(v?[\d.]+)\b/i);
+    if (!m) throw new Error("Could not parse latest release tag from native redirect");
+    return buildFallbackReleaseFromTag(m[1], finalUrl);
+  }
+
+  async function fetchLatestReleaseViaRawPackage() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await originalFetch(UPDATE_LATEST_PAGE_URL, {
+      const response = await originalFetch(UPDATE_RAW_PACKAGE_URL, {
         method: "GET",
-        redirect: "follow",
         cache: "no-store",
         signal: controller.signal,
       });
-      const finalUrl = String(response.url || "");
-      const m = finalUrl.match(/\/releases\/tag\/(v?[\d.]+)\b/i);
-      if (!m) throw new Error("Could not parse latest release tag from redirect");
-      const tag = m[1];
-      return {
-        tag_name: tag,
-        html_url: finalUrl,
-        body: "",
-        assets: [
-          {
-            name: UPDATE_ASSET_NAME,
-            browser_download_url: `${UPDATE_DOWNLOAD_BASE}/${encodeURIComponent(tag)}/${UPDATE_ASSET_NAME}`,
-            size: 0,
-          },
-        ],
-      };
+      if (!response.ok) throw new Error(`Raw package.json HTTP ${response.status}`);
+      const pkg = await response.json();
+      const version = String((pkg && pkg.version) || "").trim();
+      return buildFallbackReleaseFromTag(version, "");
     } finally {
       clearTimeout(timer);
     }
@@ -694,8 +727,13 @@
       if (!response.ok) throw new Error(`GitHub release HTTP ${response.status}`);
       return await response.json();
     } catch (apiErr) {
-      console.warn("[tasmee3-mobile] GitHub API failed, falling back to releases/latest redirect", apiErr);
-      return await fetchLatestReleaseFallback();
+      console.warn("[tasmee3-mobile] GitHub API failed, trying fallbacks", apiErr);
+      try {
+        return await fetchLatestReleaseViaNativeRedirect();
+      } catch (nativeErr) {
+        console.warn("[tasmee3-mobile] Native redirect fallback failed, trying raw package.json", nativeErr);
+        return await fetchLatestReleaseViaRawPackage();
+      }
     } finally {
       clearTimeout(timer);
     }
@@ -703,17 +741,31 @@
 
   function buildUpdateInfo(release, installedVersion) {
     if (!release || typeof release !== "object") return null;
+    if (release.draft || release.prerelease) return null;
     const tag = String(release.tag_name || "").trim();
     const latestVersion = tag.replace(/^v/i, "");
     if (!latestVersion) return null;
     if (compareVersions(latestVersion, installedVersion) <= 0) return null;
     const assets = Array.isArray(release.assets) ? release.assets : [];
+    const expectedName = UPDATE_ASSET_NAME.toLowerCase();
     const asset =
-      assets.find((item) => item && item.name === UPDATE_ASSET_NAME && item.browser_download_url) ||
-      assets.find((item) => item && typeof item.name === "string" && item.name.toLowerCase().endsWith(".apk") && item.browser_download_url);
+      assets.find(
+        (item) =>
+          item &&
+          typeof item.name === "string" &&
+          item.name.toLowerCase() === expectedName &&
+          item.browser_download_url
+      ) ||
+      assets.find(
+        (item) =>
+          item &&
+          typeof item.name === "string" &&
+          item.name.toLowerCase().endsWith(".apk") &&
+          item.browser_download_url
+      );
     const downloadUrl = asset
       ? String(asset.browser_download_url)
-      : String(release.html_url || UPDATE_LATEST_PAGE_URL);
+      : `${UPDATE_DOWNLOAD_BASE}/${encodeURIComponent(tag)}/${UPDATE_ASSET_NAME}`;
     return {
       tag,
       latestVersion,
@@ -723,6 +775,12 @@
       releaseUrl: String(release.html_url || UPDATE_LATEST_PAGE_URL),
       notes: String(release.body || ""),
     };
+  }
+
+  function clearDismissedUpdateVersion() {
+    try {
+      localStorage.removeItem(UPDATE_DISMISSED_KEY);
+    } catch (_) {}
   }
 
   function getDismissedUpdateVersion() {
@@ -827,10 +885,19 @@
     banner.classList.remove("hidden");
   }
 
-  async function checkForUpdates({ manual = false } = {}) {
+  async function checkForUpdates({ manual = false, force = false } = {}) {
     if (!isAndroidNative()) {
       if (manual) setUpdateStatus("تحديثات التطبيق متاحة على أندرويد فقط.");
       return null;
+    }
+    if (!manual && !force && updateState.lastCheckedAt > 0) {
+      const elapsed = Date.now() - updateState.lastCheckedAt;
+      const minInterval = updateState.lastCheckSucceeded
+        ? UPDATE_AUTO_CHECK_INTERVAL_MS
+        : UPDATE_RETRY_AFTER_ERROR_MS;
+      if (elapsed < minInterval) {
+        return updateState.latest;
+      }
     }
     if (updateState.inFlight) {
       if (!manual) return updateState.inFlight;
@@ -848,10 +915,16 @@
         return null;
       }
       const info = await getInstalledAppInfo();
+      const installedVersion = (info && info.version) || MOBILE_VERSION;
       if (manual) setUpdateStatus("جارٍ التحقق من وجود تحديث...");
       const release = await fetchLatestRelease();
-      const update = buildUpdateInfo(release, info.version || MOBILE_VERSION);
+      updateState.lastCheckedAt = Date.now();
+      updateState.lastCheckSucceeded = true;
+      const update = buildUpdateInfo(release, installedVersion);
       if (update) {
+        if (manual) {
+          clearDismissedUpdateVersion();
+        }
         const dismissed = getDismissedUpdateVersion();
         const isDismissedSameOrNewer =
           !manual && dismissed && compareVersions(dismissed, update.latestVersion) >= 0;
@@ -859,16 +932,18 @@
           showUpdateBanner(update);
         }
         if (manual) {
+          const sizeText = formatSizeBytes(update.size);
           setUpdateStatus(
-            `يوجد تحديث جديد: الإصدار ${update.latestVersion} (لديك ${update.currentVersion}).`
+            `يوجد تحديث جديد: الإصدار ${update.latestVersion} (لديك ${update.currentVersion})` +
+              (sizeText ? ` — الحجم ${sizeText}` : "") +
+              "."
           );
         }
         return update;
       }
+      updateState.latest = null;
       if (manual) {
-        setUpdateStatus(
-          `أنت تستخدم أحدث إصدار (${info.version || MOBILE_VERSION}).`
-        );
+        setUpdateStatus(`أنت تستخدم أحدث إصدار (${installedVersion}).`);
       }
       return null;
     })();
@@ -877,8 +952,10 @@
     try {
       return await run;
     } catch (err) {
+      updateState.lastCheckedAt = Date.now();
+      updateState.lastCheckSucceeded = false;
       console.warn("[tasmee3-mobile] update check failed", err);
-      if (manual) setUpdateStatus("تعذر التحقق من التحديثات حالياً. حاول لاحقاً.");
+      if (manual) setUpdateStatus("تعذر التحقق من التحديثات حالياً. تأكد من الاتصال بالإنترنت وحاول لاحقاً.");
       return null;
     } finally {
       if (updateState.inFlight === run) updateState.inFlight = null;
@@ -931,8 +1008,16 @@
       .catch(() => {});
     // Launch check runs after the UI is usable and fails silently offline.
     setTimeout(() => {
-      checkForUpdates({ manual: false }).catch(() => {});
+      checkForUpdates({ manual: false, force: true }).catch(() => {});
     }, 1200);
+    // Also re-check when returning to the app from background (throttled).
+    const onResumeCheck = () => {
+      checkForUpdates({ manual: false }).catch(() => {});
+    };
+    window.addEventListener("tasmee3:resume", onResumeCheck);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") onResumeCheck();
+    });
   }
 
   // -------------------------------------------------------------------------
