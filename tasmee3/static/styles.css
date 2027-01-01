@@ -5470,107 +5470,306 @@ html, body {
 
 
 /* ===================================================================
-   REDESIGNED MODERN TOP NAVIGATION (BROWN + GOLD, DESKTOP & 360px PHONE)
+   REDESIGNED HOME HUB: HERO FIRST + PROMINENT WIRD/ADHKAR + COMPACT SHORTCUTS
+   (BROWN + GOLD ONLY, NO GREEN, DESKTOP & 360px PHONE)
    =================================================================== */
 
-.home-topbar-nav .nav-pill-btn {
-  position: relative;
-  display: inline-flex;
+.home-topbar {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 14px 20px 0;
+  width: 100%;
+  display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  min-height: 44px;
-  padding: 6px 14px 6px 10px;
-  border-radius: 14px;
-  border: 1px solid rgba(139, 105, 20, 0.24);
-  background: var(--surface, #fffdf7);
-  color: var(--text, #3b2816);
-  font-weight: 700;
-  font-size: 0.88rem;
-  box-shadow: 0 2px 8px rgba(80, 54, 18, 0.05);
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }
 
-.home-topbar-nav .nav-pill-btn:hover {
-  transform: translateY(-1px);
-  border-color: rgba(197, 155, 39, 0.65);
-  box-shadow: 0 6px 16px rgba(139, 105, 20, 0.14);
+.home-main {
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 8px 20px 36px;
 }
 
-.nav-icon-badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
+.home-hero {
+  text-align: center;
+  margin-bottom: 22px;
+}
+
+.home-brand-lockup {
+  margin-bottom: 10px;
+}
+
+.home-search-wrap {
+  margin-bottom: 20px;
+}
+
+.home-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+/* Prominent 2-column primary tiles: الورد القرآني + الأذكار */
+.home-primary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.home-primary-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(180, 132, 40, 0.32);
+  background: linear-gradient(145deg, #fffdf9 0%, #f7efe2 100%);
+  color: var(--text);
+  font-family: inherit;
+  text-align: right;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(107, 68, 35, 0.08);
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.home-primary-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+  box-shadow: 0 8px 20px rgba(107, 68, 35, 0.14);
+}
+
+.primary-tile-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(197, 155, 39, 0.2), rgba(139, 105, 20, 0.1));
-  color: #8b6914;
+  background: linear-gradient(135deg, rgba(180, 132, 40, 0.22), rgba(107, 68, 35, 0.12));
+  color: var(--accent);
   flex-shrink: 0;
 }
 
-.nav-icon-badge .ui-icon {
-  width: 18px;
-  height: 18px;
+.primary-tile-icon .ui-icon {
+  width: 22px;
+  height: 22px;
 }
 
-.nav-pill-label {
+.primary-tile-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.primary-tile-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.primary-tile-sub {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Compact 3-column shortcut tiles: أحاديث صحيحة، السبحة، أخطائي */
+.home-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.home-shortcut-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 8px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(58, 38, 18, 0.04);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.home-shortcut-tile:hover {
+  transform: translateY(-1px);
+  border-color: rgba(180, 132, 40, 0.55);
+  box-shadow: 0 6px 14px rgba(107, 68, 35, 0.10);
+}
+
+.shortcut-icon-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(180, 132, 40, 0.14);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.shortcut-icon-circle .ui-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.shortcut-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
   line-height: 1.2;
 }
 
-[data-theme="dark"] .home-topbar-nav .nav-pill-btn {
-  background: #231b12;
-  border-color: rgba(215, 178, 84, 0.24);
-  color: #f3e7d2;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+.shortcut-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
 }
 
-[data-theme="dark"] .home-topbar-nav .nav-pill-btn:hover {
-  border-color: rgba(215, 178, 84, 0.6);
-  background: #2b2116;
+/* Dark theme overrides for home hub (warm deep brown + gold only) */
+[data-theme="dark"] .home-primary-tile {
+  background: linear-gradient(145deg, #271f18 0%, #1e1712 100%);
+  border-color: rgba(221, 177, 89, 0.30);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
 }
 
-[data-theme="dark"] .nav-icon-badge {
-  background: linear-gradient(135deg, rgba(215, 178, 84, 0.22), rgba(166, 127, 30, 0.12));
-  color: #e4c16a;
+[data-theme="dark"] .home-primary-tile:hover {
+  border-color: rgba(221, 177, 89, 0.65);
+  background: linear-gradient(145deg, #2e241b 0%, #231b14 100%);
+}
+
+[data-theme="dark"] .primary-tile-icon {
+  background: linear-gradient(135deg, rgba(221, 177, 89, 0.24), rgba(140, 86, 40, 0.18));
+  color: var(--gold);
+}
+
+[data-theme="dark"] .home-shortcut-tile {
+  background: #201a16;
+  border-color: rgba(228, 206, 178, 0.14);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.26);
+}
+
+[data-theme="dark"] .home-shortcut-tile:hover {
+  border-color: rgba(221, 177, 89, 0.55);
+  background: #28201a;
+}
+
+[data-theme="dark"] .shortcut-icon-circle {
+  background: rgba(221, 177, 89, 0.16);
+  color: var(--gold);
 }
 
 @media (max-width: 480px) {
-  /* Symmetrical 5-item grid: 3 on top row (span 2 each), 2 on bottom row (span 3 each) */
-  .home-topbar-nav {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 8px;
-    width: 100%;
+  .home-topbar {
+    padding: 8px 14px 0;
   }
-  .home-topbar-nav .nav-pill-btn {
-    grid-column: span 2;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 6px;
-    min-height: 68px;
-    padding: 9px 6px;
+  .home-main {
+    padding: 2px 14px 28px;
+  }
+  .home-hero {
+    padding-top: 0;
+    margin-bottom: 14px;
+  }
+  .home-brand-lockup {
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+  .home-brand-icon {
+    width: 52px;
+    height: 52px;
+  }
+  .home-calligraphy {
+    font-size: 3.1rem;
+    padding-bottom: 4px;
+  }
+  .home-ornament-rule {
+    margin: 2px auto 8px;
+  }
+  .home-subtitle {
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+  .home-search-wrap {
+    margin-bottom: 14px;
+  }
+  #home-surah-search {
+    padding: 12px 42px 12px 14px;
+    font-size: 0.88rem;
     border-radius: 14px;
+  }
+  .quick-picks {
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .quick-chip {
+    padding: 4px 10px;
+    font-size: 0.76rem;
+  }
+  .home-hub {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .home-primary-grid {
+    gap: 8px;
+  }
+  .home-primary-tile {
+    flex-direction: column;
+    align-items: center;
     text-align: center;
+    gap: 8px;
+    padding: 12px 8px;
+    border-radius: 14px;
+  }
+  .primary-tile-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .primary-tile-icon .ui-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .primary-tile-title {
+    font-size: 0.9rem;
+  }
+  .primary-tile-sub {
+    font-size: 0.72rem;
     white-space: normal;
   }
-  .home-topbar-nav .nav-pill-btn:nth-child(4),
-  .home-topbar-nav .nav-pill-btn:nth-child(5) {
-    grid-column: span 3;
+  .home-shortcuts-grid {
+    gap: 8px;
   }
-  .nav-icon-badge {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
+  .home-shortcut-tile {
+    padding: 10px 4px 9px;
+    gap: 6px;
+    border-radius: 12px;
   }
-  .nav-pill-label {
-    font-size: 0.76rem;
-    font-weight: 700;
-    line-height: 1.25;
+  .shortcut-icon-circle {
+    width: 36px;
+    height: 36px;
   }
-  .home-topbar-nav .nav-badge {
-    position: absolute;
-    top: 6px;
-    left: 6px;
+  .shortcut-icon-circle .ui-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .shortcut-label {
+    font-size: 0.74rem;
   }
 }
