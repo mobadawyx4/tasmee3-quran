@@ -1,9 +1,9 @@
 {
   "name": "tasmee3-mobile",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "tasmee3": {
-    "androidVersionCode": 23,
-    "iosBuildNumber": 23
+    "androidVersionCode": 24,
+    "iosBuildNumber": 24
   },
   "private": true,
   "description": "Same3 (سمع) / Tasmee3 mobile shell — Capacitor 9 + offline Pyodide/FastAPI + on-device Golden Quran Tasmee Engine",

@@ -5590,3 +5590,104 @@ html, body {
     font-size: 0.82rem;
   }
 }
+
+
+/* ===================================================================
+   REDESIGNED MODERN TOP NAVIGATION (BROWN + GOLD, DESKTOP & 360px PHONE)
+   =================================================================== */
+
+.home-topbar-nav .nav-pill-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(139, 105, 20, 0.24);
+  background: var(--surface, #fffdf7);
+  color: var(--text, #3b2816);
+  font-weight: 700;
+  font-size: 0.88rem;
+  box-shadow: 0 2px 8px rgba(80, 54, 18, 0.05);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.home-topbar-nav .nav-pill-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(197, 155, 39, 0.65);
+  box-shadow: 0 6px 16px rgba(139, 105, 20, 0.14);
+}
+
+.nav-icon-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(197, 155, 39, 0.2), rgba(139, 105, 20, 0.1));
+  color: #8b6914;
+  flex-shrink: 0;
+}
+
+.nav-icon-badge .ui-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.nav-pill-label {
+  line-height: 1.2;
+}
+
+[data-theme="dark"] .home-topbar-nav .nav-pill-btn {
+  background: #231b12;
+  border-color: rgba(215, 178, 84, 0.24);
+  color: #f3e7d2;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="dark"] .home-topbar-nav .nav-pill-btn:hover {
+  border-color: rgba(215, 178, 84, 0.6);
+  background: #2b2116;
+}
+
+[data-theme="dark"] .nav-icon-badge {
+  background: linear-gradient(135deg, rgba(215, 178, 84, 0.22), rgba(166, 127, 30, 0.12));
+  color: #e4c16a;
+}
+
+@media (max-width: 480px) {
+  .home-topbar-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .home-topbar-nav .nav-pill-btn {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    min-height: 68px;
+    padding: 9px 6px;
+    border-radius: 14px;
+    text-align: center;
+    white-space: normal;
+  }
+  .nav-icon-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+  .nav-pill-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .home-topbar-nav .nav-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+  }
+}
