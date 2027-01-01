@@ -537,7 +537,7 @@
 
   // ---------- View Routing ----------
   function showView(viewName, { pushPrev = true, skipQuranLoad = false } = {}) {
-    const valid = ["home", "reader", "adhkar", "quran", "log", "mistakes", "history", "salawat", "tasbih", "qibla", "hadiths", "settings"];
+    const valid = ["home", "reader", "adhkar", "quran", "log", "mistakes", "history", "salawat", "tasbih", "hadiths", "settings"];
     let target = valid.includes(viewName) ? viewName : "home";
     if (
       pushPrev &&
@@ -564,13 +564,8 @@
     if (els.viewSalawat) els.viewSalawat.classList.toggle("hidden", target !== "salawat");
     const viewTasbih = $("view-tasbih");
     if (viewTasbih) viewTasbih.classList.toggle("hidden", target !== "tasbih");
-    const viewQibla = $("view-qibla");
-    if (viewQibla) viewQibla.classList.toggle("hidden", target !== "qibla");
     const viewHadiths = $("view-hadiths");
     if (viewHadiths) viewHadiths.classList.toggle("hidden", target !== "hadiths");
-    if (target !== "qibla" && typeof window.__stopQiblaSensor === "function") {
-      window.__stopQiblaSensor();
-    }
     els.viewSettings.classList.toggle("hidden", target !== "settings");
     closeRangePopover();
     document.body.classList.toggle("quran-open", target === "quran");
@@ -3319,7 +3314,7 @@
     sunrise: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 18a5 5 0 0 0-10 0"/><line x1="12" y1="9" x2="12" y2="2"/><line x1="4.22" y1="10.22" x2="5.64" y2="11.64"/><line x1="1" y1="18" x2="3" y2="18"/><line x1="21" y1="18" x2="23" y2="18"/><line x1="18.36" y1="11.64" x2="19.78" y2="10.22"/><line x1="23" y1="22" x2="1" y2="22"/></svg>',
     prayer: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2.5 2.5 5 5.2 5 9a5 5 0 0 1-10 0c0-3.8 2.5-6.5 5-9z"/><path d="M5 21h14"/></svg>',
     door: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>',
-    compass: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+    route: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
     cup: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>',
     droplet: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
     heart: '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
@@ -3951,7 +3946,7 @@
         key: "adhkar_morning",
         action: "adhkar_morning",
         title: "أذكار الصباح",
-        body: "صباح النور — حان وقت أذكار الصباح.",
+        body: "صباح الخير — حان وقت أذكار الصباح.",
         triggerAtMs: t.getTime(),
         time,
         isFollowup: false,
@@ -4257,7 +4252,7 @@
         time: s.adhkar_morning_time || "06:00",
         done: Boolean(adhkarWird.morning_done),
         title: "أذكار الصباح",
-        body: "صباح النور — حان وقت أذكار الصباح.",
+        body: "صباح الخير — حان وقت أذكار الصباح.",
         action: "adhkar_morning",
       });
     }
@@ -6801,7 +6796,7 @@
   }
 
   // =========================================================================
-  // NEW FEATURES: FRIDAY KAHF, FREE READING, TASBIH, QIBLA, APP-OPEN HADITH
+  // NEW FEATURES: FRIDAY KAHF, FREE READING, TASBIH, HADITHS, SPLASH
   // =========================================================================
   function initFridayKahfCard() {
     const card = $("home-friday-kahf-card");
@@ -7010,129 +7005,6 @@
     renderTasbih();
   }
 
-  function initQiblaFeature() {
-    const QIBLA_CITIES = {
-      cairo: { name: "القاهرة", lat: 30.0444, lng: 31.2357 },
-      alexandria: { name: "الإسكندرية", lat: 31.2001, lng: 29.9187 },
-      giza: { name: "الجيزة", lat: 30.0131, lng: 31.2089 },
-      mansoura: { name: "المنصورة", lat: 31.0409, lng: 31.3785 },
-      tanta: { name: "طنطا", lat: 30.7865, lng: 31.0004 },
-      aswan: { name: "أسوان", lat: 24.0889, lng: 32.8998 },
-      makkah: { name: "مكة المكرمة", lat: 21.3891, lng: 39.8579 },
-      madinah: { name: "المدينة المنورة", lat: 24.5247, lng: 39.5692 },
-      riyadh: { name: "الرياض", lat: 24.7136, lng: 46.6753 },
-      amman: { name: "عمّان", lat: 31.9454, lng: 35.9284 },
-      rabat: { name: "الرباط", lat: 34.0209, lng: -6.8416 },
-    };
-    const KAABA_LAT = 21.4225 * (Math.PI / 180);
-    const KAABA_LNG = 39.8262 * (Math.PI / 180);
-
-    const calcQiblaBearing = (latDeg, lngDeg) => {
-      const lat = latDeg * (Math.PI / 180);
-      const lng = lngDeg * (Math.PI / 180);
-      const dLng = KAABA_LNG - lng;
-      const y = Math.sin(dLng);
-      const x = Math.cos(lat) * Math.tan(KAABA_LAT) - Math.sin(lat) * Math.cos(dLng);
-      let deg = (Math.atan2(y, x) * 180) / Math.PI;
-      return (deg + 360) % 360;
-    };
-
-    const dirLabelAr = (deg) => {
-      const dirs = ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"];
-      return dirs[Math.round(deg / 45) % 8];
-    };
-
-    const btnHome = $("btn-home-qibla");
-    const btnBack = $("btn-back-qibla");
-    const btnSensor = $("btn-qibla-sensor");
-    const citySelect = $("qibla-city-select");
-    const dialEl = $("qibla-compass-dial");
-    const needleEl = $("qibla-needle");
-    const bearingEl = $("qibla-bearing-text");
-    const statusEl = $("qibla-sensor-status");
-
-    let currentBearing = 136;
-    let sensorHandler = null;
-
-    const updateQiblaUI = (heading = null) => {
-      const cityKey = (citySelect && citySelect.value) || "cairo";
-      const city = QIBLA_CITIES[cityKey] || QIBLA_CITIES.cairo;
-      currentBearing = Math.round(calcQiblaBearing(city.lat, city.lng));
-      if (bearingEl) {
-        bearingEl.textContent = `${toArabicDigits(currentBearing)}° ${dirLabelAr(currentBearing)} (${city.name})`;
-      }
-      if (heading !== null && Number.isFinite(heading)) {
-        if (dialEl) dialEl.style.transform = `rotate(${-heading}deg)`;
-        if (needleEl) needleEl.style.transform = `rotate(${currentBearing}deg)`;
-      } else {
-        if (dialEl) dialEl.style.transform = "rotate(0deg)";
-        if (needleEl) needleEl.style.transform = `rotate(${currentBearing}deg)`;
-      }
-    };
-
-    const stopSensor = () => {
-      if (sensorHandler) {
-        window.removeEventListener("deviceorientationabsolute", sensorHandler, true);
-        window.removeEventListener("deviceorientation", sensorHandler, true);
-        sensorHandler = null;
-      }
-    };
-    window.__stopQiblaSensor = stopSensor;
-
-    const startSensor = async () => {
-      stopSensor();
-      if (typeof DeviceOrientationEvent === "undefined") {
-        if (statusEl) statusEl.textContent = "حساس البوصلة غير متوفر على هذا الجهاز — الاتجاه محسوب محلياً بالدرجات.";
-        return;
-      }
-      if (typeof DeviceOrientationEvent.requestPermission === "function") {
-        try {
-          const perm = await DeviceOrientationEvent.requestPermission();
-          if (perm !== "granted") {
-            if (statusEl) statusEl.textContent = "لم يتم منح إذن البوصلة — يمكنك الاعتماد على الزاوية المحسوبة محلياً.";
-            return;
-          }
-        } catch (_) {
-          if (statusEl) statusEl.textContent = "تعذر طلب إذن البوصلة — الاتجاه محسوب محلياً.";
-          return;
-        }
-      }
-      sensorHandler = (ev) => {
-        let heading = null;
-        if (typeof ev.webkitCompassHeading === "number") {
-          heading = ev.webkitCompassHeading;
-        } else if (typeof ev.alpha === "number") {
-          heading = (360 - ev.alpha) % 360;
-        }
-        if (heading !== null) {
-          updateQiblaUI(heading);
-          if (statusEl) statusEl.textContent = "البوصلة الحية مفعّلة — وجّه الهاتف نحو رمز الكعبة 🕋.";
-        }
-      };
-      window.addEventListener("deviceorientationabsolute", sensorHandler, true);
-      window.addEventListener("deviceorientation", sensorHandler, true);
-      if (statusEl) statusEl.textContent = "تم تفعيل البوصلة — حرّك الهاتف ببطء لتحديد الاتجاه.";
-    };
-
-    if (citySelect) {
-      citySelect.addEventListener("change", () => updateQiblaUI(null));
-    }
-    if (btnSensor) btnSensor.addEventListener("click", () => startSensor());
-    if (btnHome) {
-      btnHome.addEventListener("click", () => {
-        updateQiblaUI(null);
-        showView("qibla");
-      });
-    }
-    if (btnBack) {
-      btnBack.addEventListener("click", () => {
-        stopSensor();
-        showView("home", { pushPrev: false });
-      });
-    }
-    updateQiblaUI(null);
-  }
-
   function initHadithSplash() {
     const modal = $("hadith-splash-modal");
     if (!modal) return;
@@ -7300,7 +7172,6 @@
   initFridayKahfCard();
   initQuickHomeAndQuranButtons();
   initTasbihFeature();
-  initQiblaFeature();
   initHadithsView();
   initHadithSplash();
 
@@ -7311,7 +7182,7 @@
     const searchParam = params.get("search");
     if (notifAction) {
       handleNotificationAction(notifAction);
-    } else if (viewParam === "tasbih" || viewParam === "qibla" || viewParam === "hadiths" || viewParam === "settings" || viewParam === "salawat") {
+    } else if (viewParam === "tasbih" || viewParam === "hadiths" || viewParam === "settings" || viewParam === "salawat") {
       showView(viewParam);
     }
     if (searchParam && els.homeSurahSearch) {

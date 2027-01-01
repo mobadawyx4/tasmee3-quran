@@ -122,7 +122,7 @@ def compute_notification_schedule(
                 key="adhkar_morning",
                 action=ACTION_ADHKAR_MORNING,
                 title="أذكار الصباح",
-                body="صباح النور — حان وقت أذكار الصباح.",
+                body="صباح الخير — حان وقت أذكار الصباح.",
                 trigger_at_ms=_dt_to_ms(trigger),
                 trigger_iso=trigger.isoformat(),
             )

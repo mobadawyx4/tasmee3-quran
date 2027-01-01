@@ -143,7 +143,7 @@ CATEGORY_SPECS: tuple[dict[str, Any], ...] = (
         "title_ar": "أذكار السفر",
         "subtitle_ar": "دعاء الركوب والسفر والرجوع",
         "completion_ar": "أكملت أذكار السفر ✓",
-        "icon": "compass",
+        "icon": "route",
         "is_daily_wird": False,
         "chapters": (
             "دُعَاءُ الرُّكُوبِ",

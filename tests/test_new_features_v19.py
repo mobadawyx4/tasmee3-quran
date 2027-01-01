@@ -125,7 +125,8 @@ def test_frontend_contains_all_nine_features():
     assert "initHadithsView" in js
     assert "btn-hadith-copy" in js
     assert "btn-hadith-share" in js
-    # 9. Qibla direction
-    assert 'id="view-qibla"' in html
-    assert "ملاحظة المعايرة" in html
-    assert "DeviceOrientationEvent.requestPermission" in js
+    # 9. Verify Qibla/compass is completely removed
+    assert "qibla" not in html.lower()
+    assert "qibla" not in js.lower()
+    assert "قبلة" not in html
+    assert "قبلة" not in js
