@@ -22,8 +22,8 @@ android {
     defaultConfig {
         applicationId "com.tasmee3.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 18
-        versionName "1.8.1"
+        versionCode 20
+        versionName "1.8.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ["ar", "en"]
         ndk {

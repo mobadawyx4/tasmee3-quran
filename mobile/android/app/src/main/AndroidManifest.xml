@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Audio recording, background playback and offline/online recitation audio -->
+    <!-- Audio recording, background playback and offline local audio and cached recitation -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -14,6 +14,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Audio recording, background playback and offline local audio and cached recitation -->
+    <!-- Audio recording, background playback and offline local audio and cached recitation -->
+    <!-- Audio recording, background playback and offline local audio and cached recitation -->
+    <!-- Audio recording, background playback and offline local audio and cached recitation -->
+    <!-- Audio recording, background playback and offline local audio and cached recitation -->
     <application
         android:enableOnBackInvokedCallback="true"
         android:largeHeap="true"
