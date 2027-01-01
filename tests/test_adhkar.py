@@ -221,4 +221,5 @@ def test_adhkar_local_reminder_settings_and_ui_guarantees(tmp_path: Path):
     assert "أذكار الصباح" in html
 
     js_source = (PACKAGE_DIR / "static" / "app.js").read_text(encoding="utf-8")
-    assert "vibrate(" not in js_source
+    # Vibration is strictly opt-in for Electronic Tasbih only (never in adhkar)
+    assert "tState.vibrate && navigator.vibrate" in js_source

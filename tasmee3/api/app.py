@@ -71,6 +71,12 @@ class SettingsPatch(BaseModel):
     adhkar_evening_reminder_enabled: Optional[bool] = None
     adhkar_morning_time: Optional[str] = None
     adhkar_evening_time: Optional[str] = None
+    adhkar_sleep_reminder_enabled: Optional[bool] = None
+    adhkar_sleep_time: Optional[str] = None
+    adhkar_after_prayer_reminder_enabled: Optional[bool] = None
+    adhkar_after_prayer_delay_minutes: Optional[int] = None
+    prayer_city: Optional[str] = None
+    prayer_method: Optional[str] = None
     quran_wird_mode: Optional[str] = None
     quran_daily_goal_pages: Optional[int] = None
     quran_khatmah_days: Optional[int] = None

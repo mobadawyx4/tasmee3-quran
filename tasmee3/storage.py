@@ -32,6 +32,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "adhkar_evening_reminder_enabled": False,
     "adhkar_morning_time": "06:00",
     "adhkar_evening_time": "17:00",
+    "adhkar_sleep_reminder_enabled": False,
+    "adhkar_sleep_time": "22:30",
+    "adhkar_after_prayer_reminder_enabled": False,
+    "adhkar_after_prayer_delay_minutes": 15,
+    "prayer_city": "cairo",
+    "prayer_method": "egypt",
     "quran_wird_mode": "pages",  # "pages" | "khatmah"
     "quran_daily_goal_pages": 5,
     "quran_khatmah_days": 30,
@@ -302,6 +308,8 @@ class LocalStorage:
                 raise ValueError("adhkar_evening_time must be in HH:MM 24-hour format.")
             cleaned["adhkar_evening_time"] = t_val
         for bool_key in (
+            "adhkar_sleep_reminder_enabled",
+            "adhkar_after_prayer_reminder_enabled",
             "fasting_mon_thu_enabled",
             "friday_kahf_enabled",
             "friday_salawat_enabled",
@@ -309,6 +317,7 @@ class LocalStorage:
             if bool_key in updates:
                 cleaned[bool_key] = bool(updates[bool_key])
         for time_key in (
+            "adhkar_sleep_time",
             "fasting_mon_thu_time",
             "friday_kahf_time",
             "friday_salawat_time",
@@ -318,6 +327,18 @@ class LocalStorage:
                 if not _HHMM_RE.match(t_val):
                     raise ValueError(f"{time_key} must be in HH:MM 24-hour format.")
                 cleaned[time_key] = t_val
+        if "adhkar_after_prayer_delay_minutes" in updates:
+            try:
+                delay_m = int(updates["adhkar_after_prayer_delay_minutes"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("adhkar_after_prayer_delay_minutes must be an integer.") from exc
+            if delay_m < 0 or delay_m > 60:
+                raise ValueError("adhkar_after_prayer_delay_minutes must be between 0 and 60.")
+            cleaned["adhkar_after_prayer_delay_minutes"] = delay_m
+        if "prayer_city" in updates:
+            cleaned["prayer_city"] = str(updates["prayer_city"]).strip().lower() or "cairo"
+        if "prayer_method" in updates:
+            cleaned["prayer_method"] = str(updates["prayer_method"]).strip().lower() or "egypt"
         if "salawat_schedule" in updates:
             s_sched = str(updates["salawat_schedule"]).strip().lower()
             if s_sched not in ("friday", "daily"):

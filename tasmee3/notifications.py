@@ -17,6 +17,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any, Mapping
 
+from tasmee3.prayer_times import calculate_prayer_times
+
 ID_ADHKAR_MORNING = 1001
 ID_ADHKAR_EVENING = 1002
 ID_QURAN_WIRD = 1003
@@ -91,6 +93,7 @@ def compute_notification_schedule(
     *,
     morning_done_today: bool = False,
     evening_done_today: bool = False,
+    sleep_done_today: bool = False,
     wird_done_today: bool = False,
     now: datetime | None = None,
 ) -> list[ScheduledReminder]:
@@ -143,6 +146,62 @@ def compute_notification_schedule(
                 trigger_iso=trigger.isoformat(),
             )
         )
+
+    if bool(settings.get("adhkar_sleep_reminder_enabled", False)):
+        trigger = _next_daily_trigger(
+            current,
+            str(settings.get("adhkar_sleep_time", "22:30")),
+            "22:30",
+            completed_today=sleep_done_today,
+        )
+        reminders.append(
+            ScheduledReminder(
+                id=ID_ADHKAR_SLEEP,
+                key="adhkar_sleep",
+                action=ACTION_ADHKAR_SLEEP,
+                title="أذكار النوم",
+                body="قبل أن تنام — حصّن نفسك بأذكار النوم.",
+                trigger_at_ms=_dt_to_ms(trigger),
+                trigger_iso=trigger.isoformat(),
+            )
+        )
+
+    if bool(settings.get("adhkar_after_prayer_reminder_enabled", False)):
+        try:
+            delay_min = max(0, min(60, int(settings.get("adhkar_after_prayer_delay_minutes", 15))))
+        except (TypeError, ValueError):
+            delay_min = 15
+        city = str(settings.get("prayer_city", "cairo") or "cairo")
+        method = str(settings.get("prayer_method", "egypt") or "egypt")
+        prayer_labels = (
+            ("fajr", "الفجر", 0),
+            ("dhuhr", "الظهر", 1),
+            ("asr", "العصر", 2),
+            ("maghrib", "المغرب", 3),
+            ("isha", "العشاء", 4),
+        )
+        today_pt = calculate_prayer_times(day=current.date(), city=city, method=method)["times"]
+        tomorrow_date = (current + timedelta(days=1)).date()
+        tomorrow_pt = calculate_prayer_times(day=tomorrow_date, city=city, method=method)["times"]
+        for p_key, p_name_ar, idx in prayer_labels:
+            ph, pm = parse_hhmm(today_pt[p_key], "12:00")
+            cand = current.replace(hour=ph, minute=pm, second=0, microsecond=0) + timedelta(minutes=delay_min)
+            if cand <= current:
+                tph, tpm = parse_hhmm(tomorrow_pt[p_key], "12:00")
+                cand = (current + timedelta(days=1)).replace(
+                    hour=tph, minute=tpm, second=0, microsecond=0
+                ) + timedelta(minutes=delay_min)
+            reminders.append(
+                ScheduledReminder(
+                    id=ID_ADHKAR_AFTER_PRAYER_BASE + idx,
+                    key=f"adhkar_after_prayer_{p_key}",
+                    action=ACTION_ADHKAR_AFTER_PRAYER,
+                    title=f"أذكار بعد صلاة {p_name_ar}",
+                    body="لا تنسَ أذكار ما بعد السلام من الصلاة.",
+                    trigger_at_ms=_dt_to_ms(cand),
+                    trigger_iso=cand.isoformat(),
+                )
+            )
 
     wird_on = bool(settings.get("quran_reminder_enabled", False))
     if wird_on:
@@ -364,9 +423,13 @@ ID_FASTING_WHITE_MORNING = 1106
 ID_FASTING_MON_THU = 1107
 ID_FRIDAY_KAHF = 1108
 ID_FRIDAY_SALAWAT = 1109
+ID_ADHKAR_SLEEP = 1110
+ID_ADHKAR_AFTER_PRAYER_BASE = 1120
 ACTION_FASTING = "fasting"
 ACTION_FRIDAY_KAHF = "friday_kahf"
 ACTION_FRIDAY_SALAWAT = "friday_salawat"
+ACTION_ADHKAR_SLEEP = "adhkar_sleep"
+ACTION_ADHKAR_AFTER_PRAYER = "adhkar_after_prayer"
 
 
 def gregorian_to_hijri(year: int, month: int, day: int) -> tuple[int, int, int]:
